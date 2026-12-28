@@ -57,9 +57,10 @@ from .. import (
 from ..config import state_dir
 from ..templates import problems, render
 from .licenses_dialog import LicensesDialog
-from .preview import ImageCache, PreviewCard
+from .preview import ImageCache, PreviewCard, status_line
 from .theme import C
 from .widgets import (
+    ElidedLabel,
     FieldButton,
     NoWheelComboBox,
     NoWheelSpinBox,
@@ -448,7 +449,7 @@ class SettingsWindow(QWidget):
             group.addButton(card.radio)
             card.radio.setChecked(current == kind)
             card.set_selected(current == kind)
-            card.radio.toggled.connect(lambda on, k=kind: on and self._set_activity_type(k))
+            card.radio.toggled.connect(lambda on, k=kind: on and self._set("activity_type", k))
             row.addWidget(card, 1)
         return row
 
@@ -473,7 +474,7 @@ class SettingsWindow(QWidget):
             ("None", "none"),
         ]))
         form.addRow("", self._check("show_progress", "Show Song Progress"))
-        refresh = self._spin("live_refresh_seconds", 5, 120, " seconds")
+        refresh = self._spin("live_refresh_seconds", 5, 120, " Seconds")
         refresh.setToolTip("How often {time} and {progress} update")
         form.addRow("Live Refresh", refresh)
 
@@ -493,7 +494,7 @@ class SettingsWindow(QWidget):
         form.setVerticalSpacing(12)
         if phase == "results":
             form.addRow("", self._check("results.enabled", "Show Results After a Song"))
-            form.addRow("Keep Results", self._spin("results.seconds", 5, 600, " seconds"))
+            form.addRow("Keep Results", self._spin("results.seconds", 5, 600, " Seconds"))
         if phase == "menu":
             form.addRow("", self._check("menu.enabled", "Show Activity While Browsing"))
             form.addRow("", self._check("menu.show_elapsed", "Show Session Timer"))
@@ -618,17 +619,16 @@ class SettingsWindow(QWidget):
         grid.setColumnStretch(2, 1)
         return grid
 
-    def _set_activity_type(self, kind: str) -> None:
-        self._set("activity_type", kind)
-        self._relabel_status_combo()
-
-    def _relabel_status_combo(self) -> None:
-        verb = "Listening to" if self.cfg.get("activity_type") == "listening" else "Playing"
-        labels = (f"App Name: \u201c{verb} Clone Hero\u201d",
-                  f"Top Line: \u201c{verb} <song>\u201d",
-                  f"Second Line: \u201c{verb} <artist>\u201d")
-        for index, text in enumerate(labels):
-            self.status_combo.setItemText(index, text)
+    def _relabel_status_combo(self, activity: dict | None = None) -> None:
+        """Each Status Line choice shows what it reads for the sample song.
+        Discord offers exactly these three: the app's name or one of the
+        card's two lines."""
+        names = ("App Name", "Top Line", "Second Line")
+        for index, (name, kind) in enumerate(zip(names, (0, 2, 1), strict=True)):
+            text = status_line(dict(activity, status_display_type=kind)) if activity else ""
+            label = f"{name}: \u201c{text}\u201d" if text else name
+            if self.status_combo.itemText(index) != label:
+                self.status_combo.setItemText(index, label)
 
     def _set_link_button(self, n: int, field: str, value) -> None:
         buttons = copy.deepcopy(self.cfg.get("buttons") or [{}, {}])
@@ -939,9 +939,19 @@ class SettingsWindow(QWidget):
         lay.addWidget(hint("Samples use your Test Mode song."))
         self.images = ImageCache(self)
         self.cards: dict[str, PreviewCard] = {}
+        self.status_lines: dict[str, ElidedLabel] = {}
         for caption, key in (("Live on Discord", "live"), *PHASES):
             lay.addSpacing(4)
-            lay.addWidget(section(caption))
+            heading_row = QHBoxLayout()
+            heading_row.setSpacing(12)
+            heading_row.addWidget(section(caption))
+            if key != "live":           # the live card draws its own member row
+                status = ElidedLabel()
+                status.setObjectName("Hint")
+                status.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                heading_row.addWidget(status, 1)
+                self.status_lines[key] = status
+            lay.addLayout(heading_row)
             card = PreviewCard(self.images, show_member=(key == "live"))
             lay.addWidget(card)
             self.cards[key] = card
@@ -970,8 +980,13 @@ class SettingsWindow(QWidget):
                                            source_icon_url=source_icon, song=song, part=self._sample_part())
             card = self.cards[phase]
             card.empty_text = "Browsing isn't shared." if phase == "menu" else "Nothing to show."
-            card.set_activity(presence.build_activity(settings, state, extras, now))
+            activity = presence.build_activity(settings, state, extras, now)
+            card.set_activity(activity)
             card.updateGeometry()
+            line = status_line(activity)
+            self.status_lines[phase].setText(f"Status: {line}" if line else "")
+            if phase == "song":
+                self._relabel_status_combo(activity)
         live.updateGeometry()
         self._update_examples()
 

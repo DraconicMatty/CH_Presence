@@ -14,13 +14,16 @@ from __future__ import annotations
 CUSTOM = "Custom…"
 
 PART = "[{difficulty} · {instrument} · {modifiers}]"        # Expert · Pro Drums · 2x Kick
+# Last Played: Embrace · 96.4% (Expert · Pro Drums · 2x Kick). The part is its
+# own group, so hiding the part doesn't take the whole line with it.
+LAST_PLAYED = "[Last Played: {last_song} · {last_accuracy}[ ({difficulty} · {instrument} · {modifiers})]]"
 
 # (setting key) -> [(label, template)], exactly nine each.
 PRESETS: dict[str, list[tuple[str, str]]] = {
     # ------------------------------------------------------------ in a song
     "song.details": [
-        ("Song", "{song}"),
         ("Song – Artist", "{song} – {artist}"),
+        ("Song", "{song}"),
         ("Artist – Song", "{artist} – {song}"),
         ("Song (Year)", "{song}[ ({year})]"),
         ("Song – Album", "{song}[ – {album}]"),
@@ -33,7 +36,7 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Difficulty · Instrument · Modifiers", PART),
         ("Artist · Difficulty · Instrument", "{artist}[ · {difficulty} · {instrument}]"),
         ("Artist", "{artist}"),
-        ("by Artist", "by {artist}"),
+        ("By Artist", "by {artist}"),
         ("Artist · Album", "{artist}[ · {album}]"),
         ("Difficulty · Instrument", "[{difficulty} · {instrument}]"),
         ("Artist · Progress %", "{artist}[ · {progress}]"),
@@ -65,8 +68,8 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
     ],
     # ------------------------------------------------------------ results
     "results.details": [
-        ("Song", "{song}"),
         ("Song – Artist", "{song} – {artist}"),
+        ("Song", "{song}"),
         ("Finished Song", "Finished {song}"),
         ("Results: Song", "Results: {song}"),
         ("Song · Accuracy", "{song}[ · {accuracy}]"),
@@ -122,10 +125,10 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Nothing", ""),
     ],
     "menu.large_text": [
+        ("Last Played: Song · Accuracy (Difficulty · Instrument · Modifiers)", LAST_PLAYED),
         ("Songs Played This Session", "[{session_songs} Songs Played This Session]"),
         ("Clone Hero · N Songs", "Clone Hero[ · {library} Songs]"),
         ("Clone Hero", "Clone Hero"),
-        ("N Songs", "[{library} Songs]"),
         ("Time in Clone Hero", "[In Clone Hero for {session_time}]"),
         ("Last Played", "[Last Played: {last_song}]"),
         ("Last Score", "[Last Score: {last_score}]"),

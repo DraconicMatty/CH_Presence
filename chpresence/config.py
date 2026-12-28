@@ -19,10 +19,10 @@ import sys
 import tempfile
 
 from . import APP_ID
-from .presets import PART
+from .presets import LAST_PLAYED, PART
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
-SETTINGS_VERSION = 5
+SETTINGS_VERSION = 6
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
 # optional groups, " · " lists) is in the templates module docstring.
@@ -39,7 +39,7 @@ DEFAULTS: dict = {
     # Text defaults: the set the project owner settled on after testing on a
     # real Discord profile. Each is the first preset of its line (presets.py).
     "song": {
-        "details": "{song}",
+        "details": "{song} – {artist}",
         "state": PART,
         "large_text": "[{album}][ ({year})]",
         "small_text": "[{instrument}][ · {difficulty}][ · {modifiers}][ · Best {best_accuracy}]",
@@ -48,14 +48,14 @@ DEFAULTS: dict = {
         "enabled": True,
         "details": "Choosing Song[ ({session_songs} Plays This Session)]",
         "state": PART,
-        "large_text": "[{session_songs} Songs Played This Session]",
+        "large_text": LAST_PLAYED,
         "show_elapsed": True,
         "show_logo": True,
     },
     "results": {
         "enabled": True,
         "seconds": 60,
-        "details": "{song}",
+        "details": "{song} – {artist}",
         "state": "Result: [{accuracy} ({difficulty} · {instrument} · {modifiers})]",
         "small_text": "[{accuracy}][ · {stars}]",
     },
@@ -101,7 +101,7 @@ DEFAULTS: dict = {
         "song": "Embrace",
         "instrument": "ProDrums",
         "difficulty": "Expert",
-        "modifier": "",
+        "modifier": "DoubleKick",
         "length": "full",
     },
 }
@@ -162,6 +162,13 @@ _TITLE_CASE_V5 = {
 _V5_UPGRADES: dict[str, dict[str, str]] = dict.fromkeys(
     ("song.large_text", "results.state", "results.small_text", "menu.details", "menu.state", "menu.large_text"),
     _TITLE_CASE_V5)
+
+# v5 -> v6: the owner's third set of defaults.
+_V6_UPGRADES: dict[str, dict[str, str]] = {
+    "song.details": {"{song}": "{song} – {artist}"},
+    "results.details": {"{song}": "{song} – {artist}"},
+    "menu.large_text": {"[{session_songs} Songs Played This Session]": LAST_PLAYED},
+}
 
 
 def app_dir() -> str:
@@ -236,7 +243,8 @@ class Config:
         """Move OLD DEFAULTS to new ones; values the user chose stay put."""
         if version < 2 and self.data.get("live_refresh_seconds") == 15:      # the v1 default
             self.data["live_refresh_seconds"] = 5
-        for introduced, upgrades in ((3, _V3_UPGRADES), (4, _V4_UPGRADES), (5, _V5_UPGRADES)):
+        for introduced, upgrades in ((3, _V3_UPGRADES), (4, _V4_UPGRADES), (5, _V5_UPGRADES),
+                                    (6, _V6_UPGRADES)):
             if version < introduced:
                 self._upgrade_text(upgrades)
         if version < 4:
@@ -256,8 +264,8 @@ class Config:
         test = self.data.get("test")
         if isinstance(test, dict) and "double_kick" in test:
             kick = test.pop("double_kick")
-            if kick and test.get("instrument") in ("Drums", "ProDrums"):
-                test["modifier"] = "DoubleKick"
+            drums = test.get("instrument") in ("Drums", "ProDrums")
+            test["modifier"] = "DoubleKick" if kick and drums else ""
 
     def save(self) -> None:
         tmp = self.path + ".tmp"

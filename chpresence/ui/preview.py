@@ -33,6 +33,17 @@ PLAYING_STYLE = (0, 5)     # activity types drawn with the app name and a timer
 TIMER_GREEN = QColor("#3BA55D")
 
 
+def status_line(activity: dict | None, app_name: str = "Clone Hero") -> str:
+    """Your status text in a server's member list, e.g. "Playing Clone Hero".
+    status_display_type picks what follows the verb: the app's name (the
+    default), the state line (1) or the details line (2)."""
+    if not activity:
+        return ""
+    verb = VERBS.get(activity.get("type", 0), "Playing")
+    chosen = {1: activity.get("state"), 2: activity.get("details")}.get(activity.get("status_display_type", 0))
+    return f"{verb} {chosen or app_name}"
+
+
 class ImageCache(QObject):
     """URL -> QPixmap with a small disk cache; emits `updated` as images land."""
     updated = Signal()
@@ -366,11 +377,7 @@ class PreviewCard(QWidget):
                    "Your Name")
         p.setPen(QColor(C["dc_sub"]))
         p.setFont(_font(12))
-        line = "Online"
-        if a:
-            verb = VERBS.get(a.get("type", 0), "Playing")
-            target = {1: a.get("state"), 2: a.get("details")}.get(a.get("status_display_type", 0)) or self.app_name
-            line = f"{verb} {target}"
+        line = status_line(a, self.app_name) or "Online"
         fm = QFontMetrics(p.font())
         p.drawText(QRectF(av.right() + 12, r.top() + 32, r.width() - 80, 18), Qt.AlignLeft | Qt.AlignVCenter,
                    fm.elidedText(line, Qt.ElideRight, int(r.width() - 80)))

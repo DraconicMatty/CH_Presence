@@ -96,7 +96,7 @@ def main() -> int:
         with open(cur_path, "w", encoding="utf-8") as f:
             f.write("Champion of Death\n$uicideboy$\ntomato\n")
         start_written = os.path.getmtime(cur_path)
-        a = wait_activity(mock, lambda a: a and a.get("details") == "Champion of Death", what="song")
+        a = wait_activity(mock, lambda a: a and a.get("details") == "Champion of Death – $uicideboy$", what="song")
         print(f"[{time.monotonic()-t0:5.1f}s] song     ", json.dumps(a, ensure_ascii=False))
         assert a["state"] == "Hard · Drums · 2x Kick", a["state"]
         ts = a["timestamps"]
@@ -106,7 +106,7 @@ def main() -> int:
             print("           song length came from Clone Hero's songcache (1:58)")
         # album art lookup lands a moment later as a second update
         try:
-            a = wait_activity(mock, lambda a: a and a.get("details") == "Champion of Death"
+            a = wait_activity(mock, lambda a: a and a.get("details") == "Champion of Death – $uicideboy$"
                               and "mzstatic" in a.get("assets", {}).get("large_image", "")
                               or "dzcdn" in (a or {}).get("assets", {}).get("large_image", ""),
                               timeout=15, what="album art")
@@ -129,7 +129,7 @@ def main() -> int:
 
         with open(cur_path, "w", encoding="utf-8") as f:
             f.write("Champion of Death\n$uicideboy$\ntomato\n")
-        a = wait_activity(mock, lambda a: a and a.get("details") == "Champion of Death", what="replay")
+        a = wait_activity(mock, lambda a: a and a.get("details") == "Champion of Death – $uicideboy$", what="replay")
         print(f"[{time.monotonic()-t0:5.1f}s] replay   ", a["state"])
         assert a["state"] == "Expert · Pro Drums · 2x Kick", "part remembered from the last result"
 
@@ -157,7 +157,7 @@ def main() -> int:
         a = wait_activity(mock, lambda a: a and (a.get("details") or "").startswith(("Choosing Song", "Revenge")),
                           what="test: browsing or song")
         print(f"[{time.monotonic()-t0:5.1f}s] test     ", a["details"], "|", a.get("state"))
-        a = wait_activity(mock, lambda a: a and a.get("details") == "Revenge" and "timestamps" in a,
+        a = wait_activity(mock, lambda a: a and a.get("details") == "Revenge – Adrenalized" and "timestamps" in a,
                           what="test: song")
         assert a["timestamps"]["end"] - a["timestamps"]["start"] == 6_000, a["timestamps"]
         assert a["state"] == "Expert · Pro Drums · 2x Kick", a["state"]

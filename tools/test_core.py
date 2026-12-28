@@ -251,7 +251,7 @@ def activity_song_card():
                                song_started=2000.0, last=_stats())
     ex = presence.Extras(art_url="https://img/x.jpg", best_score=400000, best_accuracy=97, best_stars=6, plays=3)
     act = presence.build_activity(cfg(part_source="last"), st, ex, now=2462.0)
-    eq(act["details"], "Coalescence & Segmentation")
+    eq(act["details"], "Coalescence & Segmentation – ExileLord")
     eq(act["state"], "Expert · Pro Drums · 2x Kick")
     assert "type" not in act, "Playing (0) is Discord's default, so it isn't sent"
     eq(presence.build_activity(cfg(activity_type="listening"), st, ex, now=2462.0)["type"], 2)
@@ -288,7 +288,7 @@ def activity_results_and_new_best():
                                result=_stats(score=423_240, hit=992, total=1029, fc=False))
     st.last = st.result
     act = presence.build_activity(cfg(), st, presence.Extras(prev_best_score=400_000), now=5.0)
-    eq(act["details"], "Song")
+    eq(act["details"], "Song – Band")
     eq(act["state"], "Result: 96.4% (Expert · Pro Drums · 2x Kick)", "results use the REAL part")
     assert "timestamps" not in act
     eq(act["assets"]["small_text"], "96.4% · ★★★★★")
@@ -311,9 +311,15 @@ def activity_menu_and_closed_and_paused():
     eq(act["details"], "Choosing Song (1 Play This Session)", "singular for one play")
     eq(act["state"], "Expert · Pro Drums · 2x Kick")
     eq(act["timestamps"], {"start": 1_000_000})
-    eq(act["assets"]["large_text"], "1 Song Played This Session", "singular for one song")
+    eq(act["assets"]["large_text"], "Last Played: Prev · 95% (Expert · Pro Drums · 2x Kick)")
+    eq(presence.build_activity(cfg(part_source="hide"), st, presence.Extras(), now=2000.0)["assets"]["large_text"],
+       "Last Played: Prev · 95%", "a hidden part drops only its own brackets")
+    c = cfg()
+    c["menu"] = dict(c["menu"], large_text="[{session_songs} Songs Played This Session]")
+    eq(presence.build_activity(c, st, presence.Extras(), now=2000.0)["assets"]["large_text"],
+       "1 Song Played This Session", "singular for one song")
     st.session_songs = 21
-    eq(presence.build_activity(cfg(), st, presence.Extras(), now=2000.0)["assets"]["large_text"],
+    eq(presence.build_activity(c, st, presence.Extras(), now=2000.0)["assets"]["large_text"],
        "21 Songs Played This Session")
     c = cfg()
     c["menu"] = dict(c["menu"], details="Browsing Song Library", state="[Last played: {last_song}][ · {last_accuracy}]",
@@ -322,8 +328,9 @@ def activity_menu_and_closed_and_paused():
     eq(act["state"], "Last played: Prev · 95%")
     eq(act["assets"]["large_text"], "Clone Hero · 15,213 songs")
     first = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0))
-    eq(presence.build_activity(cfg(), first, now=2000.0)["details"], "Choosing Song",
-       "nothing played yet: the (N Plays …) part drops")
+    act = presence.build_activity(cfg(), first, now=2000.0)
+    eq(act["details"], "Choosing Song", "nothing played yet: the (N Plays …) part drops")
+    assert not act["assets"].get("large_text"), "nothing played yet: no Last Played hover text"
     eq(presence.build_activity(cfg(paused=True), st), None)
     eq(presence.build_activity(cfg(), presence.TrackerState(phase="closed")), None)
 
@@ -397,7 +404,7 @@ def test_mode_timeline():
     run.step(t_song)
     eq((run.tracker.s.phase, run.tracker.s.song_started), ("song", run.song_start))
     act = presence.build_activity(c, run.tracker.s, run.extras("https://img/cover.jpg"), t_song)
-    eq(act["details"], "Revenge")
+    eq(act["details"], "Revenge – Adrenalized")
     eq(act["state"], "Hard · Drums · 2x Kick", "part comes from the primed previous result")
     eq(act["timestamps"]["end"] - act["timestamps"]["start"], 30_000)
     eq(act["assets"]["small_text"], "Drums · Hard · 2x Kick · Best 94%")
@@ -698,7 +705,32 @@ def config_v5_title_cases_old_preset_text_only():
         shutil.rmtree(d)
     r = templates.render
     eq(r("[Played {plays} Times]", {"plays": "1"}), "Played 1 Time", "singular in any case")
-    eq(r(DEFAULTS["menu"]["large_text"], {"session_songs": "1"}), "1 Song Played This Session")
+    eq(r("[{session_songs} Songs Played This Session]", {"session_songs": "1"}), "1 Song Played This Session")
+
+
+@test
+def config_v6_owner_defaults():
+    from chpresence import presets
+    from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "s.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 5,
+                       "song": {"details": "{song}"},                                          # v5 default
+                       "results": {"details": "Finished {song}"},                              # a choice
+                       "menu": {"large_text": "[{session_songs} Songs Played This Session]"},  # v5 default
+                       "test": {"song": "Embrace", "instrument": "Guitar", "difficulty": "Hard",
+                                "modifier": "", "length": "full"}}, f)
+        c = Config(p)
+        eq(c.get("song.details"), "{song} – {artist}")
+        eq(c.get("results.details"), "Finished {song}", "a different choice stays")
+        eq(c.get("menu.large_text"), presets.LAST_PLAYED)
+        eq(c.get("test.modifier"), "", "a saved Test Mode part keeps No Modifier")
+        eq(c.get("settings_version"), SETTINGS_VERSION)
+        eq(DEFAULTS["test"]["modifier"], "DoubleKick")
+    finally:
+        shutil.rmtree(d)
 
 
 @test

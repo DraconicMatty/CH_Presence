@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QSpinBox,
     QToolButton,
     QVBoxLayout,
@@ -61,6 +62,25 @@ def notice(title: str, text: str) -> QFrame:
     lay.addWidget(heading)
     lay.addWidget(body)
     return box
+
+
+class ElidedLabel(QLabel):
+    """A one-line label that ends in "…" when it runs out of room, instead of
+    pushing its parent wider. The full text is its tooltip."""
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(text, parent)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text)
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.drawText(self.rect(), self.alignment(),
+                   self.fontMetrics().elidedText(self.text(), Qt.ElideRight, self.width()))
+        p.end()
 
 
 def link(url: str, text: str | None = None) -> str:
@@ -143,7 +163,7 @@ class FieldButton(QToolButton):
             action = submenu.addAction(f"{{{name}}}   {description}")
             action.triggered.connect(lambda _=False, n=name: self._insert(target, n))
         menu.addSeparator()
-        tip = menu.addAction("[ · {field}] hides when the field is empty")
+        tip = menu.addAction("[ · {field}] Hides When the Field Is Empty")
         tip.setEnabled(False)
         self.setMenu(menu)
 

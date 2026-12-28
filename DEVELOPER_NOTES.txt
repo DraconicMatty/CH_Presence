@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket. Do not rewrite it in another stack.
 
-State at v0.1.2: everything below is implemented and tested on Windows against
+State at v0.1.3: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Test Mode. Real gameplay can't be run
 in the dev VM (no audio device, so Clone Hero's song scene can't start), so
@@ -180,6 +180,11 @@ CH is closed is safe. Editing while CH runs gets overwritten.
   - Limits: 5 updates / 20 s (worker sends at most one per 4 s, always the
     latest), text 2..128 chars (1-char values padded), 2 buttons, labels <= 32.
   - The progress bar is drawn for Listening/Watching; Playing shows a timer.
+  - The member-list status line can only be the app name, details or state
+    (status_display_type). Overriding the activity name is documented for the
+    Social SDK only, not for IPC SET_ACTIVITY, so it isn't used. The Status
+    Line dropdown and the preview cards show what each choice reads
+    (ui/preview.status_line).
   - Buttons are only visible to OTHER users.
   - Card layout, verified against the user's screenshots of the real client
     (ui/preview.py mirrors it): a Playing card's header is just "Playing";
@@ -214,9 +219,11 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     (drums vs guitar lists from the CH manual) for the fixed part and Test
     mode; previews follow Test mode's song AND part.
   - The text defaults are the project owner's own tested choices:
-    "Choosing Song (N Plays This Session)", "[{difficulty} · {instrument}
-    · {modifiers}]" part lines, "Result: 96.4% (…)", Test song "Embrace" (from
-    the owner's own settings file). part_source defaults to "last" (owner's call:
+    "Song – Artist" top lines, "Choosing Song (N Plays This Session)",
+    "[{difficulty} · {instrument} · {modifiers}]" part lines, "Result: 96.4%
+    (…)", a "Last Played: …" hover while browsing (presets.LAST_PLAYED), Test
+    song "Embrace" on Pro Drums with 2x Kick (from the owner's own settings
+    file). part_source defaults to "last" (owner's call:
     a fixed Pro Drums part would mislead guitarists).
   - Version: bump chpresence.__version__ and the README badge with every
     change (owner's request).

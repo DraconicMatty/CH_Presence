@@ -1,5 +1,5 @@
 ================================================================================
-CH PRESENCE - HANDOFF NOTES FOR AI CODING TOOLS
+CH PRESENCE - DEVELOPER NOTES
 ================================================================================
 
 Read this first. README.md is the user-facing document; this file is the
@@ -16,11 +16,10 @@ the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket. Do not rewrite it in another stack.
 
 State at v0.0.1: everything below is implemented and tested on Windows against
-a fake Clone Hero process and a mock Discord pipe. NOT yet verified against a
-real Discord client (none in the dev VM) or real gameplay (the dev VM has no
-audio device, so Clone Hero's song scene can't start). First real-world use is
-the true test; watch especially how Discord renders a Playing activity that
-has an end timestamp, and status_display_type.
+a fake Clone Hero process and a mock Discord pipe. The card itself has been
+checked on a real Discord client through Test Mode. Real gameplay can't be run
+in the dev VM (no audio device, so Clone Hero's song scene can't start), so
+reports from real sessions are the true test.
 
 
 --------------------------------------------------------------------------------

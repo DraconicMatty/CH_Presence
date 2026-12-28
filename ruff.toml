@@ -17,3 +17,5 @@ ignore = [
 # The tools put the repo on sys.path before importing the package; they build
 # test data with dict(...) calls and read Windows' SystemRoot as Windows spells it.
 "tools/*.py" = ["E402", "C408", "SIM112"]
+# The UI tests are step-by-step scripts: long check lines, imports where a step needs them.
+"tools/ui/*.py" = ["E402", "E501", "C408", "SIM112", "I001"]

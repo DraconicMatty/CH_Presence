@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket. Do not rewrite it in another stack.
 
-State at v0.1.3: everything below is implemented and tested on Windows against
+State at v0.1.4: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Test Mode. Real gameplay can't be run
 in the dev VM (no audio device, so Clone Hero's song scene can't start), so
@@ -35,6 +35,11 @@ reports from real sessions are the true test.
     python tools/test_ipc.py    PresenceWorker vs tools/mock_discord.py
     python tools/e2e.py         ping.exe copied as "Clone Hero.exe" + mock
                                 Discord + the real Engine, scripted file writes
+    python tools/test_ui.py     drives the real window and tray with clicks
+                                and typing (tools/ui/part*.py, ~350 checks,
+                                ~5 min): every page, control and preset,
+                                Test Mode, reconnects. Screenshots of each
+                                step go to %CHP_UI_SHOTS% or a temp folder
     python tools/shot.py out/   screenshots of the settings window
     python tools/readme_shots.py  regenerates images/ (all staged/generated)
     python -m ruff check .      lint; must stay clean (settings in ruff.toml)
@@ -103,6 +108,13 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
 
 The core (everything above engine.py) imports no Qt. Keep it that way: it's
 what makes tools/test_core.py run anywhere, including CI.
+
+UI updates: Engine.changed is the one signal the tray and window listen to.
+_publish() emits it when the Discord activity changes; _announce_state() emits
+it for everything else the UI shows (pause, Clone Hero's folder, export
+settings, the process). A new piece of engine state shown in the UI must be
+added to _announce_state's tuple, or the UI goes stale whenever nothing is
+being shared.
 
 Threading: polling on the GUI thread (cheap stat() calls); songcache/scoredata
 parsing and art lookups in a ThreadPoolExecutor, results back via a Qt signal;

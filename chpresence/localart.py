@@ -89,9 +89,10 @@ class WebhookArt:
             return hit.get("url")
         return None
 
-    def upload(self, webhook_url: str, path: str, timeout: float = 15.0) -> str | None:
-        """Post the image; returns its attachment URL (None on any failure)."""
-        hit = self.cached(path)
+    def upload(self, webhook_url: str, path: str, timeout: float = 15.0, use_cache: bool = True) -> str | None:
+        """Post the image; returns its attachment URL (None on any failure).
+        use_cache=False always posts and remembers nothing (the test button)."""
+        hit = self.cached(path) if use_cache else None
         if hit:
             return hit
         if not valid_webhook(webhook_url):
@@ -124,9 +125,10 @@ class WebhookArt:
         atts = msg.get("attachments") or []
         art_url = (atts[0].get("url") or atts[0].get("proxy_url")) if atts else None
         if art_url and art_url.startswith("https://"):
-            with self._lock:
-                self._cache[self._key(path)] = {"url": art_url, "t": int(time.time())}
-                self._save_locked()
+            if use_cache:
+                with self._lock:
+                    self._cache[self._key(path)] = {"url": art_url, "t": int(time.time())}
+                    self._save_locked()
             return art_url
         return None
 

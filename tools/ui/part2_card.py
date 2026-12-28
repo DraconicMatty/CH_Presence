@@ -1,0 +1,349 @@
+"""UI tests, part 2: the Card page. Every control, every preset, the preview pane."""
+import json
+import re
+
+from harness import Stage, check, click, eq, note, pump, section, shot, summary, type_into, wheel
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QCheckBox, QFormLayout, QLineEdit, QToolButton, QToolTip
+
+from chpresence import presence, presets, samples, templates
+
+st = Stage(start_ch=False)
+tray = st.launch()
+eng = st.eng
+
+
+def field(win, label):
+    for form in win.findChildren(QFormLayout):
+        for row in range(form.rowCount()):
+            item = form.itemAt(row, QFormLayout.LabelRole)
+            if item and item.widget() and item.widget().text() == label:
+                return form.itemAt(row, QFormLayout.FieldRole).widget()
+    raise KeyError(label)
+
+
+def box(win, text):
+    return [b for b in win.findChildren(QCheckBox) if b.text() == text][0]
+
+
+def act(win, phase):
+    return win.cards[phase].activity
+
+
+try:
+    win = st.win
+    win.show_page("Card")
+    pump(1.0)
+    cfg = st.cfg
+
+    # ------------------------------------------------------------------
+    section("activity type")
+    eq(act(win, "song").get("type", 0), 0, "default: Playing")
+    listening = win.type_cards["listening"]
+    click(listening, QPoint(listening.width() // 2, listening.height() - 20))       # the card body, not the radio
+    eq(cfg.get("activity_type"), "listening", "clicking the Listening card selects it")
+    eq(act(win, "song").get("type"), 2, "sample card: Listening")
+    check(listening.property("selected") and not win.type_cards["playing"].property("selected"), "selection highlight moves")
+    check(win.status_combo.itemText(0).startswith("App Name: “Listening to Clone Hero"), "Status Line labels follow",
+          win.status_combo.itemText(0))
+    eq(win.status_lines["song"].text(), "Status: Listening to Clone Hero", "status under the sample card")
+    shot(win, "20_card_listening")
+    click(win.type_cards["playing"].radio, QPoint(8, 8))
+    eq(cfg.get("activity_type"), "playing", "clicking the Playing radio selects it")
+
+    # ------------------------------------------------------------------
+    section("status line")
+    want = {0: (None, "Status: Playing Clone Hero"), 1: (2, "Status: Playing Embrace – APG"),
+            2: (1, "Status: Playing Expert · Pro Drums · 2x Kick")}
+    for index, (kind, text) in want.items():
+        win.status_combo.setCurrentIndex(index)
+        pump(0.1)
+        eq(act(win, "song").get("status_display_type"), kind, f"choice {index}: status_display_type")
+        eq(win.status_lines["song"].text(), text, f"choice {index}: sample status text")
+    eq(win.status_lines["menu"].text(), "Status: Playing Expert · Pro Drums · 2x Kick", "browsing sample status")
+    eq(win.status_lines["results"].text(), "Status: Playing Result: 96.4% (Expert · Pro Drums · 2x Kick)", "results sample status")
+    win.status_combo.setCurrentIndex(0)
+
+    # ------------------------------------------------------------------
+    section("big image")
+    big = field(win, "Big Image")
+    url_row = field(win, "Image URL")
+    labels = [big.itemText(i) for i in range(big.count())]
+    eq(labels, ["Album Art", "Source Icon", "Clone Hero Icon", "Custom Image", "None"], "choices")
+    for i in range(big.count()):
+        big.setCurrentIndex(i)
+        pump(0.15)
+        a = act(win, "song")
+        large = (a.get("assets") or {}).get("large_image", "")
+        kind = big.currentData()
+        check(url_row.isVisible() == (kind == "custom"), f"{labels[i]}: Image URL row {'shown' if kind == 'custom' else 'hidden'}")
+        if kind == "album":
+            eq(large, samples.BUILTIN_ART["Embrace"], "Album Art: the song's cover")
+        elif kind in ("source", "clonehero"):
+            eq(large, presence.CH_ICON_URL, f"{labels[i]}: Clone Hero icon for a built-in song")
+        elif kind == "custom":
+            eq(large, presence.CH_ICON_URL, "Custom with no URL: falls back to the Clone Hero icon")
+            type_into(url_row, "https://example.com/cover.png")
+            eq(act(win, "song")["assets"]["large_image"], "https://example.com/cover.png", "Custom: typed URL is used")
+            type_into(url_row, "not a url")
+            eq(act(win, "song")["assets"]["large_image"], presence.CH_ICON_URL, "Custom: junk falls back")
+            shot(win, "21_card_custom_image")
+        else:
+            check("large_image" not in (a.get("assets") or {}), "None: no big image", str(a.get("assets")))
+            note(f"None: assets = {a.get('assets')}")
+            shot(win, "22_card_no_big_image")
+    big.setCurrentIndex(0)
+
+    section("small image")
+    small = field(win, "Small Image")
+    eq([small.itemText(i) for i in range(small.count())], ["Instrument Badge", "Source Icon", "None"], "choices")
+    eq(act(win, "song")["assets"].get("small_image"), "prodrums", "Instrument Badge: asset key")
+    small.setCurrentIndex(1)
+    pump(0.15)
+    note(f"Source Icon (built-in song): small = {act(win, 'song')['assets'].get('small_image')!r}")
+    small.setCurrentIndex(2)
+    pump(0.15)
+    check("small_image" not in act(win, "song")["assets"], "None: no small image")
+    check("small_text" not in act(win, "song")["assets"], "None: no small hover text")
+    small.setCurrentIndex(0)
+
+    section("show song progress / live refresh")
+    progress = box(win, "Show Song Progress")
+    check("end" in act(win, "song")["timestamps"], "on: start and end")
+    click(progress, QPoint(10, progress.height() // 2))
+    check("end" not in act(win, "song")["timestamps"] and "start" in act(win, "song")["timestamps"], "off: start only",
+          str(act(win, "song").get("timestamps")))
+    shot(win, "23_card_no_progress")
+    click(progress, QPoint(10, progress.height() // 2))
+    refresh = field(win, "Live Refresh")
+    eq((refresh.minimum(), refresh.maximum(), refresh.suffix()), (5, 120, " Seconds"), "Live Refresh range")
+    refresh.setValue(30)
+    eq(cfg.get("live_refresh_seconds"), 30, "Live Refresh saves")
+    refresh.setValue(5)
+
+    section("mouse wheel over a dropdown")
+    before = big.currentIndex()
+    big.clearFocus()
+    wheel(big)
+    eq(big.currentIndex(), before, "unfocused dropdown ignores the wheel")
+    refresh.clearFocus()
+    wheel(refresh)
+    eq(refresh.value(), 5, "unfocused number box ignores the wheel")
+    big.setFocus()
+    wheel(big)
+    check(big.currentIndex() != before, "focused dropdown uses the wheel")
+    big.setCurrentIndex(0)
+
+    section("a dropdown opened with the mouse")
+    click(big)
+    pump(0.8)                                # Qt ignores a release right after the popup opens
+    view = big.view()
+    check(view.isVisible(), "popup opens")
+    shot(view.window(), "24_dropdown_popup")
+    rect = view.visualRect(big.model().index(2, 0))
+    QTest.mouseClick(view.viewport(), Qt.LeftButton, Qt.NoModifier, rect.center())
+    pump(0.3)
+    eq(big.currentData(), "clonehero", "clicking an item selects it")
+    big.setCurrentIndex(0)
+
+    # ------------------------------------------------------------------
+    section("every preset on every line")
+    bad = re.compile(r"[{}\[\]]|\(\s*\)|  |^[\s·,–\-|:]|[\s·,–\-|(:]$|· ·|– –|\( ·|· \)")
+    rows = []
+    for key, choices in presets.PRESETS.items():
+        phase = key.split(".")[0]
+        win.show_phase(phase)
+        combo, edit, example, warning = win._preset_rows[key]
+        eq(combo.count(), 10, f"{key}: nine choices + Custom")
+        for i, (label, template) in enumerate(choices):
+            combo.setCurrentIndex(i)
+            pump(0.02)
+            ok = cfg.get(key) == template and not warning.isVisible() and not edit.parentWidget().isVisible()
+            text = example.text()
+            shown = text.split(": ", 1)[1] if ": " in text else text
+            if template and not ok:
+                check(False, f"{key} [{label}] applies cleanly", f"cfg={cfg.get(key)!r} warn={warning.text()!r}")
+            if text != "Shows nothing." and bad.search(shown):
+                check(False, f"{key} [{label}] renders cleanly", shown)
+            rows.append((key, label, shown))
+        combo.setCurrentIndex(0)
+    check(True, f"{len(rows)} preset choices applied")
+    for key, label, shown in rows:
+        print(f"      {key:18} {label[:44]:44} -> {shown}")
+    eq(cfg.get("song.details"), "{song} – {artist}", "back on the defaults")
+
+    section("presets under awkward data")
+    now = 1_800_000_000.0
+    contexts = {}
+    full_song = samples.builtin_song("Embrace")
+    from dataclasses import replace
+    bare_song = replace(full_song, album="", year="", genre="", charter="", playlist="", length_ms=0)
+    for name, song, part_source in (("full", full_song, "last"), ("bare song, hidden part", bare_song, "hide")):
+        settings = dict(cfg.data, part_source=part_source)
+        for phase in ("song", "results", "menu"):
+            state, extras = samples.sample(phase, now, song=song)
+            if name != "full":
+                extras = presence.Extras()
+            contexts[(name, phase)] = presence.build_context(settings, state, extras, now)
+    first_menu = presence.TrackerState(phase="menu", proc=samples.CHProcess(0, "", now - 100))
+    contexts[("first launch", "menu")] = presence.build_context(cfg.data, first_menu, presence.Extras(), now)
+    problems = 0
+    for (name, phase), ctx in contexts.items():
+        for key, choices in presets.PRESETS.items():
+            if key.split(".")[0] != phase:
+                continue
+            for label, template in choices:
+                text = templates.render(template, ctx)
+                if text and bad.search(text):
+                    problems += 1
+                    check(False, f"[{name}] {key} [{label}]", text)
+    check(problems == 0, "no stray brackets, braces or dangling separators in any preset")
+    for (name, phase), ctx in contexts.items():
+        if name == "full":
+            continue
+        for key in presets.PRESETS:
+            if key.split(".")[0] == phase:
+                print(f"      [{name}] {key:18} default -> {templates.render(cfg.get(key), ctx)!r}")
+
+    # ------------------------------------------------------------------
+    section("Custom…")
+    win.show_phase("song")
+    combo, edit, example, warning = win._preset_rows["song.state"]
+    combo.setCurrentIndex(3)                                 # "By Artist"
+    combo.setCurrentIndex(combo.count() - 1)
+    pump(0.1)
+    check(edit.parentWidget().isVisible(), "Custom shows the editor")
+    eq(edit.text(), "by {artist}", "editor starts from the choice you were on")
+    eq(cfg.get("song.state"), "by {artist}", "choosing Custom alone changes nothing")
+    type_into(edit, "{artist} on {instrument}")
+    eq(example.text(), "Shows: APG on Pro Drums", "typed text renders")
+    eq(act(win, "song").get("state"), "APG on Pro Drums", "preview card follows")
+    type_into(edit, "{artist}}{ · {sogn}")
+    check(warning.isVisible(), "typos show a warning")
+    note(f"warning text: {warning.text()!r}; shows: {example.text()!r}")
+    shot(win, "25_custom_warning")
+    type_into(edit, "")
+    eq(example.text(), "Shows nothing.", "empty line says so")
+    check("state" not in act(win, "song"), "empty line is left off the card")
+    # the { } button
+    button = edit.parentWidget().findChild(QToolButton)
+    from PySide6.QtWidgets import QMenu
+    submenus = button.menu().findChildren(QMenu)
+    actions = [a for sub in submenus for a in sub.actions()]
+    eq(len(actions), 39, "the { } menu lists all 39 fields")
+    type_into(edit, "A ")
+    actions[0].trigger()
+    eq(edit.text(), "A {song}", "picking a field inserts it at the cursor")
+    lowercase = [a.text() for a in actions if re.search(r"\}\s+[a-z]", a.text())]
+    check(not lowercase, "field descriptions are Title Case", str(lowercase))
+    button.menu().popup(button.mapToGlobal(QPoint(0, button.height())))
+    pump(0.3)
+    sub = submenus[4]
+    sub.popup(button.menu().mapToGlobal(QPoint(button.menu().width(), 0)))
+    pump(0.3)
+    shot(sub, "26_field_menu_results")
+    sub.hide()
+    button.menu().hide()
+    # a matching template shows as its preset again after reopening the window
+    type_into(edit, "[{difficulty} · {instrument} · {modifiers}]")
+    eq(presets.index_of("song.state", cfg.get("song.state")), 0, "typing a preset's text counts as that preset")
+    combo.setCurrentIndex(0)
+    check(not edit.parentWidget().isVisible(), "picking a choice hides the editor")
+
+    # ------------------------------------------------------------------
+    section("phase tabs and their switches")
+    for index, (label, phase) in enumerate((("In a Song", "song"), ("Results Screen", "results"), ("Browsing", "menu"))):
+        click(win.phase_group.button(index))
+        eq(win.phase_stack.currentIndex(), index, f"{label} tab shows its lines")
+        shot(win, f"27_phase_{phase}")
+    show_results = box(win, "Show Results After a Song")
+    win.show_phase("results")
+    show_results.setChecked(False)
+    pump(0.1)
+    eq(cfg.get("results.enabled"), False, "Show Results After a Song saves")
+    eq(eng.tracker.results_seconds, 0.0, "results are skipped when off")
+    note(f"results sample card with results off: activity={'present' if act(win, 'results') else 'none'}")
+    shot(win, "28_results_off")
+    show_results.setChecked(True)
+    win.show_phase("menu")
+    browsing = box(win, "Show Activity While Browsing")
+    browsing.setChecked(False)
+    pump(0.1)
+    eq(act(win, "menu"), None, "browsing off: no card")
+    eq(win.cards["menu"].empty_text, "Browsing isn't shared.", "browsing off: sample says so")
+    eq(win.status_lines["menu"].text(), "", "browsing off: no status text")
+    shot(win, "29_browsing_off")
+    browsing.setChecked(True)
+    timer = box(win, "Show Session Timer")
+    timer.setChecked(False)
+    pump(0.1)
+    check("timestamps" not in act(win, "menu"), "session timer off: no timestamps")
+    timer.setChecked(True)
+    logo = box(win, "Show Clone Hero Icon")
+    logo.setChecked(False)
+    pump(0.1)
+    check("assets" not in act(win, "menu"), "icon off: no image", str(act(win, "menu")))
+    shot(win, "30_browsing_no_icon")
+    logo.setChecked(True)
+
+    # ------------------------------------------------------------------
+    section("link buttons")
+    b1 = box(win, "Button 1")
+    b2 = box(win, "Button 2")
+    h0 = win.cards["song"].sizeHint().height()
+    b1.setChecked(True)
+    pump(0.15)
+    buttons = act(win, "song").get("buttons")
+    eq(buttons, [{"label": "Find on YouTube", "url": "https://www.youtube.com/results?search_query=APG+Embrace"}],
+       "button 1 with its default label and link")
+    check(win.cards["song"].sizeHint().height() == h0 + 40, "preview card grows for the button")
+    check("buttons" not in act(win, "menu"), "no buttons while browsing")
+    check(act(win, "results").get("buttons"), "buttons on results too")
+    edits = [e for e in win.findChildren(QLineEdit) if e.placeholderText() in ("Label", "https://…")]
+    label2, url2 = edits[2], edits[3]
+    eq(label2.maxLength(), 32, "label limited to Discord's 32 characters")
+    b2.setChecked(True)
+    pump(0.1)
+    eq(len(act(win, "song").get("buttons")), 1, "button 2 without a label isn't sent")
+    type_into(label2, "Chart by {charter}")
+    type_into(url2, "example.com/{song}")
+    eq(len(act(win, "song").get("buttons")), 1, "button 2 without https:// isn't sent")
+    type_into(url2, "https://example.com/?q={song} {artist}")
+    eq(act(win, "song")["buttons"][1],
+       {"label": "Chart by XEntombmentX, Miscella…", "url": "https://example.com/?q=Embrace%20APG"},
+       "button 2: fields filled in, label cut to 32 characters, typed space encoded")
+    shot(win, "31_buttons")
+    b1.setChecked(False)
+    b2.setChecked(False)
+    type_into(label2, "")
+    type_into(url2, "")
+
+    # ------------------------------------------------------------------
+    section("preview pane")
+    card = win.cards["song"]
+    pump(0.3)
+    for rect, want, name in ((card._small_rect, act(win, "song")["assets"]["small_text"], "small"),
+                             (card._large_rect, act(win, "song")["assets"]["large_text"], "big")):
+        pos = QPointF(rect.center()) if name == "small" else QPointF(rect.left() + 8, rect.top() + 8)
+        ev = QMouseEvent(QMouseEvent.MouseMove, pos, QPointF(card.mapToGlobal(pos.toPoint())), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+        QApplication.sendEvent(card, ev)
+        pump(0.2)
+        eq(QToolTip.text(), want, f"hovering the {name} image shows its text")
+    QToolTip.hideText()
+    eq(win.cards["live"].empty_text, "Clone Hero isn't running.", "live card: why nothing is shared")
+    shot(win, "32_card_final")
+
+    section("settings file after all that")
+    pump(0.9)
+    with open(st.cfg_path, encoding="utf-8") as f:
+        saved = json.load(f)
+    from chpresence.config import DEFAULTS
+    diffs = {k: (saved.get(k), v) for k, v in DEFAULTS.items()
+             if saved.get(k) != v and k not in ("discord_client_id", "last_ch_exe", "custom_image_url", "buttons")}
+    check(not diffs, "every control was put back to its default and saved", str(diffs))
+    eq(saved.get("custom_image_url"), "not a url", "custom URL kept as typed")
+finally:
+    st.close()
+raise SystemExit(summary())

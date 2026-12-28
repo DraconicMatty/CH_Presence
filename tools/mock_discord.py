@@ -3,7 +3,7 @@
     python tools/mock_discord.py            # serve until Ctrl+C, print activities
 
 Speaks enough of the protocol to exercise the app: handshake -> READY (or
-CLOSE 4000 for client id "bad"), SET_ACTIVITY -> echo (or an ERROR when the
+CLOSE 4000 for client id "bad" or 400000000000000000), SET_ACTIVITY -> echo (or an ERROR when the
 activity's large_image is "reject"), PING -> PONG. Every received activity is
 kept in `MockDiscord.activities` and printed.
 """
@@ -68,7 +68,7 @@ class MockDiscord(threading.Thread):
         op, ln = struct.unpack("<II", self._read(8))
         hs = json.loads(self._read(ln))
         self.handshakes.append(hs.get("client_id", ""))
-        if hs.get("client_id") == "bad":
+        if hs.get("client_id") in ("bad", "400000000000000000"):
             self._write(2, {"code": 4000, "message": "Invalid Client ID"})
             return
         self._write(1, {"cmd": "DISPATCH", "evt": "READY", "data": {"v": 1, "user": TEST_USER}})

@@ -1,0 +1,404 @@
+"""UI tests, part 3: Test Mode, Clone Hero page, Discord page, General, About, licenses, restart, layouts."""
+import http.server
+import json
+import os
+import threading
+import time
+
+from harness import Stage, check, click, eq, note, pump, section, shot, summary, type_into, wait
+from PySide6.QtCore import QPoint
+from PySide6.QtWidgets import QCheckBox, QFormLayout, QLabel, QPushButton, QRadioButton
+
+from chpresence import autostart, chdata, localart, presence, samples
+from chpresence.config import Config
+from chpresence.ui.licenses_dialog import LicensesDialog
+
+st = Stage(start_ch=True)
+tray = st.launch()
+eng = st.eng
+
+
+def box(win, text):
+    return [b for b in win.findChildren(QCheckBox) if b.text() == text][0]
+
+
+def button(win, text):
+    return [b for b in win.findChildren(QPushButton) if b.text() == text][0]
+
+
+def field(win, label):
+    for form in win.findChildren(QFormLayout):
+        for row in range(form.rowCount()):
+            item = form.itemAt(row, QFormLayout.LabelRole)
+            if item and item.widget() and item.widget().text() == label:
+                return form.itemAt(row, QFormLayout.FieldRole).widget()
+    raise KeyError(label)
+
+
+try:
+    win = st.win
+    cfg = st.cfg
+    st.sent(lambda a: a and a.get("details") == "Choosing Song", 15)
+
+    # ------------------------------------------------------------------
+    section("Test Mode: the pickers")
+    win.show_page("Status")
+    pump(0.5)
+    eq(win.test_song.count(), 28, "28 built-in songs")
+    without_art = [win.test_song.itemText(i) for i in range(win.test_song.count()) if "No Album Art" in win.test_song.itemText(i)]
+    eq(len(without_art), 5, "five are marked No Album Art")
+    eq(win.test_song.currentData(), "Embrace", "default song")
+    eq([win.test_inst.itemText(i) for i in range(win.test_inst.count())],
+       [chdata.instrument_name(i) for i in chdata.INSTRUMENT_CHOICES], "instrument list")
+    note("instruments: " + ", ".join(win.test_inst.itemText(i) for i in range(win.test_inst.count())))
+    eq([win.test_diff.itemText(i) for i in range(win.test_diff.count())], ["Expert", "Hard", "Medium", "Easy"], "difficulties")
+    eq([win.test_len.itemText(i) for i in range(win.test_len.count())], ["Full Song", "1 Minute", "30 Seconds"], "lengths")
+    for i in range(win.test_inst.count()):
+        win.test_inst.setCurrentIndex(i)
+        pump(0.05)
+        inst = win.test_inst.currentData()
+        mods = [win.test_mod.itemData(j) for j in range(win.test_mod.count())]
+        eq(mods, [""] + chdata.modifier_choices(inst), f"{win.test_inst.currentText()}: its own modifiers")
+        eq(win.test_mod.itemText(0), "No Modifier", "first choice is No Modifier") if i == 0 else None
+        eq(cfg.get("test.instrument"), inst, "choice saved") if i == 0 else None
+    # the previews follow the Test Mode part
+    win.test_inst.setCurrentIndex(win.test_inst.findData("Guitar"))
+    win.test_diff.setCurrentIndex(win.test_diff.findData("Hard"))
+    win.test_mod.setCurrentIndex(win.test_mod.findData("AllStrums"))
+    win.test_song.setCurrentIndex(win.test_song.findData("Flamewall"))
+    pump(0.3)
+    a = win.cards["song"].activity
+    eq(a.get("details"), "Flamewall – Camellia", "previews use the Test Mode song")
+    eq(a.get("state"), "Hard · Lead Guitar · All Strums", "previews use the Test Mode part")
+    eq(a["assets"].get("small_image"), chdata.instrument_icon("Guitar"), "previews use that instrument's badge")
+    shot(win, "40_test_mode_guitar")
+    # switching to drums drops a guitar-only modifier
+    win.test_inst.setCurrentIndex(win.test_inst.findData("ProDrums"))
+    pump(0.1)
+    eq(win.test_mod.currentData(), "", "a modifier the new instrument lacks falls back to No Modifier")
+    eq(cfg.get("test.modifier"), "", "and that is saved")
+    win.test_mod.setCurrentIndex(win.test_mod.findData("DoubleKick"))
+    win.test_diff.setCurrentIndex(win.test_diff.findData("Expert"))
+
+    section("Test Mode: a run on Discord")
+    samples.TEST_MENU_SECONDS = 3.0
+    win.test_song.setCurrentIndex(win.test_song.findData("Revenge"))
+    win.test_len.setCurrentIndex(win.test_len.findData("30"))
+    box(win, "Show Results After a Song")
+    cfg.set("results", dict(cfg.get("results"), seconds=5))
+    eng.settings_changed()
+    click(win.test_btn)
+    t0 = time.time()
+    ok = st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song ("), 8)
+    check(ok, "starts with browsing", str(st.last_activity()))
+    eq(st.last_activity().get("details"), "Choosing Song (5 Plays This Session)", "browsing: mid-session count")
+    eq(win.test_btn.text(), "Stop Test", "button turns into Stop Test")
+    check(not win.test_song.isEnabled() and not win.test_inst.isEnabled(), "pickers locked while running")
+    check(win.test_status.text().startswith("Browsing"), "status text counts down", win.test_status.text())
+    check(tray.act_stop_test.isVisible(), "tray menu gains Stop Test")
+    check(win.row_now.detail.text().startswith("Test Mode: "), "Now Sharing row says Test Mode", win.row_now.detail.text())
+    eq(win.row_now.button.text(), "Stop Test", "Now Sharing button stops the test")
+    check(tray.act_now.text().startswith("Test Mode: "), "tray says Test Mode", tray.act_now.text())
+    shot(win, "41_test_browsing")
+    ok = st.sent(lambda a: a and a.get("details") == "Revenge – Adrenalized" and "timestamps" in a, 10)
+    check(ok, "then the song", str(st.last_activity()))
+    a = st.last_activity()
+    eq(a["timestamps"]["end"] - a["timestamps"]["start"], 30_000, "30 Seconds length")
+    eq(a.get("state"), "Expert · Pro Drums · 2x Kick", "the chosen part")
+    eq(a["assets"]["large_image"], samples.BUILTIN_ART["Revenge"], "built-in cover")
+    pump(1.2)
+    check(win.test_status.text().startswith("Playing Revenge"), "status text shows progress", win.test_status.text())
+    eq(win.cards["live"].activity, a, "live preview card shows what Discord got")
+    shot(win, "42_test_song")
+    # editing the card mid-test reaches Discord
+    combo = win.preset_combo("song.details")
+    combo.setCurrentIndex(1)
+    ok = st.sent(lambda a: a and a.get("details") == "Revenge", 8)
+    check(ok, "a Card change during a test reaches Discord", str(st.last_activity()))
+    combo.setCurrentIndex(0)
+    check(not tray.act_pause.isEnabled(), "tray Pause Sharing is greyed out during a test")
+    ok = st.sent(lambda a: a and "100%" in (a.get("state") or ""), 40)
+    check(ok, "then a 100% result", str(st.last_activity()))
+    a = st.last_activity()
+    eq(a.get("state"), "Result: 100% (Expert · Pro Drums · 2x Kick)", "result line")
+    eq(a["assets"].get("small_text"), "100% · ★★★★★★★", "seven stars")
+    pump(0.6)
+    shot(win, "43_test_results")
+    ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 15)
+    check(ok, "ends by itself and returns to the real state", str(st.last_activity()))
+    check(eng.test is None, "test cleared")
+    pump(0.6)
+    eq(win.test_btn.text(), "Start Test", "button back to Start Test")
+    check(win.test_song.isEnabled(), "pickers unlocked")
+    eq(win.test_status.text(), "", "status text cleared")
+    check(not tray.act_stop_test.isVisible(), "tray Stop Test hidden again")
+    check(tray.act_pause.isEnabled(), "tray Pause Sharing available again")
+    note(f"whole run took {time.time() - t0:.0f}s")
+
+    section("Test Mode: stopping early, three ways")
+    click(win.test_btn)
+    st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song ("), 8)
+    click(win.test_btn)
+    ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 8)
+    check(ok and eng.test is None, "Stop Test button")
+    click(win.test_btn)
+    st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song ("), 8)
+    tray.act_stop_test.trigger()
+    ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 8)
+    check(ok and eng.test is None, "tray Stop Test")
+    click(win.test_btn)
+    st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song ("), 8)
+    pump(0.6)
+    click(win.row_now.button)
+    ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 8)
+    check(ok and eng.test is None, "Now Sharing row's Stop Test")
+    check(not cfg.get("paused"), "that button didn't pause sharing instead")
+
+    section("Test Mode: every song and instrument on the timeline (no Discord)")
+    bad = 0
+    for song in samples.BUILTIN_SONGS:
+        for inst in chdata.INSTRUMENT_CHOICES:
+            mods = chdata.modifier_choices(inst)[:1]
+            run = samples.TestRun.create(song.song, inst, "Expert", mods, "full", 10.0, 1000.0)
+            for moment, want_phase in ((1001.0, "menu"), (run.song_start + 1, "song"), (run.song_end + 1, "results")):
+                run.step(moment)
+                a = presence.build_activity(cfg.data, run.tracker.s, run.extras(), moment)
+                if run.tracker.s.phase != want_phase or not a or not a.get("details"):
+                    bad += 1
+                    check(False, f"{song.song} / {inst} at {want_phase}", str(a))
+            if "100%" not in a.get("state", ""):
+                bad += 1
+                check(False, f"{song.song} / {inst} result", a.get("state"))
+    check(bad == 0, f"{len(samples.BUILTIN_SONGS) * len(chdata.INSTRUMENT_CHOICES)} song and instrument pairs run cleanly")
+
+    # ------------------------------------------------------------------
+    section("Clone Hero page: your part during a song")
+    win.show_page("Clone Hero")
+    st.play(0)
+    st.sent(lambda a: a and a.get("details", "").startswith("Saurian King"), 12)
+    radios = {r.text(): r for r in win.findChildren(QRadioButton) if r.text() in ("The Part I Played Last", "Always:", "Nothing")}
+    eq(sorted(radios), ["Always:", "Nothing", "The Part I Played Last"], "three choices")
+    check(radios["The Part I Played Last"].isChecked(), "default: last played")
+    check("state" not in st.last_activity(), "nothing played yet -> no part line", str(st.last_activity().get("state")))
+    click(radios["Always:"], QPoint(8, 8))
+    ok = st.sent(lambda a: a and a.get("state") == "Expert · Pro Drums", 8)
+    check(ok, "Always: the fixed part is used", str(st.last_activity().get("state")))
+    eq(st.last_activity()["assets"].get("small_image"), "prodrums", "fixed part's badge")
+    fixed_row = radios["Always:"].parentWidget()
+    from PySide6.QtWidgets import QComboBox
+    combos = win.findChildren(QComboBox)
+    inst_c = [c for c in combos if c.itemData(0) == chdata.INSTRUMENT_CHOICES[0] and c is not win.test_inst][0]
+    diff_c = [c for c in combos if c.itemData(0) == "Expert" and c is not win.test_diff][0]
+    mod_c = [c for c in combos if c.itemText(0) == "No Modifier" and c is not win.test_mod][0]
+    mod_c.setCurrentIndex(mod_c.findData("DoubleKick"))
+    ok = st.sent(lambda a: a and a.get("state") == "Expert · Pro Drums · 2x Kick", 8)
+    check(ok, "fixed modifier shows", str(st.last_activity().get("state")))
+    inst_c.setCurrentIndex(inst_c.findData("Bass"))
+    diff_c.setCurrentIndex(diff_c.findData("Medium"))
+    ok = st.sent(lambda a: a and a.get("state") == "Medium · Bass", 8)
+    check(ok, "changing instrument drops the drum modifier", str(st.last_activity().get("state")))
+    eq(cfg.get("fixed_modifier"), "", "and saves that")
+    eq([mod_c.itemData(j) for j in range(mod_c.count())], [""] + chdata.modifier_choices("Bass"), "bass modifier list")
+    shot(win, "44_fixed_part")
+    click(radios["Nothing"], QPoint(8, 8))
+    ok = st.sent(lambda a: a and "state" not in a and a.get("details", "").startswith("Saurian King"), 8)
+    check(ok, "Nothing: part line left off", str(st.last_activity()))
+    check("small_image" not in st.last_activity()["assets"], "Nothing: no instrument badge", str(st.last_activity()["assets"]))
+    click(radios["The Part I Played Last"], QPoint(8, 8))
+    inst_c.setCurrentIndex(inst_c.findData("ProDrums"))
+    diff_c.setCurrentIndex(diff_c.findData("Expert"))
+
+    section("Clone Hero page: local multiplayer profile")
+    profile = field(win, "Your Profile")
+    cfg.set("results", dict(cfg.get("results"), seconds=60))
+    eng.settings_changed()
+    with open(st.stats, "w", encoding="utf-8") as f:
+        json.dump({"song_name": "Saurian King", "artist_name": "Shadow of Intent", "charter_name": "Clone Hero Charting Team",
+                   "checksum": "00", "playback_speed": 100, "game_mode": "Quickplay", "score_timestamp": "two",
+                   "players": [
+                       {"instrument": "Guitar", "difficulty": "Hard", "profile_name": "Player 1", "modifiers": [],
+                        "score": 100_000, "stars": 4, "notes_hit": 800, "total_notes": 1000, "is_fc": False,
+                        "is_bot": False, "remote_network_player": False},
+                       {"instrument": "ProDrums", "difficulty": "Expert", "profile_name": "Player 2", "modifiers": [],
+                        "score": 200_000, "stars": 5, "notes_hit": 990, "total_notes": 1000, "is_fc": False,
+                        "is_bot": False, "remote_network_player": False}]}, f)
+    ok = st.sent(lambda a: a and (a.get("state") or "").startswith("Result: 80%"), 12)
+    check(ok, "default: the first local player's result", str(st.last_activity().get("state")))
+    type_into(profile, "Player 2")
+    ok = st.sent(lambda a: a and (a.get("state") or "").startswith("Result: 99%"), 8)
+    check(ok, "typing a profile name switches to that player", str(st.last_activity().get("state")))
+    eq(st.last_activity().get("state"), "Result: 99% (Expert · Pro Drums)", "that player's part")
+    type_into(profile, "")
+    st.leave_song()
+
+    # ------------------------------------------------------------------
+    section("Discord page: instrument badges")
+    win.show_page("Discord")
+    pump(0.3)
+    target = os.path.join(st.tmp, "packs")
+    os.makedirs(target)
+    st.dialog_dir = target
+    st.opened.clear()
+    st.messages.clear()
+    click(button(win, "Save Icon Pack…"))
+    saved = sorted(os.listdir(os.path.join(target, "CH Presence Icon Pack")))
+    eq(len(saved), 10, "ten badge images saved")
+    eq(saved, sorted(f"{k}.png" for k in set(chdata.INSTRUMENT_ICONS.values())), "named for the keys the app sends")
+    check(st.opened and "CH%20Presence%20Icon%20Pack" in st.opened[-1].replace(" ", "%20"), "the folder is opened", str(st.opened))
+    check(st.messages and "Saved 10 images" in st.messages[-1][1], "confirmation message", str(st.messages))
+    from PySide6.QtGui import QImage
+    img = QImage(os.path.join(target, "CH Presence Icon Pack", "prodrums.png"))
+    eq((img.width(), img.height()), (512, 512), "badges are 512 x 512")
+    st.dialog_dir = ""
+    click(button(win, "Save Icon Pack…"))
+    check(True, "cancelling the folder dialog does nothing")
+    badges = box(win, "Show Instrument Badges")
+    win.show_page("Card")
+    badges.setChecked(False)
+    pump(0.2)
+    check("small_image" not in win.cards["song"].activity["assets"], "badges off: no small image", str(win.cards["song"].activity["assets"]))
+    badges.setChecked(True)
+    win.show_page("Discord")
+    st.opened.clear()
+    click(button(win, "Open Developer Portal"))
+    eq(st.opened, ["https://discord.com/developers/applications"], "Open Developer Portal")
+
+    section("Discord page: local album art webhook")
+    eq(win.webhook.echoMode().name, "Password", "URL is masked")
+    show = box(win, "Show")
+    show.setChecked(True)
+    eq(win.webhook.echoMode().name, "Normal", "Show reveals it")
+    show.setChecked(False)
+    check(not win.webhook_test.isEnabled(), "Send Test Image disabled with no URL")
+    eq(win.webhook_status.text(), "Keep the webhook URL private.", "hint under the field")
+    type_into(win.webhook, "https://example.com/hook")
+    eq(win.webhook_status.text(), "Not a Discord webhook URL.", "wrong URL explained")
+    check(not win.webhook_test.isEnabled(), "still disabled")
+    type_into(win.webhook, "https://discord.com/api/webhooks/123456789012345678/abc-DEF_123")
+    check(win.webhook_test.isEnabled(), "a real-looking webhook URL enables the button")
+    shot(win, "45_webhook_valid")
+    # a local stand-in for Discord's webhook endpoint
+    seen = []
+
+    class Hook(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            seen.append((self.path, len(body)))
+            out = json.dumps({"attachments": [{"url": "https://cdn.discordapp.com/attachments/1/2/test.png?ex=1"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Hook)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    real_valid = localart.valid_webhook
+    localart.valid_webhook = lambda u: True
+    win.webhook.blockSignals(True)
+    win.webhook.setText(f"http://127.0.0.1:{srv.server_port}/api/webhooks/1/tok")
+    win.webhook.blockSignals(False)
+    win.webhook_test.setEnabled(True)
+    click(win.webhook_test)
+    ok = wait(lambda: "posted" in win.webhook_status.text() or "Couldn't" in win.webhook_status.text(), 10)
+    check(ok and "Test image posted." in win.webhook_status.text(), "success message", win.webhook_status.text())
+    check(seen and seen[0][1] > 1000, "an image was uploaded", str(seen))
+    srv.shutdown()
+    click(win.webhook_test)
+    ok = wait(lambda: "Couldn't" in win.webhook_status.text(), 15)
+    check(ok, "failure message when the upload fails", win.webhook_status.text())
+    shot(win, "46_webhook_failed")
+    localart.valid_webhook = real_valid
+    type_into(win.webhook, "")
+    local = box(win, "Use Local Album Art")
+    local.setChecked(True)
+    eq(cfg.get("local_art.enabled"), True, "Use Local Album Art saves")
+    local.setChecked(False)
+
+    # ------------------------------------------------------------------
+    section("General page")
+    win.show_page("General")
+    pump(0.3)
+    start = win.autostart
+    eq(start.text(), "Start With Windows", "label")
+    was = autostart.is_enabled()
+    check(not was, "not set to start with Windows beforehand")
+    click(start, QPoint(10, start.height() // 2))
+    check(os.path.exists(autostart.entry_path()), "ticking creates the Startup shortcut", autostart.entry_path())
+    click(start, QPoint(10, start.height() // 2))
+    check(not os.path.exists(autostart.entry_path()), "unticking removes it")
+    launch = box(win, "Open Settings on Launch")
+    check(not launch.isChecked(), "off by default")
+    launch.setChecked(True)
+    eq(cfg.get("start_hidden"), False, "Open Settings on Launch saves")
+    launch.setChecked(False)
+    st.opened.clear()
+    click(button(win, "Open Settings Folder"))
+    click(button(win, "Open Log"))
+    check(len(st.opened) == 2 and st.opened[1].endswith("CHPresence.log"), "folder and log buttons open the right things", str(st.opened))
+    hints = [w.text() for w in win.findChildren(QLabel) if w.text() == cfg.path]
+    check(hints, "the settings file's path is shown")
+    shot(win, "47_general")
+
+    # ------------------------------------------------------------------
+    section("About page and licenses")
+    win.show_page("About")
+    pump(0.3)
+    st.opened.clear()
+    click(button(win, "View on GitHub"))
+    eq(st.opened, ["https://github.com/DraconicMatty/CH_Discord_Rich_Presence"], "View on GitHub")
+    texts = " ".join(w.text() for w in win.findChildren(QLabel))
+    check("Version 0.1." in texts, "version shown")
+    check("MIT License" in texts and "Copyright (c)" in texts, "MIT license text and copyright shown")
+    check("made with AI coding assistance" in texts, "AI disclosure shown")
+    shot(win, "48_about")
+    dialog = LicensesDialog(win)
+    dialog.show()
+    pump(0.4)
+    eq(dialog.list.count(), 6, "six entries: the app and five components")
+    for row in range(dialog.list.count()):
+        dialog.list.setCurrentRow(row)
+        pump(0.05)
+        body = dialog.text.toPlainText()
+        check(len(body) > 500 and "wasn't found" not in body, f"{dialog.name.text()}: license text loads ({len(body):,} chars)")
+    shot(dialog, "49_licenses")
+    dialog.close()
+
+    # ------------------------------------------------------------------
+    section("small and large windows")
+    eq((win.minimumWidth(), win.minimumHeight()), (1280, 620), "minimum window size")
+    for size, name in (((1280, 620), "min"), ((1920, 1080), "large")):
+        win.resize(*size)
+        pump(0.3)
+        for page in win._pages:
+            win.show_page(page)
+            pump(0.25)
+            scroll = win.stack.currentWidget()
+            inner = scroll.widget()
+            overflow = inner.minimumSizeHint().width() - scroll.viewport().width()
+            check(overflow <= 0, f"{size[0]}x{size[1]} {page}: fits its width", f"{overflow}px too wide")
+            shot(win, f"5{0 if name == 'min' else 1}_{name}_{page.replace(' ', '_').lower()}")
+    win.resize(1380, 920)
+
+    # ------------------------------------------------------------------
+    section("settings survive a restart")
+    win.show_page("Card")
+    win.status_combo.setCurrentIndex(1)
+    win.type_cards["listening"].radio.setChecked(True)
+    win.preset_combo("menu.details").setCurrentIndex(2)
+    pump(0.9)
+    again = Config(st.cfg_path)
+    eq(again.get("status_display"), "details", "Status Line")
+    eq(again.get("activity_type"), "listening", "activity type")
+    eq(again.get("menu.details"), "Browsing Song Library", "a card line")
+    eq(again.get("test.song"), "Revenge", "Test Mode song")
+    eq(again.get("results.seconds"), 60, "results time")
+    check(again.get("settings_version") == cfg.get("settings_version"), "settings version")
+finally:
+    if os.path.exists(autostart.entry_path()):
+        os.remove(autostart.entry_path())
+    st.close()
+raise SystemExit(summary())

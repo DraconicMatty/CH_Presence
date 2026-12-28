@@ -198,12 +198,26 @@ def state_dir() -> str:
     return folder
 
 
+def _same_kind(default, value) -> bool:
+    """Whether a value read from disk can stand in for this default."""
+    if isinstance(default, bool) or isinstance(value, bool):
+        return isinstance(default, bool) and isinstance(value, bool)
+    if isinstance(default, (int, float)):
+        return isinstance(value, (int, float))
+    return isinstance(value, type(default))
+
+
 def _merge(base: dict, over: dict) -> dict:
+    """Defaults overlaid with the file's values. A value of the wrong type (a
+    hand-edit gone wrong, like text where a number belongs) keeps the default
+    rather than breaking the app later. Unknown keys are kept."""
     out = copy.deepcopy(base)
     for key, value in over.items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
+        if key not in out:
+            out[key] = value
+        elif isinstance(out[key], dict) and isinstance(value, dict):
             out[key] = _merge(out[key], value)
-        else:
+        elif _same_kind(out[key], value):
             out[key] = value
     return out
 
@@ -234,7 +248,7 @@ class Config:
         self._migrate(on_disk.get("settings_version", 1))
         # "buttons" is a list, so _merge replaced it wholesale; pad it back to
         # two rows if the file had fewer.
-        buttons = self.data.get("buttons") or []
+        buttons = [b for b in self.data.get("buttons") or [] if isinstance(b, dict)]
         while len(buttons) < 2:
             buttons.append(copy.deepcopy(DEFAULTS["buttons"][len(buttons)]))
         self.data["buttons"] = buttons[:2]

@@ -1,0 +1,132 @@
+"""UI tests, part 4: Discord coming and going, live fields, custom songs, the enhanced export, odd settings files."""
+import json
+import os
+import time
+
+from harness import Stage, check, eq, note, pump, section, shot, summary, wait
+from mock_discord import MockDiscord
+
+from chpresence import chdata
+from chpresence.config import DEFAULTS, Config
+
+st = Stage(start_ch=True)
+st.mock.stop()                      # start with Discord "closed"
+pump(0.5)
+tray = st.launch()
+eng = st.eng
+try:
+    win = st.win
+    cfg = st.cfg
+
+    section("Discord not running, then started")
+    ok = wait(lambda: eng.discord.get("state") == "waiting", 8)
+    check(ok, "waits while Discord is closed", str(eng.discord))
+    win.show_page("Status")
+    pump(0.3)
+    eq(win.row_discord.detail.text(), "Waiting for Discord…", "status row")
+    eq(tray.act_status.text(), "Discord: Waiting", "tray")
+    eq(tray._icon_state, "off", "tray icon: off")
+    check(win.cards["live"].activity is not None, "the live preview still shows what would be sent")
+    shot(win, "60_discord_waiting")
+    st.mock = MockDiscord()
+    st.mock.start()
+    t0 = time.time()
+    ok = wait(lambda: eng.discord.get("state") == "connected", 25)
+    check(ok, f"connects once Discord appears ({time.time() - t0:.0f}s)", str(eng.discord))
+    ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 10)
+    check(ok, "and sends the current activity straight away", str(st.last_activity()))
+
+    section("Discord drops the connection mid-session")
+    hs = len(st.mock.handshakes)
+    n = len(st.mock.activities)
+    st.mock.kick_next = True                             # hang up right after the next update
+    st.play(0)
+    ok = wait(lambda: len(st.mock.handshakes) > hs, 20)
+    check(ok, "reconnects by itself", str(eng.discord))
+    ok = wait(lambda: len(st.mock.activities) >= n + 2 and (st.last_activity() or {}).get("details", "").startswith("Saurian King"), 15)
+    check(ok, "and re-sends the song after reconnecting", str(st.last_activity()))
+    ok = wait(lambda: eng.discord.get("state") == "connected", 5)
+    check(ok, "status back to connected", str(eng.discord))
+
+    section("live fields refresh on the interval, not every second")
+    win.show_page("Card")
+    combo = win.preset_combo("song.state")
+    combo.setCurrentIndex(7)                             # Elapsed / Total
+    st.sent(lambda a: a and "/ 5:26" in (a.get("state") or ""), 8)
+    n0 = len(st.mock.activities)
+    pump(16)
+    sent = [a.get("state") for _t, a in st.mock.activities[n0:]]
+    check(2 <= len(sent) <= 4, f"about one update per 5 seconds ({len(sent)} in 16s)", str(sent))
+    note(f"live updates: {sent}")
+    combo.setCurrentIndex(0)
+    st.sent(lambda a: a and "state" not in a or (a.get("state") or "").startswith("Expert"), 8)
+    n0 = len(st.mock.activities)
+    pump(8)
+    eq(len(st.mock.activities) - n0, 0, "no updates at all without live fields")
+
+    section("a custom song that isn't in the song cache")
+    long_title = "The Incredibly Long Song Title That Just Keeps Going And Going (Extended Anniversary Remaster) [Live at the Arena]"
+    with open(st.cur, "w", encoding="utf-8") as f:
+        f.write(f"{long_title}\nÆther & the Ünïcødé Band — 日本語\nSomeCharter\n")
+    ok = st.sent(lambda a: a and a.get("details", "").startswith("The Incredibly Long"), 12)
+    check(ok, "custom song shown", str(st.last_activity()))
+    a = st.last_activity()
+    check(len(a["details"]) <= 128, f"top line within Discord's 128 characters ({len(a['details'])})")
+    check("end" not in a.get("timestamps", {}), "unknown length: no end time", str(a.get("timestamps")))
+    eq(a["assets"]["large_image"], "https://covers.invalid/Æther & the Ünïcødé Band — 日本語/" + long_title + ".jpg",
+       "album art looked up by artist and title")
+    check("large_text" not in a["assets"], "no album known: no hover text", str(a["assets"]))
+    pump(0.5)
+    win.show_page("Status")
+    pump(0.3)
+    shot(win, "61_long_title")
+
+    section("markup in song names is stripped")
+    with open(st.cur, "w", encoding="utf-8") as f:
+        f.write("<color=#FF0000>Red</color> <b>Bold</b> Song\n<i>Artist</i>\nCharter\n")
+    ok = st.sent(lambda a: a and "Red" in a.get("details", ""), 12)
+    eq(st.last_activity().get("details"), "Red Bold Song – Artist", "tags removed")
+
+    section("the enhanced export format")
+    st.leave_song()
+    st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song"), 12)
+    st.stop_ch()
+    wait(lambda: eng.proc is None, 15)
+    err = eng.apply_ch_export(True, chdata.ENHANCED_EXPORT_FORMAT)
+    eq(err, "", "enhanced format applied with Clone Hero closed")
+    st.start_ch()
+    st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song"), 15)
+    pump(1.2)
+    with open(st.cur, "w", encoding="utf-8") as f:
+        f.write("Custom Tune\nSome Band\nCharter\nThe Album\n1999\nRock\n185000\nSetlist\nc:/songs/custom tune\n")
+    ok = st.sent(lambda a: a and a.get("details") == "Custom Tune – Some Band", 12)
+    check(ok, "song read in the enhanced format", str(st.last_activity()))
+    a = st.last_activity()
+    eq(a["timestamps"]["end"] - a["timestamps"]["start"], 185_000, "length straight from Clone Hero")
+    eq(a["assets"].get("large_text"), "The Album (1999)", "album and year straight from Clone Hero")
+    st.leave_song()
+finally:
+    st.close()
+
+section("settings files in odd states")
+import tempfile  # noqa: E402
+
+d = tempfile.mkdtemp()
+p = os.path.join(d, "s.json")
+with open(p, "w", encoding="utf-8") as f:
+    f.write("{ this is not json")
+c = Config(p)
+check(c.load_error, "a broken file is reported", c.load_error)
+eq(c.get("song.details"), DEFAULTS["song"]["details"], "and defaults are used")
+eq(chdata.read_text(p), "{ this is not json", "the broken file is not overwritten on load")
+with open(p, "w", encoding="utf-8") as f:
+    json.dump({"settings_version": 6, "song": "oops", "buttons": [], "unknown_key": 1, "live_refresh_seconds": "x"}, f)
+c = Config(p)
+check(isinstance(c.get("song"), dict), "a wrong-typed section falls back to defaults", str(c.get("song")))
+eq(len(c.get("buttons")), 2, "missing buttons are padded back to two")
+eq(c.get("live_refresh_seconds"), 5, "text where a number belongs falls back to the default")
+with open(p, "w", encoding="utf-8") as f:
+    f.write("[]")
+c = Config(p)
+eq(c.get("song.details"), DEFAULTS["song"]["details"], "a file that isn't an object is ignored")
+raise SystemExit(summary())

@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.3-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.4-success)](#)
 [![Python](https://img.shields.io/badge/python-≥3.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -144,6 +144,7 @@ bash build.sh                 # macOS, Linux ->  dist/
 python tools/test_core.py     # tests
 python tools/test_ipc.py      # Discord protocol (Windows)
 python tools/e2e.py           # end to end (Windows)
+python tools/test_ui.py       # the settings window and tray (Windows)
 python -m ruff check .        # lint
 ```
 

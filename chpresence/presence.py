@@ -450,8 +450,11 @@ def _buttons(cfg: dict, ctx: dict[str, str]) -> list[dict]:
     for button in cfg.get("buttons", []):
         if not button.get("enabled"):
             continue
-        label = render(button.get("label", ""), ctx)[:32].strip()
-        url = render(button.get("url", ""), ctx, url=True)
+        label = render(button.get("label", ""), ctx).strip()
+        if len(label) > 32:
+            label = label[:31].rstrip() + "…"
+        # Field values are URL-encoded by render(); encode typed spaces too.
+        url = render(button.get("url", ""), ctx, url=True).strip().replace(" ", "%20")
         if label and _is_url(url) and len(url) <= 512:
             buttons.append({"label": label, "url": url})
     return buttons[:2]

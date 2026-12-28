@@ -121,7 +121,7 @@ class SettingsWindow(QWidget):
         self.setObjectName("Root")
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icons.app_icon())
-        self.setMinimumSize(1080, 620)
+        self.setMinimumSize(1280, 620)       # narrower than this clips the pages behind the preview
         screen = self.screen().availableGeometry()      # don't open larger than the screen
         self.resize(min(1380, screen.width() - 40), min(920, screen.height() - 60))
         self._building = True           # suppresses saves while widgets are created
@@ -182,7 +182,6 @@ class SettingsWindow(QWidget):
         self.nav.addItem(name)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(widget)
         self.stack.addWidget(scroll)
 
@@ -739,7 +738,15 @@ class SettingsWindow(QWidget):
             "Token: those let others act as your application."))
         lay.addSpacing(4)
         form = _form()
-        self.client_id = self._line("discord_client_id", "e.g. 1234567890123456789")
+        self.client_id = QLineEdit(str(self.cfg.get("discord_client_id", "") or ""))
+        self.client_id.setPlaceholderText("e.g. 1234567890123456789")
+        # Applied once typing pauses, so Discord never sees a half-typed ID.
+        self._id_timer = QTimer(self)
+        self._id_timer.setSingleShot(True)
+        self._id_timer.setInterval(600)
+        self._id_timer.timeout.connect(self._apply_client_id)
+        self.client_id.textChanged.connect(lambda _text: self._id_timer.start())
+        self.client_id.editingFinished.connect(self._apply_client_id)
         form.addRow("Application ID", self.client_id)
         lay.addLayout(form)
         self.discord_label = QLabel()
@@ -805,6 +812,10 @@ class SettingsWindow(QWidget):
         lay.addStretch(1)
         return page
 
+    def _apply_client_id(self) -> None:
+        self._id_timer.stop()
+        self._set("discord_client_id", self.client_id.text().strip())
+
     def _on_webhook_edited(self, text: str) -> None:
         self._set("local_art.webhook_url", text.strip())
         self._update_webhook_ui()
@@ -847,7 +858,8 @@ class SettingsWindow(QWidget):
         open_window.toggled.connect(lambda on: self._set("start_hidden", not on))
         lay.addWidget(self.autostart)
         lay.addWidget(open_window)
-        lay.addWidget(self._check("paused", "Pause Sharing"))
+        self.pause_box = self._check("paused", "Pause Sharing")
+        lay.addWidget(self.pause_box)
 
         lay.addWidget(section("Files"))
         folder = QPushButton("Open Settings Folder")
@@ -948,7 +960,7 @@ class SettingsWindow(QWidget):
             if key != "live":           # the live card draws its own member row
                 status = ElidedLabel()
                 status.setObjectName("Hint")
-                status.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                status.setAlignment(Qt.AlignRight | Qt.AlignBottom)
                 heading_row.addWidget(status, 1)
                 self.status_lines[key] = status
             lay.addLayout(heading_row)
@@ -979,8 +991,11 @@ class SettingsWindow(QWidget):
             state, extras = samples.sample(phase, now, art_url=art, library=library,
                                            source_icon_url=source_icon, song=song, part=self._sample_part())
             card = self.cards[phase]
-            card.empty_text = "Browsing isn't shared." if phase == "menu" else "Nothing to show."
+            card.empty_text = {"menu": "Browsing isn't shared.",
+                               "results": "Results aren't shown."}.get(phase, "Nothing to show.")
             activity = presence.build_activity(settings, state, extras, now)
+            if phase == "results" and not self.cfg.get("results.enabled", True):
+                activity = None                 # the engine skips the results phase entirely
             card.set_activity(activity)
             card.updateGeometry()
             line = status_line(activity)
@@ -1036,7 +1051,9 @@ class SettingsWindow(QWidget):
             detail = f"Connected as {discord.get('user') or 'you'}."
             self.row_discord.set(C["ok"], f"{detail}\n{message}" if message else detail)
         elif state == "no_client_id":
-            self.row_discord.set(C["warn"], "Add your Application ID.", "Set Up")
+            typed = str(self.cfg.get("discord_client_id") or "").strip()
+            detail = "An Application ID is 17 to 20 digits." if typed else "Add your Application ID."
+            self.row_discord.set(C["warn"], detail, "Set Up")
         elif state == "error":
             reason = f" ({message})" if message else ""
             self.row_discord.set(C["bad"], f"Check your Application ID.{reason}", "Fix")
@@ -1098,6 +1115,11 @@ class SettingsWindow(QWidget):
     def _refresh_sharing_row(self) -> None:
         engine = self.engine
         state = engine.view_state()
+        paused = bool(self.cfg.get("paused"))
+        if self.pause_box.isChecked() != paused:        # paused from the tray or the Status page
+            self.pause_box.blockSignals(True)
+            self.pause_box.setChecked(paused)
+            self.pause_box.blockSignals(False)
         if engine.test is not None:
             self.row_now.set(C["accent"], f"Test Mode: {engine.test.label(time.time())}.", "Stop Test")
         elif self.cfg.get("paused"):
@@ -1166,6 +1188,8 @@ class SettingsWindow(QWidget):
         # Closing the window keeps the app running in the tray. With no tray
         # (e.g. GNOME without the AppIndicator extension) hiding would strand
         # the app invisibly, so minimise instead.
+        if self._id_timer.isActive():
+            self._apply_client_id()
         if self._save_timer.isActive():
             self._save_timer.stop()
             self._save()

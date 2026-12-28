@@ -14,11 +14,12 @@ pip install -r requirements.txt ruff
 python tools/test_core.py     # core tests
 python tools/test_ipc.py      # Discord protocol (Windows)
 python tools/e2e.py           # end to end (Windows)
+python tools/test_ui.py       # the settings window and tray (Windows)
 python -m ruff check .        # lint
 ```
 
 Changes to Clone Hero file parsing need a fixture and an assertion in
-`tools/test_core.py`.
+`tools/test_core.py`. Changes to the interface need a check in `tools/ui/`.
 
 ## Licensing
 

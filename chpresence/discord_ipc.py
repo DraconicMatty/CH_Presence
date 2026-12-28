@@ -230,6 +230,12 @@ class DiscordIPC:
             self.conn = None
 
 
+def valid_client_id(client_id: str) -> bool:
+    """Whether this could be a Discord Application ID: a snowflake, 17 to 20
+    digits."""
+    return client_id.isdigit() and 17 <= len(client_id) <= 20
+
+
 def user_label(user: dict) -> str:
     if not user:
         return ""

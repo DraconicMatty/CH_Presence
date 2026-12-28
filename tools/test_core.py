@@ -709,6 +709,32 @@ def config_v5_title_cases_old_preset_text_only():
 
 
 @test
+def config_survives_wrong_types():
+    from chpresence.config import DEFAULTS, Config
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "s.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 6, "song": "oops", "live_refresh_seconds": "fast", "paused": "no",
+                       "menu": {"enabled": 1, "details": 5}, "buttons": ["x", {"enabled": True, "label": "A"}],
+                       "show_progress": False, "results": {"seconds": 12.5}, "someday": {"new": True}}, f)
+        c = Config(p)
+        eq(c.get("song"), DEFAULTS["song"], "text where a section belongs: defaults")
+        eq(c.get("live_refresh_seconds"), 5, "text where a number belongs: default")
+        eq(c.get("paused"), False, "text where a switch belongs: default")
+        eq(c.get("menu.enabled"), True, "a number where a switch belongs: default")
+        eq(c.get("menu.details"), DEFAULTS["menu"]["details"], "a number where text belongs: default")
+        eq(c.get("show_progress"), False, "right-typed values still load")
+        eq(c.get("results.seconds"), 12.5, "a decimal where a whole number belongs is fine")
+        eq(c.get("someday"), {"new": True}, "unknown keys are kept")
+        eq([b.get("label") for b in c.get("buttons")], ["A", ""], "junk buttons dropped, padded back to two")
+        st = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0))
+        assert presence.build_activity(c.data, st, now=2000.0), "and the card still builds"
+    finally:
+        shutil.rmtree(d)
+
+
+@test
 def config_v6_owner_defaults():
     from chpresence import presets
     from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config

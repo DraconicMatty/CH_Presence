@@ -19,7 +19,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from . import chdata, localart, presence, samples, scoredata, songcache
 from .artwork import ArtworkFinder
 from .config import Config, state_dir
-from .discord_ipc import PresenceWorker
+from .discord_ipc import PresenceWorker, valid_client_id
 from .presence import Extras, Tracker
 
 log = logging.getLogger(__name__)
@@ -80,12 +80,12 @@ class Engine(QObject):
         self._live_now = 0.0
         self.discord: dict = {"state": "idle"}
         self._primed = False
-        self._paused_seen = bool(self.cfg.get("paused"))
+        self._ui_seen: tuple | None = None
 
         self.worker = PresenceWorker(on_status=self.discordStatus.emit)
         self.discordStatus.connect(self._on_discord)
         self._loaded.connect(self._on_loaded)
-        self.worker.set_client_id(cfg.get("discord_client_id", ""))
+        self.worker.set_client_id(self._client_id())
         self.worker.start()
 
         self.timer = QTimer(self)
@@ -111,19 +111,25 @@ class Engine(QObject):
     def settings_changed(self) -> None:
         """Called by the UI after any setting change: re-push immediately."""
         self.tracker.results_seconds = self._results_seconds()
-        self.worker.set_client_id(self.cfg.get("discord_client_id", ""))
+        self.worker.set_client_id(self._client_id())
         self._ini_mtime = None           # data folder may have changed
         self._live_now = time.time()
         self.poll(force=True)
-        self._announce_pause()
 
-    def _announce_pause(self) -> None:
-        """Pausing with nothing on Discord (Clone Hero closed) leaves the
-        activity unchanged, so poll() stays silent. The tray icon and Status
-        page still need to hear about it."""
-        paused = bool(self.cfg.get("paused"))
-        if paused != self._paused_seen:
-            self._paused_seen = paused
+    def _client_id(self) -> str:
+        """The Application ID once it looks like one. A half-typed ID isn't
+        sent to Discord, which would only answer "Invalid Client ID"."""
+        client_id = str(self.cfg.get("discord_client_id", "") or "").strip()
+        return client_id if valid_client_id(client_id) else ""
+
+    def _announce_state(self) -> None:
+        """Tell the UI about changes that leave the Discord activity alone:
+        pausing with nothing shared, Clone Hero's folder or export settings.
+        _publish() only signals when the activity itself changes."""
+        seen = (bool(self.cfg.get("paused")), self.data_dir, self.export.found, self.export.enabled,
+                self.export.fmt, self.proc.pid if self.proc else None, self.test is not None)
+        if seen != self._ui_seen:
+            self._ui_seen = seen
             self.changed.emit()
 
     # ------------------------------------------------------------------
@@ -133,6 +139,7 @@ class Engine(QObject):
             self._poll(now, force)
         except Exception:
             log.exception("poll failed")
+        self._announce_state()
 
     def _poll(self, now: float, force: bool) -> None:
         if self.test is not None:
@@ -324,9 +331,7 @@ class Engine(QObject):
     def test_webhook(self, hook: str, image_path: str) -> None:
         """Upload `image_path` to `hook` in the background; emits webhookTested."""
         def run():
-            # A one-off upload: bypass the reuse cache so it really posts.
-            fresh = localart.WebhookArt(os.path.join(state_dir(), "webhook_test_cache.json"))
-            return fresh.upload(hook, image_path) or ""
+            return self.webart.upload(hook, image_path, use_cache=False) or ""      # always really posts
         fut = self.pool.submit(run)
         fut.add_done_callback(lambda f: self.webhookTested.emit("" if f.exception() else f.result()))
 
@@ -433,7 +438,6 @@ class Engine(QObject):
         if self.cfg.set("paused", bool(paused)):
             self._save_cfg()
         self.poll(force=True)
-        self._announce_pause()
 
     def can_edit_ch_settings(self) -> bool:
         return self.proc is None and bool(self.data_dir)

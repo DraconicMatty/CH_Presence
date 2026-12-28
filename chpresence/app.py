@@ -112,13 +112,15 @@ class TrayApp:
         engine = self.engine
         state = engine.view_state()
         testing = engine.test is not None
-        paused = bool(self.cfg.get("paused")) and not testing      # a test ignores Pause
+        pause_set = bool(self.cfg.get("paused"))
+        paused = pause_set and not testing                         # a test ignores Pause
         discord = engine.discord.get("state")
 
         self.act_stop_test.setVisible(testing)
-        if self.act_pause.isChecked() != paused:
+        self.act_pause.setEnabled(not testing)      # it would only take effect after the test
+        if self.act_pause.isChecked() != pause_set:
             self.act_pause.blockSignals(True)
-            self.act_pause.setChecked(paused)
+            self.act_pause.setChecked(pause_set)
             self.act_pause.blockSignals(False)
         status = self._discord_text(discord)
         sharing = self._sharing_text(state, paused, testing)

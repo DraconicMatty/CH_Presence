@@ -20,7 +20,8 @@ from PySide6.QtWidgets import (
 )
 
 from .. import APP_NAME, licenses
-from .widgets import dark_title_bar, link
+from .frameless import CUSTOM_CHROME, FramelessMixin, WindowButtons, caption_bar
+from .widgets import link
 
 _URL = re.compile(r"https?://[^\s]+[^\s.,)]")
 
@@ -47,9 +48,10 @@ class _Entry(QWidget):
         lay.addWidget(kind)
 
 
-class LicensesDialog(QDialog):
+class LicensesDialog(FramelessMixin, QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.init_frameless(can_maximize=False)
         self.setWindowTitle("Open-Source Licenses")
         self.resize(940, 640)
         self.setMinimumSize(720, 460)
@@ -60,9 +62,14 @@ class LicensesDialog(QDialog):
         for name, license_id, filename, note in licenses.THIRD_PARTY:
             self._entries.append((name, license_id, os.path.join(licenses.licenses_dir(), filename), note))
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 20)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(caption_bar(WindowButtons(("close",))))
+        root = QVBoxLayout()
+        root.setContentsMargins(24, 0 if CUSTOM_CHROME else 20, 24, 20)
         root.setSpacing(14)
+        outer.addLayout(root, 1)
         heading = QLabel("Open-Source Licenses")
         heading.setObjectName("PageTitle")
         root.addWidget(heading)
@@ -121,7 +128,6 @@ class LicensesDialog(QDialog):
 
         self.list.currentRowChanged.connect(self._show)
         self.list.setCurrentRow(0)
-        dark_title_bar(self)
 
     def _show(self, row: int) -> None:
         if row < 0:

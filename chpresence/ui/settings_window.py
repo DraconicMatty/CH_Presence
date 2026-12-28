@@ -58,6 +58,7 @@ from .. import (
 )
 from ..config import state_dir
 from ..templates import problems, render
+from .frameless import CUSTOM_CHROME, FramelessMixin, WindowButtons, caption_bar
 from .licenses_dialog import LicensesDialog
 from .preview import ImageCache, PreviewCard, status_line
 from .theme import C
@@ -68,7 +69,6 @@ from .widgets import (
     NoWheelSpinBox,
     OptionCard,
     StatusRow,
-    dark_title_bar,
     fill_modifiers,
     hint,
     link,
@@ -79,6 +79,8 @@ from .widgets import (
 DEV_PORTAL = "https://discord.com/developers/applications"
 MODIFIER_TIP = "One of Clone Hero's song modifiers for this instrument"
 TYPING_PAUSE_MS = 600           # a typed ID or URL is applied once typing stops this long
+PAGE_TOP = 8 if CUSTOM_CHROME else 24   # space above a page's title; our own caption strip adds the rest
+LOGO_SIZE = 64
 
 # (label, phase) for the Card page's text tabs and the preview captions.
 PHASES = (("In a Song", "song"), ("Results Screen", "results"), ("Browsing", "menu"))
@@ -116,9 +118,10 @@ def _count(n: int) -> str:
     return f"{n:,} song{'' if n == 1 else 's'}"
 
 
-class SettingsWindow(QWidget):
+class SettingsWindow(FramelessMixin, QWidget):
     def __init__(self, engine, parent=None):
         super().__init__(parent)
+        self.init_frameless()
         self.engine = engine
         self.cfg = engine.cfg
         self.setObjectName("Root")
@@ -143,7 +146,11 @@ class SettingsWindow(QWidget):
         root.setSpacing(0)
         root.addWidget(self._nav_column())
         self.stack = QStackedWidget()
-        root.addWidget(self.stack, 1)
+        centre = QVBoxLayout()
+        centre.setSpacing(0)
+        centre.addWidget(caption_bar())
+        centre.addWidget(self.stack, 1)
+        root.addLayout(centre, 1)
         self._pages: list[str] = []
         self._add_page("Status", self._status_page())
         self._add_page("Card", self._card_page())
@@ -158,7 +165,6 @@ class SettingsWindow(QWidget):
 
         engine.changed.connect(self._on_engine_changed)
         self._refresh_status()
-        dark_title_bar(self)
 
     # ---------------------------------------------------------------- shell
     def _nav_column(self) -> QWidget:
@@ -169,19 +175,38 @@ class SettingsWindow(QWidget):
         lay = QVBoxLayout(column)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        brand = QLabel(APP_NAME)
-        brand.setObjectName("Brand")
-        tagline = QLabel(APP_TAGLINE.replace(" for ", "\nfor "))
-        tagline.setObjectName("BrandSub")
         self.nav = QListWidget()
         self.nav.setObjectName("Nav")
         version = QLabel(f"Version {__version__}")
         version.setObjectName("NavFooter")
-        lay.addWidget(brand)
-        lay.addWidget(tagline)
+        lay.addWidget(self._brand())
         lay.addWidget(self.nav, 1)
         lay.addWidget(version)
         return column
+
+    def _brand(self) -> QWidget:
+        """The logo over the app's name. The window can be dragged by it."""
+        box = QWidget()
+        box.setProperty("caption", True)
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 18, 0, 0)
+        lay.setSpacing(0)
+        logo = QLabel()
+        logo.setPixmap(icons.app_pixmap(LOGO_SIZE * 4))
+        logo.setScaledContents(True)
+        logo.setFixedSize(LOGO_SIZE, LOGO_SIZE)
+        logo_row = QHBoxLayout()
+        logo_row.setContentsMargins(20, 0, 18, 0)       # in line with the text below it
+        logo_row.addWidget(logo)
+        logo_row.addStretch(1)
+        name = QLabel(APP_NAME)
+        name.setObjectName("Brand")
+        tagline = QLabel(APP_TAGLINE.replace(" for ", "\nfor "))
+        tagline.setObjectName("BrandSub")
+        lay.addLayout(logo_row)
+        lay.addWidget(name)
+        lay.addWidget(tagline)
+        return box
 
     def _add_page(self, name: str, widget: QWidget) -> None:
         self._pages.append(name)
@@ -204,7 +229,7 @@ class SettingsWindow(QWidget):
     def _page(self, title: str) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
         lay = QVBoxLayout(page)
-        lay.setContentsMargins(32, 24, 32, 32)
+        lay.setContentsMargins(32, PAGE_TOP, 32, 32)
         lay.setSpacing(10)
         heading = QLabel(title)
         heading.setObjectName("PageTitle")
@@ -956,12 +981,14 @@ class SettingsWindow(QWidget):
         pane.setFixedWidth(446)
         outer = QVBoxLayout(pane)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(caption_bar(WindowButtons()))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         inner = QWidget()
         lay = QVBoxLayout(inner)
-        lay.setContentsMargins(18, 24, 18, 18)
+        lay.setContentsMargins(18, PAGE_TOP, 18, 18)
         lay.setSpacing(6)
         heading = QLabel("Preview")
         heading.setObjectName("PageTitle")

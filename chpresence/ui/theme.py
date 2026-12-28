@@ -70,7 +70,7 @@ QToolTip {{ background: {C['raised']}; color: {C['text']}; border: 1px solid {C[
 #Nav::item {{ padding: 10px 18px; margin: 2px 8px; border-radius: 6px; color: {C['dim']}; }}
 #Nav::item:hover {{ background: {C['hover']}; color: {C['text']}; }}
 #Nav::item:selected {{ background: {C['raised']}; color: {C['text']}; border-left: 3px solid {C['accent']}; }}
-#Brand {{ font-family: "{FONT_DISPLAY}"; font-size: 18px; font-weight: 600; padding: 18px 18px 4px 18px; }}
+#Brand {{ font-family: "{FONT_DISPLAY}"; font-size: 18px; font-weight: 600; padding: 12px 18px 4px 18px; }}
 #BrandSub {{ color: {C['faint']}; padding: 0 18px 10px 18px; font-size: 12px; }}
 #NavFooter {{ color: {C['faint']}; padding: 12px 18px 14px 18px; font-size: 11px; }}
 

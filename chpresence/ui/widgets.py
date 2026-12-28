@@ -1,8 +1,6 @@
 """Small reusable widgets and helpers for the settings window."""
 from __future__ import annotations
 
-import sys
-
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
@@ -86,20 +84,6 @@ class ElidedLabel(QLabel):
 def link(url: str, text: str | None = None) -> str:
     """An accent-coloured HTML link for rich-text labels."""
     return f"<a href='{url}' style='color:{C['accent']}'>{text or url}</a>"
-
-
-def dark_title_bar(window: QWidget) -> None:
-    """Ask Windows for a dark title bar to match the theme (no-op elsewhere)."""
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-        DWMWA_USE_IMMERSIVE_DARK_MODE = 20
-        value = ctypes.c_int(1)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(
-            int(window.winId()), DWMWA_USE_IMMERSIVE_DARK_MODE, ctypes.byref(value), ctypes.sizeof(value))
-    except Exception:       # cosmetic only: an older Windows just keeps its light bar
-        pass
 
 
 # ------------------------------------------------------------------ inputs

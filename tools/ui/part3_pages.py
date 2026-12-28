@@ -6,11 +6,12 @@ import threading
 import time
 
 from harness import Stage, check, click, eq, note, pump, section, shot, summary, type_into, wait
-from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QCheckBox, QFormLayout, QLabel, QPushButton, QRadioButton
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtWidgets import QApplication, QCheckBox, QFormLayout, QLabel, QPushButton, QRadioButton
 
 from chpresence import REPO_URL, __version__, autostart, chdata, localart, presence, samples
 from chpresence.config import Config
+from chpresence.ui.frameless import CUSTOM_CHROME, HT_CAPTION, HT_CLIENT, HT_MAX_BUTTON, WindowButton
 from chpresence.ui.licenses_dialog import LicensesDialog
 
 st = Stage(start_ch=True)
@@ -374,7 +375,57 @@ try:
         body = dialog.text.toPlainText()
         check(len(body) > 500 and "wasn't found" not in body, f"{dialog.name.text()}: license text loads ({len(body):,} chars)")
     shot(dialog, "49_licenses")
+    if CUSTOM_CHROME:
+        eq([b.kind for b in dialog.findChildren(WindowButton)], ["close"], "the dialog has its own close button")
+        eq(dialog.hit_test(QPoint(dialog.width() // 2, 14)), HT_CAPTION, "the dialog drags by its top strip")
+        click(dialog.findChildren(WindowButton)[0])
+        check(not dialog.isVisible(), "its close button closes it")
     dialog.close()
+
+    # ------------------------------------------------------------------
+    section("our own title bar")
+    if CUSTOM_CHROME:
+        w, h = win.width(), win.height()
+        check(bool(win.windowFlags() & Qt.FramelessWindowHint), "no system title bar")
+        frame = win.frameGeometry()
+        eq((frame.width(), frame.height()), (w, h), "no frame around the content")
+        for name, pos, want in (("left edge", QPoint(1, h // 2), 10), ("right edge", QPoint(w - 2, h // 2), 11),
+                                ("top edge", QPoint(w // 2, 1), 12), ("bottom edge", QPoint(w // 2, h - 2), 15),
+                                ("top-left corner", QPoint(1, 1), 13), ("bottom-right corner", QPoint(w - 2, h - 2), 17),
+                                ("top strip", QPoint(w // 2, 14), HT_CAPTION), ("logo", QPoint(48, 48), HT_CAPTION),
+                                ("navigation", QPoint(60, 240), HT_CLIENT), ("page", QPoint(500, 300), HT_CLIENT)):
+            eq(win.hit_test(pos), want, f"{name}: what Windows is told it is")
+        buttons = {b.kind: b for b in win.findChildren(WindowButton) if b.window() is win}   # not the dialog's
+        eq(sorted(buttons), ["close", "max", "min"], "minimize, maximize and close buttons")
+        centre = {kind: b.mapTo(win, b.rect().center()) for kind, b in buttons.items()}
+        eq(win.hit_test(centre["max"]), HT_MAX_BUTTON, "maximize is Windows' own button (snap layouts)")
+        eq((win.hit_test(centre["min"]), win.hit_test(centre["close"])), (HT_CLIENT, HT_CLIENT), "the others are ours")
+        normal = win.geometry()
+        click(buttons["max"])
+        check(wait(win.is_maximized, 3), "maximize button maximizes")
+        pump(0.5)
+        check(buttons["max"].restores, "its glyph becomes Restore")
+        area = win.screen().availableGeometry()
+        eq((win.width(), win.height()), (area.width(), area.height()), "maximized fills the work area exactly")
+        eq(win.hit_test(QPoint(1, win.height() // 2)), HT_CLIENT, "no resize edges while maximized")
+        shot(win, "49b_maximized")
+        click(buttons["max"])
+        check(wait(lambda: not win.is_maximized(), 3), "and restores")
+        pump(0.5)
+        eq(win.geometry(), normal, "to the size and place it had")
+        click(buttons["min"])
+        check(wait(win.isMinimized, 3), "minimize button minimizes")
+        tray.show_settings()
+        check(wait(lambda: not win.isMinimized() and win.isVisible(), 3), "Settings in the tray brings it back")
+        click(buttons["close"])
+        check(not win.isVisible() and QApplication.instance() is not None, "close button hides to the tray")
+        tray.show_settings()
+        pump(0.5)
+        check(win.isVisible(), "and Settings shows it again")
+        eq((win.width() * win.devicePixelRatioF(), win.height() * win.devicePixelRatioF()),
+           (normal.width() * win.devicePixelRatioF(), normal.height() * win.devicePixelRatioF()), "at the same size")
+    else:
+        note("this platform keeps its own title bar")
 
     # ------------------------------------------------------------------
     section("small and large windows")

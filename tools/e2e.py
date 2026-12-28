@@ -134,6 +134,26 @@ def main() -> int:
         fake.wait(5)
         wait_activity(mock, lambda a: a is None, timeout=20, what="cleared when CH closes")
         print(f"[{time.monotonic()-t0:5.1f}s] CH closed -> activity cleared")
+
+        # Test mode: no Clone Hero running; a short scripted run of a built-in song.
+        from chpresence import samples
+        samples.TEST_MENU_SECONDS = 2.0
+        samples.TEST_LENGTHS.append(("6", "6 seconds", 6_000))
+        eng.start_test("Revenge", "ProDrums", "Expert", ["DoubleKick"], "6")
+        a = wait_activity(mock, lambda a: a and a.get("details") in ("Browsing Song Library", "Revenge"),
+                          what="test: browsing or song")
+        print(f"[{time.monotonic()-t0:5.1f}s] test     ", a["details"], "|", a.get("state"))
+        a = wait_activity(mock, lambda a: a and a.get("details") == "Revenge" and "timestamps" in a,
+                          what="test: song")
+        assert a["timestamps"]["end"] - a["timestamps"]["start"] == 6_000, a["timestamps"]
+        assert a["state"] == "Adrenalized · Expert Pro Drums", a["state"]
+        print(f"[{time.monotonic()-t0:5.1f}s] test     song:", a["state"])
+        a = wait_activity(mock, lambda a: a and "100%" in (a.get("state") or ""), what="test: results")
+        assert a["state"] == "100% · ★★★★★★★ · FC · New best!", a["state"]
+        print(f"[{time.monotonic()-t0:5.1f}s] test     results:", a["state"])
+        wait_activity(mock, lambda a: a is None, timeout=30, what="test ends by itself")
+        assert eng.test is None
+        print(f"[{time.monotonic()-t0:5.1f}s] test finished by itself -> back to real state (cleared)")
         ok = True
     finally:
         if fake.poll() is None:

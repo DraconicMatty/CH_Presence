@@ -68,8 +68,11 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
                               signals; owns Tracker + PresenceWorker
       icons.py                QPainter art: app icon, instrument badges
       licenses.py             third-party license table for the About dialog
-      samples.py              preview sample data (built-in ExileLord song)
-      autostart.py            Startup-folder .lnk (Windows)
+      samples.py              preview sample data + Test mode (TestRun: a
+                              scripted browsing -> built-in song -> 100% FC
+                              session fed through its own Tracker; Engine
+                              swaps it in for real CH polling while active)
+      autostart.py            login item: Startup .lnk / LaunchAgent / XDG
       app.py                  tray icon/menu, single instance, logging
       ui/settings_window.py   pages: Status, Card, Clone Hero, Discord, General
       ui/preview.py           painted Discord card fed the real payload
@@ -174,11 +177,31 @@ CH is closed is safe. Editing while CH runs gets overwritten.
 
 
 --------------------------------------------------------------------------------
-7. OPEN WORK, ROUGHLY IN PRIORITY ORDER
+7. CROSS-PLATFORM STATUS
+--------------------------------------------------------------------------------
+
+Windows is the only verified platform. macOS/Linux are written for but
+untested on real hardware:
+  - Discord IPC: unix socket paths incl. flatpak/snap (discord_ipc._ipc_paths).
+  - CH process names: "Clone Hero", "clonehero", "Clone Hero.x86_64" (guesses
+    for non-Windows builds).
+  - CH data folder: exe-relative PlayerData, Documents/Clone Hero, ~/.clonehero;
+    Unity data dir on macOS checks both com.srylain.CloneHero and
+    "srylain Inc_/Clone Hero". Manual "Choose..." is the fallback.
+  - No tray (GNOME without AppIndicator): window minimises instead of hiding.
+  - Fonts: platform UI font (no hard-coded Segoe UI); Bahnschrift headings
+    fall back. macOS app still shows a Dock icon (LSUIElement not set: editing
+    Info.plist after PyInstaller needs an ad-hoc re-sign).
+  - CI (release.yml) runs tools/test_core.py on all three OSes before building.
+
+
+--------------------------------------------------------------------------------
+8. OPEN WORK, ROUGHLY IN PRIORITY ORDER
 --------------------------------------------------------------------------------
 
 1. Verify against a real Discord client + real Clone Hero session; adjust the
-   preview if Discord's Playing-with-end rendering differs.
+   preview if Discord's Playing-with-end rendering differs. Test mode
+   (Status page) exercises the real Discord path without Clone Hero.
 2. Pause detection (idea: watch Clone Hero's audio session peak meter via
    Windows Core Audio; silence for >1.5 s mid-song = paused). Ship behind a
    setting.

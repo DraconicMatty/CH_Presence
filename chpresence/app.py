@@ -60,6 +60,9 @@ class TrayApp:
         self.act_pause = QAction("Pause sharing", menu, checkable=True)
         self.act_pause.setChecked(bool(self.cfg.get("paused")))
         self.act_pause.toggled.connect(self.engine.set_paused)
+        self.act_stop_test = QAction("Stop test", menu)
+        self.act_stop_test.triggered.connect(self.engine.stop_test)
+        self.act_stop_test.setVisible(False)
         act_settings = QAction("Settings…", menu)
         act_settings.triggered.connect(self.show_settings)
         act_quit = QAction("Quit", menu)
@@ -67,6 +70,7 @@ class TrayApp:
         for a in (self.act_status, self.act_now):
             menu.addAction(a)
         menu.addSeparator()
+        menu.addAction(self.act_stop_test)
         menu.addAction(self.act_pause)
         menu.addAction(act_settings)
         menu.addSeparator()
@@ -105,9 +109,11 @@ class TrayApp:
 
     def _refresh(self) -> None:
         e = self.engine
-        s = e.tracker.s
+        s = e.view_state()
+        testing = e.test is not None
+        self.act_stop_test.setVisible(testing)
         d = e.discord.get("state")
-        paused = bool(self.cfg.get("paused"))
+        paused = bool(self.cfg.get("paused")) and not testing
         if self.act_pause.isChecked() != paused:
             self.act_pause.blockSignals(True)
             self.act_pause.setChecked(paused)
@@ -130,6 +136,8 @@ class TrayApp:
             now = "Clone Hero isn't running"
         if paused:
             now = "Sharing paused"
+        if testing:
+            now = "Test mode: " + now.lstrip("♪★ ")
         self.act_status.setText(status)
         self.act_now.setText(now)
         # tray icon dot: amber paused, red needs attention, green in a song,

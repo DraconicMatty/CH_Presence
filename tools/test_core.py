@@ -335,6 +335,67 @@ def scorebook_learning():
     eq(book.learn("aa", "SixFret", "Expert", 1234), None, "already known")
 
 
+# ------------------------------------------------------------------ test mode
+
+@test
+def test_mode_timeline():
+    from chpresence import samples
+    t0 = 10_000.0
+    run = samples.TestRun.create("Revenge", "Drums", "Hard", ["DoubleKick"], "30", 12, t0)
+    eq(run.song.length_ms, 30_000, "shortened to 30 s")
+    eq(run.full_length_ms, 122_255)
+    c = cfg()
+
+    run.step(t0 + 1)
+    eq(run.tracker.s.phase, "menu")
+    act = presence.build_activity(c, run.tracker.s, run.extras(), t0 + 1)
+    eq(act["details"], "Browsing Song Library")
+    assert act["state"].startswith("Last played: "), act["state"]
+    assert "Browsing" in run.label(t0 + 1)
+
+    t_song = run.song_start + 10
+    run.step(t_song)
+    eq((run.tracker.s.phase, run.tracker.s.song_started), ("song", run.song_start))
+    act = presence.build_activity(c, run.tracker.s, run.extras("https://img/cover.jpg"), t_song)
+    eq(act["details"], "Revenge")
+    eq(act["state"], "Adrenalized · Hard Drums", "part comes from the primed previous result")
+    eq(act["timestamps"]["end"] - act["timestamps"]["start"], 30_000)
+    eq(act["assets"]["small_text"], "Drums · Hard · 2x Kick · Best 94%")
+    eq(run.label(t_song), "Playing Revenge — 0:10 / 0:30")
+
+    t_res = run.song_end + 2
+    run.step(t_res)
+    eq(run.tracker.s.phase, "results")
+    act = presence.build_activity(c, run.tracker.s, run.extras(), t_res)
+    eq(act["state"], "100% · ★★★★★★★ · FC · New best!")
+    assert not run.finished(t_res)
+
+    assert run.finished(run.end + 0.1)
+    run.step(run.end + 0.1)
+    eq(run.tracker.s.phase, "menu", "results expire exactly when the run ends")
+
+
+@test
+def test_mode_without_results_and_full_length():
+    from chpresence import samples
+    run = samples.TestRun.create("Saurian King", "ProDrums", "Expert", [], "full", 0, 0.0)
+    eq(run.song.length_ms, 326_368)
+    run.step(run.song_end + 0.5)
+    eq(run.tracker.s.phase, "menu", "results disabled -> straight back to browsing")
+    assert run.finished(run.song_end + 1.0)
+
+
+@test
+def tracker_results_disabled():
+    tr = presence.Tracker(results_seconds=0)
+    proc = CHProcess(3, "x", 0.0)
+    s = SongInfo(song="A", artist="X", charter="Y")
+    tr.update(10, proc, s, 9.0, None, lambda: None)
+    tr.update(200, proc, None, 9.0, 199.0, lambda: _stats(song="A", ts="r"))
+    eq(tr.s.phase, "menu", "'Show results after a song' off means no results phase")
+    eq(tr.s.last.timestamp, "r", "but the result still updates history")
+
+
 # ------------------------------------------------------------------ fixtures (run anywhere)
 
 @test

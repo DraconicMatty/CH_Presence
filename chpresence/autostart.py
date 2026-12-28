@@ -1,52 +1,74 @@
-"""Start with Windows via a shortcut in the user's Startup folder.
+"""Start the app at login, per platform, without touching the registry.
 
-A Startup-folder shortcut instead of a Run registry key: it's visible and
-removable from Explorer / Task Manager's Startup tab, and keeps the app
-registry-free (settings live in a JSON file next to it).
+  Windows  a shortcut in the user's Startup folder (visible and removable in
+           Explorer / Task Manager's Startup tab)
+  macOS    a LaunchAgent plist in ~/Library/LaunchAgents (RunAtLoad)
+  Linux    an XDG autostart entry in ~/.config/autostart (GNOME, KDE, XFCE...)
 """
 from __future__ import annotations
 
 import os
+import plistlib
 import subprocess
 import sys
 
-from . import APP_NAME
+from . import APP_ID, APP_NAME
 
-
-def _startup_dir() -> str:
-    appdata = os.environ.get("APPDATA", os.path.expanduser(r"~\AppData\Roaming"))
-    return os.path.join(appdata, "Microsoft", "Windows", "Start Menu", "Programs", "Startup")
-
-
-def shortcut_path() -> str:
-    return os.path.join(_startup_dir(), f"{APP_NAME}.lnk")
+LABEL = "com.chpresence.app"
 
 
 def supported() -> bool:
-    return sys.platform == "win32"
+    return sys.platform in ("win32", "darwin") or sys.platform.startswith("linux")
+
+
+def _command() -> list[str]:
+    """argv that launches this app straight to the tray."""
+    if getattr(sys, "frozen", False):
+        exe = sys.executable
+        if sys.platform == "darwin" and ".app/Contents/MacOS/" in exe:
+            bundle = exe.split(".app/Contents/MacOS/")[0] + ".app"
+            return ["/usr/bin/open", "-a", bundle, "--args", "--tray"]
+        return [exe, "--tray"]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    py = sys.executable
+    if sys.platform == "win32":
+        pyw = os.path.join(os.path.dirname(py), "pythonw.exe")
+        py = pyw if os.path.exists(pyw) else py
+    return [py, os.path.join(root, "run.py"), "--tray"]
+
+
+def _xdg_exec(args: list[str]) -> str:
+    """Quote an argv for a .desktop Exec= key: the spec allows only double
+    quotes, with ", `, $ and \\ backslash-escaped inside them."""
+    out = []
+    for a in args:
+        if a and not any(c in a for c in ' \t\n"\'\\><~|&;$*?#()`'):
+            out.append(a)
+        else:
+            out.append('"' + "".join("\\" + c if c in '"`$\\' else c for c in a) + '"')
+    return " ".join(out)
+
+
+def entry_path() -> str:
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA", os.path.expanduser(r"~\AppData\Roaming"))
+        return os.path.join(appdata, "Microsoft", "Windows", "Start Menu", "Programs", "Startup",
+                            f"{APP_NAME}.lnk")
+    if sys.platform == "darwin":
+        return os.path.expanduser(f"~/Library/LaunchAgents/{LABEL}.plist")
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, "autostart", f"{APP_ID}.desktop")
 
 
 def is_enabled() -> bool:
-    return supported() and os.path.exists(shortcut_path())
-
-
-def _target() -> tuple[str, str, str]:
-    """(target, arguments, working dir) that launches this app to the tray."""
-    if getattr(sys, "frozen", False):
-        exe = sys.executable
-        return exe, "--tray", os.path.dirname(exe)
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    if not os.path.exists(pyw):
-        pyw = sys.executable
-    return pyw, f'"{os.path.join(root, "run.py")}" --tray', root
+    return supported() and os.path.exists(entry_path())
 
 
 def set_enabled(on: bool) -> str:
     """Returns an error message, or "" on success."""
     if not supported():
-        return "Start with Windows is only available on Windows."
-    path = shortcut_path()
+        return "Starting at login isn't supported on this system."
+    path = entry_path()
     if not on:
         try:
             if os.path.exists(path):
@@ -54,14 +76,36 @@ def set_enabled(on: bool) -> str:
             return ""
         except OSError as exc:
             return str(exc)
-    target, args, cwd = _target()
-    # WScript.Shell is the stock way to write a .lnk; values are passed via
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if sys.platform == "win32":
+            return _write_lnk(path)
+        if sys.platform == "darwin":
+            with open(path, "wb") as f:
+                plistlib.dump({"Label": LABEL, "ProgramArguments": _command(),
+                               "RunAtLoad": True, "ProcessType": "Interactive"}, f)
+            return ""
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("[Desktop Entry]\nType=Application\n"
+                    f"Name={APP_NAME}\nComment=Discord Rich Presence for Clone Hero\n"
+                    f"Exec={_xdg_exec(_command())}\nTerminal=false\n"
+                    "X-GNOME-Autostart-enabled=true\n")
+        return ""
+    except OSError as exc:
+        return f"Couldn't create the login item: {exc}"
+
+
+def _write_lnk(path: str) -> str:
+    cmd = _command()
+    target, args = cmd[0], subprocess.list2cmdline(cmd[1:])
+    # WScript.Shell is the stock way to write a .lnk; values go through
     # environment variables so no path ever needs shell quoting.
     script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:CHP_LNK);"
               "$s.TargetPath=$env:CHP_TARGET;$s.Arguments=$env:CHP_ARGS;"
               "$s.WorkingDirectory=$env:CHP_CWD;$s.IconLocation=$env:CHP_TARGET;"
               "$s.Description='Discord Rich Presence for Clone Hero';$s.Save()")
-    env = dict(os.environ, CHP_LNK=path, CHP_TARGET=target, CHP_ARGS=args, CHP_CWD=cwd)
+    env = dict(os.environ, CHP_LNK=path, CHP_TARGET=target, CHP_ARGS=args,
+               CHP_CWD=os.path.dirname(os.path.abspath(cmd[-2] if len(cmd) > 2 else target)))
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                        env=env, check=True, capture_output=True, timeout=20,

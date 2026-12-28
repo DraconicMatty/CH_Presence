@@ -81,6 +81,14 @@ DEFAULTS: dict = {
     "last_ch_exe": "",              # remembered so setup checks work while CH is closed
     "start_hidden": True,           # launch to the tray without opening the window
     "paused": False,
+    # Test mode: last choices (Status page). length = full | 60 | 30 (seconds)
+    "test": {
+        "song": "Coalescence & Segmentation",
+        "instrument": "ProDrums",
+        "difficulty": "Expert",
+        "double_kick": True,
+        "length": "60",
+    },
 }
 
 

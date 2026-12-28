@@ -16,7 +16,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from . import chdata, presence, scoredata, songcache
+from . import chdata, presence, samples, scoredata, songcache
 from .artwork import ArtworkFinder
 from .config import Config, state_dir
 from .discord_ipc import PresenceWorker
@@ -42,7 +42,8 @@ class Engine(QObject):
     def __init__(self, cfg: Config, parent=None):
         super().__init__(parent)
         self.cfg = cfg
-        self.tracker = Tracker(results_seconds=float(cfg.get("results.seconds", 60)))
+        self.tracker = Tracker(results_seconds=self._results_seconds())
+        self.test: samples.TestRun | None = None      # Test mode run, when active
         self.pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="chp")
         self.art = ArtworkFinder(os.path.join(state_dir(), "artwork_cache.json"))
         self.art_urls: dict[str, str | None] = {}
@@ -96,9 +97,15 @@ class Engine(QObject):
         self.worker.stop(clear=True, timeout=2.0)
         self.pool.shutdown(wait=False, cancel_futures=True)
 
+    def _results_seconds(self) -> float:
+        """How long results stay up; 0 when "Show results after a song" is off."""
+        if not self.cfg.get("results.enabled", True):
+            return 0.0
+        return float(self.cfg.get("results.seconds", 60) or 0)
+
     def settings_changed(self) -> None:
         """Called by the UI after any setting change: re-push immediately."""
-        self.tracker.results_seconds = float(self.cfg.get("results.seconds", 60))
+        self.tracker.results_seconds = self._results_seconds()
         self.worker.set_client_id(self.cfg.get("discord_client_id", ""))
         self._ini_mtime = None           # data folder may have changed
         self._live_now = time.time()
@@ -113,6 +120,14 @@ class Engine(QObject):
             log.exception("poll failed")
 
     def _poll(self, now: float, force: bool) -> None:
+        if self.test is not None:
+            if not self.test.finished(now):
+                self._poll_test(now, force)
+                return
+            log.info("test run finished")
+            self.test = None                 # auto-off at the fake song's end
+            force = True
+            self.changed.emit()
         if force or now - self._proc_checked >= PROCESS_CHECK_SECONDS:
             self._proc_checked = now
             self.proc = chdata.find_process()
@@ -170,6 +185,50 @@ class Engine(QObject):
         if changed or force or (live and now - self._live_now >= refresh):
             self._live_now = now
         act = presence.build_activity(self.cfg.data, st, extras, self._live_now or now)
+        if act != self.activity or extras != self.extras or changed:
+            self.activity = act
+            self.extras = extras
+            self.worker.set_activity(act)
+            self.changed.emit()
+
+    # ------------------------------------------------------------------ Test mode
+    def start_test(self, title: str, instrument: str, difficulty: str, modifiers: list[str],
+                   length_key: str) -> None:
+        """Play a scripted run of a built-in song through the real pipeline
+        (your Discord profile shows it). Ends by itself after the results."""
+        secs = self._results_seconds()
+        results_secs = min(max(secs, 10.0), 30.0) if secs > 0 else 0.0
+        now = time.time()
+        self.test = samples.TestRun.create(title, instrument, difficulty, modifiers, length_key,
+                                           results_secs, now)
+        log.info("test run started: %s (%s %s)", title, difficulty, instrument)
+        self._live_now = now
+        self.poll(force=True)
+        self.changed.emit()
+
+    def stop_test(self) -> None:
+        if self.test is not None:
+            self.test = None
+            log.info("test run stopped")
+            self.poll(force=True)
+            self.changed.emit()
+
+    def view_state(self) -> presence.TrackerState:
+        """What the UI should describe: the test run while one is active."""
+        return self.test.tracker.s if self.test is not None else self.tracker.s
+
+    def _poll_test(self, now: float, force: bool) -> None:
+        t = self.test
+        changed = t.step(now)
+        st = t.tracker.s
+        art = (self._art_for(t.song) or "") if self.cfg.get("large_image", "album") == "album" else ""
+        extras = t.extras(art, self.index.count if self.index else 0)
+        live = presence.uses_live_fields(self.cfg.data, st.phase)
+        refresh = max(5.0, float(self.cfg.get("live_refresh_seconds", 15) or 15))
+        if changed or force or (live and now - self._live_now >= refresh):
+            self._live_now = now
+        # Starting a test is a deliberate "show this on Discord", so it ignores Pause.
+        act = presence.build_activity(dict(self.cfg.data, paused=False), st, extras, self._live_now or now)
         if act != self.activity or extras != self.extras or changed:
             self.activity = act
             self.extras = extras

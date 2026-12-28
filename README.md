@@ -42,6 +42,9 @@ status for [Clone Hero](https://clonehero.net/).
   **Listening** style, and up to two link buttons.
 - **Live preview** — the settings window draws your card the way Discord will,
   using a song that ships with Clone Hero.
+- **Test mode** — play a built-in song through your card on your real Discord
+  profile (browsing, the song, a 100% result), without Clone Hero running.
+  Design your card from any PC, then go play.
 - **Set and forget** — lives in the system tray, finds Clone Hero on its own,
   reconnects to Discord, and clears your status when the game closes. Optional
   start with Windows.
@@ -56,7 +59,7 @@ status for [Clone Hero](https://clonehero.net/).
 
 | Status | Card designer |
 |---|---|
-| ![Status page: Discord connected, Clone Hero running, export on, song cache and scores loaded, with a live preview of the current song](images/status.png) | ![Card page: Playing vs Listening choice with pros and cons, image options and per-phase text templates](images/card.png) |
+| ![Status page: Test mode controls, then Discord connected, Clone Hero running, export on, song cache and scores loaded, with a live preview of the current song](images/status.png) | ![Card page: Playing vs Listening choice with pros and cons, image options and per-phase text templates](images/card.png) |
 | **Clone Hero** | **Discord setup** |
 | ![Clone Hero page: data folder, Export Current Song status and buttons, and the instrument/difficulty source](images/clone_hero.png) | ![Discord page: Application ID and the two-minute setup steps](images/discord.png) |
 
@@ -87,9 +90,13 @@ page — no Python required. Or [build it yourself](#building).
 > → **Open**, then confirm. On Linux, make the binary executable with
 > `chmod +x` if your browser didn't preserve the bit.
 
-Windows is the primary, tested platform. The macOS and Linux builds come from
-the same code (Discord's local socket, process detection and settings are all
-cross-platform) but haven't been verified on real hardware yet; reports welcome.
+**Platform status.** Windows is the tested platform. macOS and Linux run the
+same code, written to be portable: Discord's local socket on both, process
+detection via psutil, login items (LaunchAgent / XDG autostart), the system
+font, and a minimised window instead of the tray where no tray exists (e.g.
+GNOME without the AppIndicator extension). They haven't been tested on real
+hardware yet, and where Clone Hero keeps its files there is unconfirmed; use
+**Clone Hero → Choose…** if it isn't found. Reports welcome.
 
 ---
 
@@ -115,6 +122,17 @@ From then on, while CH Presence is in the tray, your Clone Hero activity is on
 your profile. Right-click the tray icon for **Settings**, **Pause sharing** and
 **Quit** (quitting clears your status). The dot on the tray icon shows the state:
 green in a song, cyan connected, amber paused, red needs setup, grey idle.
+
+### Test mode
+
+To try your card without Clone Hero (on another PC, or before you start
+playing), open **Status → Test mode**, pick one of the songs that ship with
+Clone Hero, a part and a length (full song, 1 minute or 30 seconds), and press
+**Start test**. Your Discord profile then shows a few seconds of browsing, the
+song with its progress, and a 100% full-combo result, exactly as a real run
+would. It switches itself off at the end (or press **Stop test**, also in the
+tray menu). Edit the Card page while it runs to see changes on Discord within a
+few seconds.
 
 ### Playing or Listening
 

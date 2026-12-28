@@ -147,15 +147,25 @@ def documents_dir() -> str:
     return os.path.join(os.path.expanduser("~"), "Documents")
 
 
-def unity_data_dir() -> str:
-    """Unity's persistentDataPath for CH: where songcache.bin lives, even for
-    the standalone build (observed: the 1.1 standalone wrote it here)."""
+def unity_data_dirs() -> list[str]:
+    """Candidates for Unity's persistentDataPath for CH: where songcache.bin,
+    sources.txt and icons.json live, even for the standalone build (observed on
+    Windows: the 1.1 standalone wrote them here). macOS is unverified, so both
+    Unity conventions are checked (bundle id, and company/product)."""
     if sys.platform == "win32":
         local = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
-        return os.path.join(os.path.dirname(local), "LocalLow", "srylain Inc_", "Clone Hero")
+        return [os.path.join(os.path.dirname(local), "LocalLow", "srylain Inc_", "Clone Hero")]
     if sys.platform == "darwin":
-        return os.path.expanduser("~/Library/Application Support/srylain Inc_/Clone Hero")
-    return os.path.expanduser("~/.config/unity3d/srylain Inc_/Clone Hero")
+        sup = os.path.expanduser("~/Library/Application Support")
+        return [os.path.join(sup, "com.srylain.CloneHero"), os.path.join(sup, "srylain Inc_", "Clone Hero")]
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return [os.path.join(base, "unity3d", "srylain Inc_", "Clone Hero")]
+
+
+def unity_data_dir() -> str:
+    """The first candidate that exists (else the platform default)."""
+    dirs = unity_data_dirs()
+    return next((d for d in dirs if os.path.isdir(d)), dirs[0])
 
 
 def candidate_data_dirs(exe: str = "", remembered_exe: str = "") -> list[str]:
@@ -188,7 +198,7 @@ def resolve_data_dir(override: str = "", exe: str = "", remembered_exe: str = ""
 
 def find_songcache(data_dir: str = "", exe: str = "") -> str:
     """Newest songcache.bin among the places CH (or a user) might keep it."""
-    dirs = [unity_data_dir()]
+    dirs = unity_data_dirs()
     if exe:
         dirs.append(os.path.join(os.path.dirname(exe), "GameData"))
     if data_dir:

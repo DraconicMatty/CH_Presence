@@ -12,7 +12,7 @@ import sys
 import time
 
 from PySide6.QtCore import QTimer, Qt, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QPainter
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMenu,
                                QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
@@ -204,7 +204,10 @@ class LicensesDialog(QDialog):
         self.note.setOpenExternalLinks(True)
         self.text = QPlainTextEdit()
         self.text.setReadOnly(True)
-        self.text.setStyleSheet("font-family: Consolas, monospace; font-size: 12px;")
+        mono = QFont("Consolas")
+        mono.setStyleHint(QFont.Monospace)               # Menlo / DejaVu Sans Mono elsewhere
+        mono.setPixelSize(12)
+        self.text.setFont(mono)
         right.addWidget(self.note)
         right.addWidget(self.text, 1)
         lay.addWidget(self.list)
@@ -408,6 +411,7 @@ class SettingsWindow(QWidget):
         self.row_scores = StatusRow("Saved scores")
         self.row_now = StatusRow("Now sharing")
         self.row_now.button.clicked.connect(self._toggle_pause)
+        lay.addWidget(self._test_card())
         for r in (self.row_discord, self.row_ch, self.row_export, self.row_cache, self.row_scores, self.row_now):
             lay.addWidget(r)
         lay.addWidget(_hint(
@@ -416,6 +420,115 @@ class SettingsWindow(QWidget):
             "part (see Clone Hero → Instrument) and shows your score on the results screen."))
         lay.addStretch(1)
         return w
+
+    def _test_card(self) -> QWidget:
+        """Test mode: run a built-in song through the real pipeline, no Clone Hero needed."""
+        box = QFrame()
+        box.setObjectName("Card")
+        v = QVBoxLayout(box)
+        v.setContentsMargins(14, 12, 14, 12)
+        v.setSpacing(8)
+        head = QHBoxLayout()
+        title = QLabel("Test mode")
+        title.setStyleSheet("font-weight: 600;")
+        head.addWidget(title)
+        head.addStretch(1)
+        v.addLayout(head)
+        v.addWidget(_hint("Plays a song that ships with Clone Hero through your card, live on your Discord "
+                          "profile: a few seconds of browsing, the song, then a 100% full-combo result. "
+                          "No Clone Hero needed; it switches itself off at the end."))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(8)
+        t = self.cfg.get("test") or {}
+        self.test_song = QComboBox()
+        self.test_song.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.test_song.setMinimumContentsLength(16)
+        for s in samples.BUILTIN_SONGS:
+            self.test_song.addItem(f"{s.song} — {s.artist} ({presence.fmt_length(s.length_ms)})", s.song)
+        self.test_song.setCurrentIndex(max(0, self.test_song.findData(t.get("song"))))
+        self.test_inst = QComboBox()
+        for i in chdata.INSTRUMENT_CHOICES:
+            self.test_inst.addItem(chdata.instrument_name(i), i)
+        self.test_inst.setCurrentIndex(max(0, self.test_inst.findData(t.get("instrument"))))
+        self.test_diff = QComboBox()
+        for d in chdata.DIFFICULTIES:
+            self.test_diff.addItem(d, d)
+        self.test_diff.setCurrentIndex(max(0, self.test_diff.findData(t.get("difficulty"))))
+        self.test_kick = QCheckBox("2x Kick")
+        self.test_kick.setChecked(bool(t.get("double_kick", True)))
+        self.test_len = QComboBox()
+        for key, label, _ms in samples.TEST_LENGTHS:
+            self.test_len.addItem(label, key)
+        self.test_len.setCurrentIndex(max(0, self.test_len.findData(t.get("length", "60"))))
+        grid.addWidget(QLabel("Song"), 0, 0)
+        grid.addWidget(self.test_song, 0, 1, 1, 4)
+        grid.addWidget(QLabel("Part"), 1, 0)
+        grid.addWidget(self.test_inst, 1, 1)
+        grid.addWidget(self.test_diff, 1, 2)
+        grid.addWidget(self.test_kick, 1, 3)
+        grid.addWidget(QLabel("Length"), 2, 0)
+        grid.addWidget(self.test_len, 2, 1)
+        grid.setColumnStretch(4, 1)
+        v.addLayout(grid)
+        row = QHBoxLayout()
+        self.test_btn = QPushButton("Start test")
+        self.test_btn.setObjectName("Primary")
+        self.test_btn.clicked.connect(self._toggle_test)
+        self.test_status = QLabel("")
+        self.test_status.setObjectName("Dim")
+        self.test_status.setWordWrap(True)
+        row.addWidget(self.test_btn)
+        row.addWidget(self.test_status, 1)
+        v.addLayout(row)
+        self.test_inst.currentIndexChanged.connect(self._sync_test_controls)
+        for w in (self.test_song, self.test_inst, self.test_diff, self.test_len):
+            w.currentIndexChanged.connect(self._save_test_choices)
+        self.test_kick.toggled.connect(self._save_test_choices)
+        self._test_timer = QTimer(self)
+        self._test_timer.setInterval(500)
+        self._test_timer.timeout.connect(self._update_test_ui)
+        self._sync_test_controls()
+        return box
+
+    def _sync_test_controls(self) -> None:
+        self.test_kick.setVisible(self.test_inst.currentData() in ("Drums", "ProDrums"))
+
+    def _save_test_choices(self) -> None:
+        self._set("test", {"song": self.test_song.currentData(), "instrument": self.test_inst.currentData(),
+                           "difficulty": self.test_diff.currentData(),
+                           "double_kick": self.test_kick.isChecked(), "length": self.test_len.currentData()})
+
+    def _toggle_test(self) -> None:
+        e = self.engine
+        if e.test is not None:
+            e.stop_test()
+        else:
+            drums = self.test_inst.currentData() in ("Drums", "ProDrums")
+            mods = ["DoubleKick"] if drums and self.test_kick.isChecked() else []
+            e.start_test(self.test_song.currentData(), self.test_inst.currentData(),
+                         self.test_diff.currentData(), mods, self.test_len.currentData())
+            self._set_preview("live")       # watch it alongside your real profile
+        self._update_test_ui()
+
+    def _update_test_ui(self) -> None:
+        e = self.engine
+        running = e.test is not None
+        self.test_btn.setText("Stop test" if running else "Start test")
+        for w in (self.test_song, self.test_inst, self.test_diff, self.test_kick, self.test_len):
+            w.setEnabled(not running)
+        if running:
+            label = e.test.label(time.time())
+            msg = label
+            if e.discord.get("state") != "connected":
+                msg += "  ·  Discord isn't connected, so it's only in the preview."
+            self.test_status.setText(msg)
+            self.row_now.detail.setText(f"Test mode is running: {label}.")   # tick with it
+            if not self._test_timer.isActive():
+                self._test_timer.start()
+        else:
+            self.test_status.setText("")
+            self._test_timer.stop()
 
     # ---------------------------------------------------------------- Card
     def _card_page(self) -> QWidget:
@@ -689,7 +802,9 @@ class SettingsWindow(QWidget):
     # ---------------------------------------------------------------- General
     def _general_page(self) -> QWidget:
         w, lay = self._page("General", f"{APP_NAME} {__version__}")
-        self.autostart = QCheckBox("Start with Windows (in the tray)")
+        self.autostart = QCheckBox("Start with Windows (in the tray)" if sys.platform == "win32"
+                                   else "Open at login (in the menu bar)" if sys.platform == "darwin"
+                                   else "Start at login (in the tray)")
         self.autostart.setEnabled(autostart.supported())
         self.autostart.setChecked(autostart.is_enabled())
         self.autostart.toggled.connect(self._toggle_autostart)
@@ -874,22 +989,29 @@ class SettingsWindow(QWidget):
         else:
             self.row_scores.set(C["faint"], "No scoredata.bin found yet; previous-best fields stay empty.")
 
-        s = e.tracker.s
+        s = e.view_state()
         paused = bool(self.cfg.get("paused"))
-        if paused:
+        test = "Test: " if e.test is not None else ""
+        if e.test is not None:
+            self.row_now.set(C["accent"], f"Test mode is running: {e.test.label(time.time())}.", "Stop test")
+        elif paused:
             self.row_now.set(C["warn"], "Sharing is paused.", "Resume")
         elif s.phase == "song" and s.song:
-            self.row_now.set(C["ok"], f"Playing {s.song.song} by {s.song.artist}.", "Pause")
+            self.row_now.set(C["ok"], f"{test}Playing {s.song.song} by {s.song.artist}.", "Pause")
         elif s.phase == "results" and s.result:
-            self.row_now.set(C["ok"], f"Results for {s.result.song}.", "Pause")
+            self.row_now.set(C["ok"], f"{test}Results for {s.result.song}.", "Pause")
         elif s.phase == "menu":
             self.row_now.set(C["accent"], "In Clone Hero's menus.", "Pause")
         else:
             self.row_now.set(C["faint"], "Clone Hero isn't running; nothing is shared.", "Pause")
+        self._update_test_ui()
         self.refresh_preview()      # live mode mirrors Discord; samples pick up fetched art
 
     # ---------------------------------------------------------------- actions
     def _toggle_pause(self) -> None:
+        if self.engine.test is not None:       # the button reads "Stop test" meanwhile
+            self.engine.stop_test()
+            return
         self.engine.set_paused(not self.cfg.get("paused"))
         self.refresh_preview()
 
@@ -941,12 +1063,18 @@ class SettingsWindow(QWidget):
 
     # ---------------------------------------------------------------- window
     def closeEvent(self, e) -> None:
-        # Closing the window keeps the app running in the tray.
+        # Closing the window keeps the app running in the tray. With no tray
+        # (e.g. GNOME without the AppIndicator extension) hiding would strand
+        # the app invisibly, so minimise instead.
+        from PySide6.QtWidgets import QSystemTrayIcon
         if self._save_timer.isActive():
             self._save_timer.stop()
             self._save()
         e.ignore()
-        self.hide()
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.hide()
+        else:
+            self.showMinimized()
 
     def _dark_titlebar(self) -> None:
         if sys.platform != "win32":

@@ -281,7 +281,9 @@ class PreviewCard(QWidget):
 
     @staticmethod
     def _font(px: int, bold: bool = False, mono: bool = False) -> QFont:
-        f = QFont("Consolas" if mono else "Segoe UI")
+        f = QFont("Consolas") if mono else QFont()       # QFont() = the platform UI font
+        if mono:
+            f.setStyleHint(QFont.Monospace)              # Menlo / DejaVu Sans Mono elsewhere
         f.setPixelSize(px)
         f.setBold(bold)
         return f

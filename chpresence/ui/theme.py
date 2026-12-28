@@ -29,8 +29,7 @@ C = {
     "dc_btn": "#4E5058",
 }
 
-FONT_UI = "Segoe UI"
-FONT_DISPLAY = "Bahnschrift"
+FONT_DISPLAY = "Bahnschrift"       # headings; other platforms substitute their default
 
 
 def palette() -> QPalette:
@@ -53,8 +52,10 @@ def palette() -> QPalette:
     return p
 
 
+# No font-family on QWidget: Qt's default is the platform UI font (Segoe UI on
+# Windows, San Francisco on macOS, the desktop's font on Linux).
 STYLE = f"""
-QWidget {{ font-family: "{FONT_UI}"; font-size: 13px; color: {C['text']}; }}
+QWidget {{ font-size: 13px; color: {C['text']}; }}
 QMainWindow, QDialog, #Root {{ background: {C['bg']}; }}
 QToolTip {{ background: {C['raised']}; color: {C['text']}; border: 1px solid {C['line_strong']}; padding: 6px; }}
 

@@ -158,7 +158,7 @@ class SongIndex:
             self._path[e.path.replace("\\", "/").lower()] = e
 
     @classmethod
-    def load(cls, path: str) -> "SongIndex":
+    def load(cls, path: str) -> SongIndex:
         mtime = os.path.getmtime(path)
         return cls(parse(path), path, mtime)
 

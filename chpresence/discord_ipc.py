@@ -47,7 +47,7 @@ class _WinPipe:
                                             ctypes.c_void_p]
         self._k32.PeekNamedPipe.restype = wintypes.BOOL
         self._ctypes, self._wt = ctypes, wintypes
-        self.f = open(path, "r+b", buffering=0)
+        self.f = open(path, "r+b", buffering=0)     # noqa: SIM115 (held open; see close())
         self.h = msvcrt.get_osfhandle(self.f.fileno())
 
     def available(self) -> int:
@@ -166,9 +166,8 @@ class DiscordIPC:
                 self._send(OP_PONG, data)
             elif op == OP_CLOSE:
                 raise IPCError(data.get("message") or f"Discord closed the connection ({data.get('code')})")
-            elif op == OP_FRAME:
-                if nonce is None or data.get("nonce") in (None, nonce):
-                    return data
+            elif op == OP_FRAME and (nonce is None or data.get("nonce") in (None, nonce)):
+                return data
             if time.monotonic() > deadline:
                 raise TimeoutError("Discord didn't answer")
 

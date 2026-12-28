@@ -1,0 +1,19 @@
+# Lint settings: `python -m ruff check .` (see CONTRIBUTING.md).
+line-length = 120
+target-version = "py310"
+extend-exclude = ["build", "dist"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RET", "PIE"]
+ignore = [
+    "SIM105",   # try/except/pass reads plainer than contextlib.suppress here
+    "SIM108",   # a ternary isn't always clearer than if/else
+    "RET505",   # an explicit else after return keeps parallel branches visible
+]
+
+[lint.per-file-ignores]
+# The built-in song table reads best one song per line.
+"chpresence/samples.py" = ["E501"]
+# The tools put the repo on sys.path before importing the package; they build
+# test data with dict(...) calls and read Windows' SystemRoot as Windows spells it.
+"tools/*.py" = ["E402", "C408", "SIM112"]

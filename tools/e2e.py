@@ -21,11 +21,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+from mock_discord import MockDiscord  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer  # noqa: E402
 
 from chpresence.config import Config  # noqa: E402
 from chpresence.engine import Engine  # noqa: E402
-from mock_discord import MockDiscord  # noqa: E402
 
 
 def pump(seconds: float) -> None:
@@ -75,7 +75,7 @@ def main() -> int:
     mock.ready.wait(5)
     fake = subprocess.Popen([exe, "-n", "900", "127.0.0.1"], stdout=subprocess.DEVNULL,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    app = QCoreApplication(sys.argv[:1])
+    _app = QCoreApplication(sys.argv[:1])      # kept alive for the Engine's timers and signals
     cfg = Config(os.path.join(tmp, "settings.json"))
     cfg.set("discord_client_id", "123456789012345678")
     cfg.set("results", dict(cfg.get("results"), seconds=6))
@@ -138,7 +138,7 @@ def main() -> int:
         wait_activity(mock, lambda a: a is None, timeout=20, what="cleared when CH closes")
         print(f"[{time.monotonic()-t0:5.1f}s] CH closed -> activity cleared")
 
-        # Test mode: no Clone Hero running; a short scripted run of a built-in song.
+        # Test Mode: no Clone Hero running; a short scripted run of a built-in song.
         from chpresence import samples
         samples.TEST_MENU_SECONDS = 2.0
         samples.TEST_LENGTHS.append(("6", "6 seconds", 6_000))

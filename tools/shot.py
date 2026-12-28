@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
-import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -55,14 +54,12 @@ def main() -> int:
     win.resize(1280, 820)
     win.show()
     pump(4.0)                            # let lookups / caches land
-    phases = {"song": 0, "results": 1, "menu": 2}
     shots = [("Status", ""), ("Card", "song"), ("Card", "results"), ("Card", "menu"),
-             ("Clone Hero", ""), ("Discord", ""), ("General", "")]
+             ("Clone Hero", ""), ("Discord", ""), ("General", ""), ("About", "")]
     for page, phase in shots:
         win.show_page(page)
         if phase:                        # the Card page's text tab
-            win._on_phase_tab(phases[phase])
-            win.phase_group.button(phases[phase]).setChecked(True)
+            win.show_phase(phase)
         pump(1.2)
         path = os.path.join(out, f"{page.replace(' ', '_').lower()}{'_' + phase if phase else ''}.png")
         win.grab().save(path)

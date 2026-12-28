@@ -1,8 +1,8 @@
-"""Sample data and Test mode. Qt-free.
+"""Sample data and Test Mode. Qt-free.
 
 * `sample()` feeds the settings preview: a song that ships with Clone Hero
-  (the one picked under Test mode) played by a generic "Player 1".
-* `TestRun` is Test mode: a scripted session (browsing -> a built-in song ->
+  (the one picked under Test Mode) played by a generic "Player 1".
+* `TestRun` is Test Mode: a scripted session (browsing -> a built-in song ->
   a 100% full-combo result) fed through the real Tracker and activity builder,
   so your actual Discord profile shows exactly what a real run would, without
   Clone Hero running. Metadata for the built-in songs is as Clone Hero's own
@@ -135,7 +135,7 @@ def sample(phase: str, now: float, art_url: str = "", library: int = 0,
            song: SongInfo | None = None,
            part: tuple[str, str, list[str]] | None = None) -> tuple[TrackerState, Extras]:
     """Preview state for a phase. `part` = (instrument, difficulty, modifiers)
-    the sample player played; the settings window passes Test mode's part."""
+    the sample player played; the settings window passes Test Mode's part."""
     song = song or SAMPLE_SONG
     proc = CHProcess(0, "", now - 3725)            # a 1:02:05 session
     ex = Extras(art_url=art_url, source_name=source_name, source_icon_url=source_icon_url,
@@ -152,12 +152,12 @@ def sample(phase: str, now: float, art_url: str = "", library: int = 0,
                         last=r, session_songs=5), ex
 
 
-# ------------------------------------------------------------------ Test mode
+# ------------------------------------------------------------------ Test Mode
 
 TEST_LENGTHS: list[tuple[str, str, int | None]] = [   # (key, label, length ms or full)
-    ("full", "Full song", None),
-    ("60", "1 minute", 60_000),
-    ("30", "30 seconds", 30_000),
+    ("full", "Full Song", None),
+    ("60", "1 Minute", 60_000),
+    ("30", "30 Seconds", 30_000),
 ]
 TEST_MENU_SECONDS = 8.0          # browsing before the song starts
 TEST_SESSION_SONGS = 5           # songs "already played" when a test starts
@@ -198,9 +198,9 @@ class TestRun:
 
     @classmethod
     def create(cls, title: str, instrument: str, difficulty: str, modifiers: list[str],
-               length_key: str, results_secs: float, now: float) -> "TestRun":
+               length_key: str, results_secs: float, now: float) -> TestRun:
         base = builtin_song(title)
-        cap = dict((k, v) for k, _l, v in TEST_LENGTHS).get(length_key)
+        cap = {key: ms for key, _label, ms in TEST_LENGTHS}.get(length_key)
         length = min(base.length_ms, cap) if cap else base.length_ms
         song = replace(base, length_ms=length)
         total = max(60, int(base.length_ms / 1000 * 4.4))      # notes in the full chart

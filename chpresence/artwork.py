@@ -111,7 +111,7 @@ class ArtworkFinder:
         self._lock = threading.Lock()
         self._cache: dict[str, dict] = {}
         try:
-            with open(cache_path, "r", encoding="utf-8") as f:
+            with open(cache_path, encoding="utf-8") as f:
                 self._cache = json.load(f)
         except (OSError, ValueError):
             self._cache = {}

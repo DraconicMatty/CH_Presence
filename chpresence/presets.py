@@ -1,17 +1,21 @@
 """Ready-made choices for each line of the card. Qt-free.
 
-The card builder shows each line as a dropdown of nine presets plus "Custom...",
+The card builder shows each line as a dropdown of nine presets plus "Custom…",
 which reveals the template editor (templates.py syntax). Presets ARE templates,
 so settings keep storing a plain template string: picking a preset writes its
 template, and a saved template that matches a preset shows as that preset.
 
-The first preset of each line is that line's default (config.DEFAULTS).
+The first preset of each line is that line's default (config.DEFAULTS). When a
+preset's template changes, add the old text to config's upgrade tables so
+settings that used it follow along.
 """
 from __future__ import annotations
 
 CUSTOM = "Custom…"
 
-# (setting key) -> [(label, template)] — exactly nine each.
+PART = "[{difficulty} · {instrument} · {modifiers}]"        # Expert · Pro Drums · 2x Kick
+
+# (setting key) -> [(label, template)], exactly nine each.
 PRESETS: dict[str, list[tuple[str, str]]] = {
     # ------------------------------------------------------------ in a song
     "song.details": [
@@ -22,30 +26,30 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Song – Album", "{song}[ – {album}]"),
         ("Song · Difficulty · Instrument", "{song}[ · {difficulty} · {instrument}]"),
         ("Song · Progress %", "{song}[ · {progress}]"),
-        ("Song · Elapsed / total", "{song}[ · {time}]"),
-        ("Song · Previous best", "{song}[ · Best {best_accuracy}]"),
+        ("Song · Elapsed / Total", "{song}[ · {time}]"),
+        ("Song · Previous Best", "{song}[ · Best {best_accuracy}]"),
     ],
     "song.state": [
-        ("Difficulty · Instrument · Modifiers", "[{difficulty} · {instrument} · {modifiers}]"),
+        ("Difficulty · Instrument · Modifiers", PART),
         ("Artist · Difficulty · Instrument", "{artist}[ · {difficulty} · {instrument}]"),
         ("Artist", "{artist}"),
         ("by Artist", "by {artist}"),
         ("Artist · Album", "{artist}[ · {album}]"),
         ("Difficulty · Instrument", "[{difficulty} · {instrument}]"),
         ("Artist · Progress %", "{artist}[ · {progress}]"),
-        ("Elapsed / total", "[{time}]"),
-        ("Previous best", "[Best {best_accuracy}][ · {best_score} pts]"),
+        ("Elapsed / Total", "[{time}]"),
+        ("Previous Best", "[Best {best_accuracy}][ · {best_score} pts]"),
     ],
     "song.large_text": [
         ("Album (Year)", "[{album}][ ({year})]"),
         ("Album", "[{album}]"),
         ("Album · Genre", "[{album}][ · {genre}]"),
         ("Charted by …", "[Charted by {charter}]"),
-        ("Source game / pack", "[{source}]"),
+        ("Source Game or Pack", "[{source}]"),
         ("Genre · Year", "[{genre}][ · {year}]"),
-        ("Song length", "[Length {length}]"),
-        ("Times played", "[Played {plays} times]"),
-        ("Previous best", "[Best {best_accuracy}][ · {best_stars}]"),
+        ("Song Length", "[Length {length}]"),
+        ("Times Played", "[Played {plays} Times]"),
+        ("Previous Best", "[Best {best_accuracy}][ · {best_stars}]"),
     ],
     "song.small_text": [
         ("Instrument · Difficulty · Modifiers · Best",
@@ -54,10 +58,10 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Difficulty · Instrument", "[{difficulty} · {instrument}]"),
         ("Instrument", "[{instrument}]"),
         ("Modifiers", "[{modifiers}]"),
-        ("Previous best", "[Best {best_accuracy}][ · {best_score} pts]"),
+        ("Previous Best", "[Best {best_accuracy}][ · {best_score} pts]"),
         ("Instrument · Speed", "[{instrument}][ · {speed}]"),
-        ("Profile name", "[{profile}]"),
-        ("Source game / pack", "[{source}]"),
+        ("Profile Name", "[{profile}]"),
+        ("Source Game or Pack", "[{source}]"),
     ],
     # ------------------------------------------------------------ results
     "results.details": [
@@ -74,67 +78,67 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
     "results.state": [
         ("Result: Accuracy (Difficulty · Instrument · Modifiers)",
          "Result: [{accuracy} ({difficulty} · {instrument} · {modifiers})]"),
-        ("Accuracy · Stars · FC · New best", "[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]"),
+        ("Accuracy · Stars · FC · New Best", "[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]"),
         ("Accuracy · Stars", "[{accuracy}][ · {stars}]"),
         ("Score · Accuracy", "[{score} pts][ · {accuracy}]"),
-        ("Accuracy · Notes hit", "[{accuracy}][ · {notes} notes]"),
+        ("Accuracy · Notes Hit", "[{accuracy}][ · {notes} Notes]"),
         ("Stars · FC", "[{stars}][ · {fc}]"),
-        ("Score · New best (+margin)", "[{score} pts][ · {new_best}][ {best_delta}]"),
+        ("Score · New Best (+Margin)", "[{score} pts][ · {new_best}][ {best_delta}]"),
         ("Difficulty · Instrument · Accuracy", "[{difficulty} · {instrument}][ · {accuracy}]"),
-        ("Accuracy · Best streak", "[{accuracy}][ · {streak} streak]"),
+        ("Accuracy · Best Streak", "[{accuracy}][ · {streak} Streak]"),
     ],
     "results.small_text": [
         ("Accuracy · Stars", "[{accuracy}][ · {stars}]"),
         ("Instrument · Difficulty · Score", "[{instrument} · {difficulty}][ · {score} pts]"),
         ("Instrument · Difficulty", "[{instrument}][ · {difficulty}]"),
         ("Score", "[{score} pts]"),
-        ("Notes hit", "[{notes} notes]"),
-        ("Best streak", "[Best streak {streak}]"),
+        ("Notes Hit", "[{notes} Notes]"),
+        ("Best Streak", "[Best Streak {streak}]"),
         ("Modifiers", "[{modifiers}]"),
-        ("Game mode", "[{mode}]"),
-        ("New best (+margin)", "[{new_best}][ {best_delta}]"),
+        ("Game Mode", "[{mode}]"),
+        ("New Best (+Margin)", "[{new_best}][ {best_delta}]"),
     ],
     # ------------------------------------------------------------ browsing
     "menu.details": [
         ("Choosing Song (N Plays This Session)", "Choosing Song[ ({session_songs} Plays This Session)]"),
         ("Choosing Song (Previous: Song)", "Choosing Song[ (Previous: {last_song})]"),
         ("Browsing Song Library", "Browsing Song Library"),
-        ("In the menus", "In the menus"),
-        ("Picking a song", "Picking a song"),
-        ("Browsing N songs", "Browsing [{library} ]songs"),
-        ("In the menus · songs played", "In the menus[ · {session_songs} songs played]"),
-        ("In the menus · session time", "In the menus[ · {session_time}]"),
-        ("Last played: Song", "[Last played: {last_song}]"),
+        ("In the Menus", "In the Menus"),
+        ("Picking a Song", "Picking a Song"),
+        ("Browsing N Songs", "Browsing [{library} ]Songs"),
+        ("In the Menus · Songs Played", "In the Menus[ · {session_songs} Songs Played]"),
+        ("In the Menus · Session Time", "In the Menus[ · {session_time}]"),
+        ("Last Played: Song", "[Last Played: {last_song}]"),
     ],
     "menu.state": [
-        ("Difficulty · Instrument · Modifiers", "[{difficulty} · {instrument} · {modifiers}]"),
-        ("Last played: Song · Accuracy", "[Last played: {last_song}][ · {last_accuracy}]"),
-        ("Last played: Song", "[Last played: {last_song}]"),
+        ("Difficulty · Instrument · Modifiers", PART),
+        ("Last Played: Song · Accuracy", "[Last Played: {last_song}][ · {last_accuracy}]"),
+        ("Last Played: Song", "[Last Played: {last_song}]"),
         ("Last: Song – Artist", "[Last: {last_song}][ – {last_artist}]"),
-        ("Songs this session", "[{session_songs} songs this session]"),
-        ("Session time", "[Session {session_time}]"),
-        ("Library size", "[{library} songs in the library]"),
-        ("Last score", "[Last score: {last_score}]"),
+        ("Songs This Session", "[{session_songs} Songs This Session]"),
+        ("Session Time", "[Session {session_time}]"),
+        ("Library Size", "[{library} Songs in the Library]"),
+        ("Last Score", "[Last Score: {last_score}]"),
         ("Nothing", ""),
     ],
     "menu.large_text": [
-        ("Songs played this session", "[{session_songs} songs played this session]"),
-        ("Clone Hero · N songs", "Clone Hero[ · {library} songs]"),
+        ("Songs Played This Session", "[{session_songs} Songs Played This Session]"),
+        ("Clone Hero · N Songs", "Clone Hero[ · {library} Songs]"),
         ("Clone Hero", "Clone Hero"),
-        ("N songs", "[{library} songs]"),
+        ("N Songs", "[{library} Songs]"),
         ("Time in Clone Hero", "[In Clone Hero for {session_time}]"),
-        ("Last played", "[Last played: {last_song}]"),
-        ("Last score", "[Last score: {last_score}]"),
-        ("Profile name", "[{profile}]"),
+        ("Last Played", "[Last Played: {last_song}]"),
+        ("Last Score", "[Last Score: {last_score}]"),
+        ("Profile Name", "[{profile}]"),
         ("Nothing", ""),
     ],
 }
 
 
 def index_of(key: str, template: str) -> int:
-    """Preset index for a saved template, or len(presets) (= Custom)."""
-    items = PRESETS.get(key, [])
-    for i, (_label, tpl) in enumerate(items):
-        if tpl == (template or ""):
-            return i
-    return len(items)
+    """Preset index for a saved template, or len(presets), meaning Custom."""
+    choices = PRESETS.get(key, [])
+    for index, (_label, preset) in enumerate(choices):
+        if preset == (template or ""):
+            return index
+    return len(choices)

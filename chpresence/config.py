@@ -5,8 +5,10 @@ easy to back up or hand-edit) rather than the registry. If that folder isn't
 writable (e.g. the exe was dropped in Program Files) we fall back to
 %APPDATA%\\CHPresence so saving never silently fails.
 
-Defaults are deep-merged under whatever is on disk, so adding a new setting in a
-later version just appears with its default; nothing on disk needs migrating.
+Defaults are deep-merged under whatever is on disk, so a setting added in a
+later version just appears with its default. Only a CHANGED default needs a
+migration: bump SETTINGS_VERSION and move values that still equal the old
+default (see _migrate). Text the user typed is never rewritten.
 """
 from __future__ import annotations
 
@@ -17,16 +19,13 @@ import sys
 import tempfile
 
 from . import APP_ID
+from .presets import PART
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
+SETTINGS_VERSION = 5
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
-# optional groups, " · " lists) in the templates module docstring.
-SETTINGS_VERSION = 4
-
-PART = "[{difficulty} · {instrument} · {modifiers}]"        # Expert · Pro Drums · 2x Kick
-_PART_V3 = "[{difficulty} · {instrument}[ · {modifiers}]]"   # same output, before lists
-
+# optional groups, " · " lists) is in the templates module docstring.
 DEFAULTS: dict = {
     "settings_version": SETTINGS_VERSION,
     "discord_client_id": "",
@@ -35,10 +34,10 @@ DEFAULTS: dict = {
     # style card, which is the type Discord draws a progress bar for.
     "activity_type": "playing",
     # What your member-list status line names: the app ("Playing Clone Hero"),
-    # the details line (the song) or the state line (the artist).
+    # the details line (the song) or the state line.
     "status_display": "name",
     # Text defaults: the set the project owner settled on after testing on a
-    # real Discord profile (v4). Each is the first preset of its line (presets.py).
+    # real Discord profile. Each is the first preset of its line (presets.py).
     "song": {
         "details": "{song}",
         "state": PART,
@@ -49,7 +48,7 @@ DEFAULTS: dict = {
         "enabled": True,
         "details": "Choosing Song[ ({session_songs} Plays This Session)]",
         "state": PART,
-        "large_text": "[{session_songs} songs played this session]",
+        "large_text": "[{session_songs} Songs Played This Session]",
         "show_elapsed": True,
         "show_logo": True,
     },
@@ -95,10 +94,9 @@ DEFAULTS: dict = {
     "last_ch_exe": "",              # remembered so setup checks work while CH is closed
     "start_hidden": True,           # launch to the tray without opening the window
     "paused": False,
-    # Test mode: last choices (Status page). length = full | 60 | 30 (seconds);
+    # Test Mode: last choices (Status page). length = full | 60 | 30 (seconds);
     # modifier = one of chdata.modifier_choices(instrument) or "". The preview
-    # cards use this song and part too. The default song has album art online
-    # (ExileLord's "Coalescence & Segmentation" has none to show).
+    # cards use this song and part too. The default song has album art online.
     "test": {
         "song": "Embrace",
         "instrument": "ProDrums",
@@ -108,31 +106,62 @@ DEFAULTS: dict = {
     },
 }
 
-# v3 -> v4: the owner's revised defaults. Old DEFAULT text moves; text the
-# user typed stays. The old PART is also an old preset, same output.
+# ---------------------------------------------------------------- migrations
+# Each table maps OLD default / preset text to its replacement, per setting.
+
+_PART_V3 = "[{difficulty} · {instrument}[ · {modifiers}]]"   # same output as PART, before lists
+
+# v2 -> v3: dotted "Difficulty · Instrument" and the owner's first tested set.
+_V3_UPGRADES: dict[str, dict[str, str]] = {
+    "song.details": {"{song}[ · {difficulty} {instrument}]": "{song}[ · {difficulty} · {instrument}]"},
+    "song.state": {"{artist}[ · {difficulty} {instrument}]": _PART_V3,
+                   "[{difficulty} {instrument}]": "[{difficulty} · {instrument}]",
+                   "[{difficulty} {instrument}][ · {modifiers}]": _PART_V3},
+    "song.small_text": {"[{difficulty} {instrument}]": "[{difficulty} · {instrument}]"},
+    "menu.details": {"Browsing Song Library": "Choosing Song[ (Previous: {last_song})]"},
+    "menu.state": {"[Last played: {last_song}][ · {last_accuracy}]": _PART_V3},
+    "menu.large_text": {"Clone Hero[ · {library} songs]": "[{session_songs} songs played this session]"},
+    "results.state": {
+        "[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]":
+            "Results: {accuracy}[ ({difficulty} · {instrument}[ · {modifiers}])]",
+        "[{difficulty} {instrument}][ · {accuracy}]": "[{difficulty} · {instrument}][ · {accuracy}]"},
+    "results.small_text": {"[{instrument} · {difficulty}][ · {score} pts]": "[{accuracy}][ · {stars}]"},
+}
+
+# v3 -> v4: the owner's revised defaults.
 _V4_UPGRADES: dict[str, dict[str, str]] = {
     "song.state": {_PART_V3: PART},
     "menu.state": {_PART_V3: PART},
-    "menu.details": {"Choosing Song[ (Previous: {last_song})]": DEFAULTS["menu"]["details"]},
+    "menu.details": {"Choosing Song[ (Previous: {last_song})]":
+                     "Choosing Song[ ({session_songs} Plays This Session)]"},
     "results.state": {"Results: {accuracy}[ ({difficulty} · {instrument}[ · {modifiers}])]":
-                      DEFAULTS["results"]["state"]},
+                      "Result: [{accuracy} ({difficulty} · {instrument} · {modifiers})]"},
 }
 
-# v2 -> v3: text that was a DEFAULT (or an undotted preset) in v2 moves to its
-# v3 equivalent; anything the user typed themselves stays exactly as it was.
-_V3_UPGRADES: dict[str, dict[str, str]] = {
-    "song.details": {"{song}[ · {difficulty} {instrument}]": "{song}[ · {difficulty} · {instrument}]"},
-    "song.state": {"{artist}[ · {difficulty} {instrument}]": PART,
-                   "[{difficulty} {instrument}]": "[{difficulty} · {instrument}]",
-                   "[{difficulty} {instrument}][ · {modifiers}]": PART},
-    "song.small_text": {"[{difficulty} {instrument}]": "[{difficulty} · {instrument}]"},
-    "menu.details": {"Browsing Song Library": DEFAULTS["menu"]["details"]},
-    "menu.state": {"[Last played: {last_song}][ · {last_accuracy}]": PART},
-    "menu.large_text": {"Clone Hero[ · {library} songs]": DEFAULTS["menu"]["large_text"]},
-    "results.state": {"[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]": DEFAULTS["results"]["state"],
-                      "[{difficulty} {instrument}][ · {accuracy}]": "[{difficulty} · {instrument}][ · {accuracy}]"},
-    "results.small_text": {"[{instrument} · {difficulty}][ · {score} pts]": DEFAULTS["results"]["small_text"]},
+# v4 -> v5: preset text in Title Case, to match its dropdown label.
+_TITLE_CASE_V5 = {
+    "[Played {plays} times]": "[Played {plays} Times]",
+    "[{accuracy}][ · {notes} notes]": "[{accuracy}][ · {notes} Notes]",
+    "[{accuracy}][ · {streak} streak]": "[{accuracy}][ · {streak} Streak]",
+    "[{notes} notes]": "[{notes} Notes]",
+    "[Best streak {streak}]": "[Best Streak {streak}]",
+    "In the menus": "In the Menus",
+    "Picking a song": "Picking a Song",
+    "Browsing [{library} ]songs": "Browsing [{library} ]Songs",
+    "In the menus[ · {session_songs} songs played]": "In the Menus[ · {session_songs} Songs Played]",
+    "In the menus[ · {session_time}]": "In the Menus[ · {session_time}]",
+    "[Last played: {last_song}]": "[Last Played: {last_song}]",
+    "[Last played: {last_song}][ · {last_accuracy}]": "[Last Played: {last_song}][ · {last_accuracy}]",
+    "[{session_songs} songs this session]": "[{session_songs} Songs This Session]",
+    "[{library} songs in the library]": "[{library} Songs in the Library]",
+    "[Last score: {last_score}]": "[Last Score: {last_score}]",
+    "[{session_songs} songs played this session]": "[{session_songs} Songs Played This Session]",
+    "Clone Hero[ · {library} songs]": "Clone Hero[ · {library} Songs]",
+    "[{library} songs]": "[{library} Songs]",
 }
+_V5_UPGRADES: dict[str, dict[str, str]] = dict.fromkeys(
+    ("song.large_text", "results.state", "results.small_text", "menu.details", "menu.state", "menu.large_text"),
+    _TITLE_CASE_V5)
 
 
 def app_dir() -> str:
@@ -164,11 +193,11 @@ def state_dir() -> str:
 
 def _merge(base: dict, over: dict) -> dict:
     out = copy.deepcopy(base)
-    for key, val in over.items():
-        if isinstance(val, dict) and isinstance(out.get(key), dict):
-            out[key] = _merge(out[key], val)
+    for key, value in over.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
         else:
-            out[key] = val
+            out[key] = value
     return out
 
 
@@ -185,47 +214,50 @@ class Config:
         if not os.path.exists(self.path):
             return
         try:
-            with open(self.path, "r", encoding="utf-8-sig") as f:
+            with open(self.path, encoding="utf-8-sig") as f:
                 on_disk = json.load(f)
-            if isinstance(on_disk, dict):
-                self.data = _merge(DEFAULTS, on_disk)
-                self._migrate(on_disk)
-                # buttons is a list, so _merge replaced it wholesale; pad it
-                # back to two rows if the file had fewer.
-                btns = self.data.get("buttons") or []
-                while len(btns) < 2:
-                    btns.append(copy.deepcopy(DEFAULTS["buttons"][len(btns)]))
-                self.data["buttons"] = btns[:2]
         except (OSError, ValueError) as exc:
             # Keep defaults but DON'T overwrite the user's file on the next
             # save until they change something, so a typo isn't destroyed.
             self.load_error = f"Couldn't read {os.path.basename(self.path)}: {exc}"
+            return
+        if not isinstance(on_disk, dict):
+            return
+        self.data = _merge(DEFAULTS, on_disk)
+        self._migrate(on_disk.get("settings_version", 1))
+        # "buttons" is a list, so _merge replaced it wholesale; pad it back to
+        # two rows if the file had fewer.
+        buttons = self.data.get("buttons") or []
+        while len(buttons) < 2:
+            buttons.append(copy.deepcopy(DEFAULTS["buttons"][len(buttons)]))
+        self.data["buttons"] = buttons[:2]
 
-    def _migrate(self, on_disk: dict) -> None:
+    def _migrate(self, version: int) -> None:
         """Move OLD DEFAULTS to new ones; values the user chose stay put."""
-        version = on_disk.get("settings_version", 1)
-        if version < 2:
-            if on_disk.get("live_refresh_seconds") == 15:       # v1 default
-                self.data["live_refresh_seconds"] = 5
-        if version < 3:
-            for key, table in _V3_UPGRADES.items():
-                new = table.get(self.get(key))
-                if new is not None:
-                    self.set(key, new)
+        if version < 2 and self.data.get("live_refresh_seconds") == 15:      # the v1 default
+            self.data["live_refresh_seconds"] = 5
+        for introduced, upgrades in ((3, _V3_UPGRADES), (4, _V4_UPGRADES), (5, _V5_UPGRADES)):
+            if version < introduced:
+                self._upgrade_text(upgrades)
         if version < 4:
-            for key, table in _V4_UPGRADES.items():
-                new = table.get(self.get(key))
-                if new is not None:
-                    self.set(key, new)
-            # The drums-only "2x Kick" ticks became a modifier choice per part.
-            if self.data.pop("fixed_double_kick", False):
-                self.data["fixed_modifier"] = "DoubleKick"
-            test = self.data.get("test")
-            if isinstance(test, dict) and "double_kick" in test:
-                kick = test.pop("double_kick")
-                if kick and test.get("instrument") in ("Drums", "ProDrums"):
-                    test["modifier"] = "DoubleKick"
+            self._migrate_modifier_ticks()
         self.data["settings_version"] = SETTINGS_VERSION
+
+    def _upgrade_text(self, upgrades: dict[str, dict[str, str]]) -> None:
+        for key, table in upgrades.items():
+            replacement = table.get(self.get(key))
+            if replacement is not None:
+                self.set(key, replacement)
+
+    def _migrate_modifier_ticks(self) -> None:
+        """v4: the drums-only "2x Kick" ticks became a modifier choice per part."""
+        if self.data.pop("fixed_double_kick", False):
+            self.data["fixed_modifier"] = "DoubleKick"
+        test = self.data.get("test")
+        if isinstance(test, dict) and "double_kick" in test:
+            kick = test.pop("double_kick")
+            if kick and test.get("instrument") in ("Drums", "ProDrums"):
+                test["modifier"] = "DoubleKick"
 
     def save(self) -> None:
         tmp = self.path + ".tmp"
@@ -244,11 +276,11 @@ class Config:
 
     def set(self, dotted: str, value) -> bool:
         """Set a value; returns True if it actually changed."""
-        parts = dotted.split(".")
+        *parents, leaf = dotted.split(".")
         node = self.data
-        for part in parts[:-1]:
+        for part in parents:
             node = node.setdefault(part, {})
-        if node.get(parts[-1]) == value:
+        if node.get(leaf) == value:
             return False
-        node[parts[-1]] = value
+        node[leaf] = value
         return True

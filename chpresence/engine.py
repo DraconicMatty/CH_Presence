@@ -44,7 +44,7 @@ class Engine(QObject):
         super().__init__(parent)
         self.cfg = cfg
         self.tracker = Tracker(results_seconds=self._results_seconds())
-        self.test: samples.TestRun | None = None      # Test mode run, when active
+        self.test: samples.TestRun | None = None      # Test Mode run, when active
         self.pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="chp")
         self.art = ArtworkFinder(os.path.join(state_dir(), "artwork_cache.json"))
         self.art_urls: dict[str, str | None] = {}
@@ -183,19 +183,25 @@ class Engine(QObject):
             self._result_seen = st.result.timestamp
             self._pending_learn = st.result       # calibrate once scoredata is rewritten
 
-        extras = self._extras()
-        live = presence.uses_live_fields(self.cfg.data, st.phase)
+        self._publish(self.cfg.data, st, self._extras(), now, changed, force)
+
+    def _publish(self, settings: dict, state: presence.TrackerState, extras: Extras, now: float,
+                 changed: bool, force: bool) -> None:
+        """Rebuild the activity and hand it to Discord if anything visible
+        changed. Live fields ({time}, {progress}...) only advance on the
+        refresh interval, so they don't cause an update every second."""
+        live = presence.uses_live_fields(settings, state.phase)
         refresh = max(5.0, float(self.cfg.get("live_refresh_seconds", 5) or 5))
         if changed or force or (live and now - self._live_now >= refresh):
             self._live_now = now
-        act = presence.build_activity(self.cfg.data, st, extras, self._live_now or now)
-        if act != self.activity or extras != self.extras or changed:
-            self.activity = act
+        activity = presence.build_activity(settings, state, extras, self._live_now or now)
+        if activity != self.activity or extras != self.extras or changed:
+            self.activity = activity
             self.extras = extras
-            self.worker.set_activity(act)
+            self.worker.set_activity(activity)
             self.changed.emit()
 
-    # ------------------------------------------------------------------ Test mode
+    # ------------------------------------------------------------------ Test Mode
     def start_test(self, title: str, instrument: str, difficulty: str, modifiers: list[str],
                    length_key: str) -> None:
         """Play a scripted run of a built-in song through the real pipeline
@@ -222,23 +228,14 @@ class Engine(QObject):
         return self.test.tracker.s if self.test is not None else self.tracker.s
 
     def _poll_test(self, now: float, force: bool) -> None:
-        t = self.test
-        changed = t.step(now)
-        st = t.tracker.s
-        extras = t.extras(self._cover_for(t.song), self.index.count if self.index else 0)
-        live = presence.uses_live_fields(self.cfg.data, st.phase)
-        refresh = max(5.0, float(self.cfg.get("live_refresh_seconds", 5) or 5))
-        if changed or force or (live and now - self._live_now >= refresh):
-            self._live_now = now
+        run = self.test
+        changed = run.step(now)
+        extras = run.extras(self._cover_for(run.song), self.index.count if self.index else 0)
         # Starting a test is a deliberate "show this on Discord", so it ignores Pause.
-        act = presence.build_activity(dict(self.cfg.data, paused=False), st, extras, self._live_now or now)
-        if act != self.activity or extras != self.extras or changed:
-            self.activity = act
-            self.extras = extras
-            self.worker.set_activity(act)
-            self.changed.emit()
+        settings = dict(self.cfg.data, paused=False)
+        self._publish(settings, run.tracker.s, extras, now, changed, force)
 
-    # ------------------------------------------------------------------
+    # ------------------------------------------------------------------ lookups
     def _enrich(self, song: chdata.SongInfo | None) -> chdata.SongInfo | None:
         """Fill gaps from songcache (album, year, length, icon, checksum)."""
         if song is None or self.index is None:
@@ -273,12 +270,8 @@ class Engine(QObject):
         ex = Extras(library_size=self.index.count if self.index else 0)
         if song is None:
             return ex
-        if st.phase == "results" and self.tracker.s.song is not None \
-                and self.tracker.s.song.song.lower() == song.song.lower():
-            song = self.tracker.s.song
-        icon = song.icon
-        ex.source_name = self.sources.name(icon)
-        ex.source_icon_url = self.sources.icon_url(icon)
+        ex.source_name = self.sources.name(song.icon)
+        ex.source_icon_url = self.sources.icon_url(song.icon)
         score, acc, stars, plays = self._best_for(song)
         if st.phase == "results":
             # scoredata may already include THIS run; "previous" is the snapshot.
@@ -340,7 +333,8 @@ class Engine(QObject):
         if key not in self._art_pending and song.artist:
             self._art_pending.add(key)
             fut = self.pool.submit(self.art.lookup, song.artist, song.song, song.album)
-            fut.add_done_callback(lambda f, k=key: self._loaded.emit("art", k, f.result() if not f.exception() else None))
+            fut.add_done_callback(lambda f, k=key: self._loaded.emit(
+                "art", k, None if f.exception() else f.result()))
         return None
 
     def lookup_art(self, artist: str, title: str, album: str = "") -> str | None:

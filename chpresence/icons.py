@@ -15,8 +15,16 @@ import math
 import os
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QIcon, QLinearGradient, QPainter,
-                           QPainterPath, QPen, QPixmap, QRadialGradient)
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetricsF,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QPixmap,
+)
 
 # key: (disc colour, label). Clone Hero has no Pro Guitar part, so there's no
 # PRO GUITAR badge; GHL = Guitar Hero Live 6-fret.

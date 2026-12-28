@@ -72,12 +72,12 @@ MODIFIER_NAMES = {
     "nofretghosting": "No Ghosting", "gamepadmode": "Gamepad Mode",
 }
 DIFFICULTIES = ["Expert", "Hard", "Medium", "Easy"]
-# Parts you can pick for a fixed part or Test mode. Vocals is in CH's enum but
+# Parts you can pick for a fixed part or Test Mode. Vocals is in CH's enum but
 # isn't playable in Clone Hero, so it isn't offered.
 INSTRUMENT_CHOICES = ["ProDrums", "Drums", "Guitar", "Bass", "Rhythm", "GuitarCoop",
                       "Keys", "SixFret", "SixFretBass"]
 DRUM_INSTRUMENTS = ("Drums", "ProDrums")
-# Modifiers offered with a fixed part / in Test mode (scorestats enum names),
+# Modifiers offered with a fixed part / in Test Mode (scorestats enum names),
 # from the manual's Drums and Guitar lists. Keys and 6-fret charts are played
 # on a guitar, so they get the guitar list. Auto Strum is left out: it stops
 # scores being saved, so a "100% run" with it isn't a thing.
@@ -417,7 +417,7 @@ def parse_currentsong(text: str, fmt: str) -> SongInfo | None:
     if vals is None:
         # Format drifted from what settings.ini says (user edited it while CH
         # was running?). Fall back to CH's default line order.
-        lines = [ln for ln in text.splitlines()]
+        lines = text.splitlines()
         vals = {"song": lines[0] if lines else ""}
         if len(lines) > 1:
             vals["artist"] = lines[1]

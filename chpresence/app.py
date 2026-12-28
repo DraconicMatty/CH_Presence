@@ -57,18 +57,18 @@ class TrayApp:
         self.act_status.setEnabled(False)
         self.act_now = QAction("", menu)
         self.act_now.setEnabled(False)
-        self.act_pause = QAction("Pause sharing", menu, checkable=True)
+        self.act_pause = QAction("Pause Sharing", menu, checkable=True)
         self.act_pause.setChecked(bool(self.cfg.get("paused")))
         self.act_pause.toggled.connect(self.engine.set_paused)
-        self.act_stop_test = QAction("Stop test", menu)
+        self.act_stop_test = QAction("Stop Test", menu)
         self.act_stop_test.triggered.connect(self.engine.stop_test)
         self.act_stop_test.setVisible(False)
         act_settings = QAction("Settings…", menu)
         act_settings.triggered.connect(self.show_settings)
         act_quit = QAction("Quit", menu)
         act_quit.triggered.connect(self.quit)
-        for a in (self.act_status, self.act_now):
-            menu.addAction(a)
+        for action in (self.act_status, self.act_now):
+            menu.addAction(action)
         menu.addSeparator()
         menu.addAction(self.act_stop_test)
         menu.addAction(self.act_pause)
@@ -108,54 +108,64 @@ class TrayApp:
         self.window.activateWindow()
 
     def _refresh(self) -> None:
-        e = self.engine
-        s = e.view_state()
-        testing = e.test is not None
+        """Bring the tray menu, icon and tooltip in line with the engine."""
+        engine = self.engine
+        state = engine.view_state()
+        testing = engine.test is not None
+        paused = bool(self.cfg.get("paused")) and not testing      # a test ignores Pause
+        discord = engine.discord.get("state")
+
         self.act_stop_test.setVisible(testing)
-        d = e.discord.get("state")
-        paused = bool(self.cfg.get("paused")) and not testing
         if self.act_pause.isChecked() != paused:
             self.act_pause.blockSignals(True)
             self.act_pause.setChecked(paused)
             self.act_pause.blockSignals(False)
-        if d == "connected":
-            status = f"Discord: connected as {e.discord.get('user') or 'you'}"
-        elif d == "no_client_id":
-            status = "Discord: set up needed (open Settings)"
-        elif d == "error":
-            status = "Discord: check your Application ID"
-        else:
-            status = "Discord: waiting for the Discord app"
-        if s.phase == "song" and s.song:
-            now = f"♪ {s.song.song} — {s.song.artist}"
-        elif s.phase == "results" and s.result:
-            now = f"★ Results: {s.result.song}"
-        elif s.phase == "menu":
-            now = "Clone Hero: browsing songs"
-        else:
-            now = "Clone Hero isn't running"
-        if paused:
-            now = "Sharing paused"
-        if testing:
-            now = "Test mode: " + now.lstrip("♪★ ")
+        status = self._discord_text(discord)
+        sharing = self._sharing_text(state, paused, testing)
         self.act_status.setText(status)
-        self.act_now.setText(now)
-        # tray icon dot: red needs attention, green in a song, cyan connected,
-        # grey otherwise; paused turns the whole icon greyscale
+        self.act_now.setText(sharing)
+        self.tray.setToolTip(f"{APP_NAME}\n{status}\n{sharing}"[:127])     # Windows' tooltip limit
+
+        icon_state = self._icon_state_for(discord, state.phase, paused)
+        if icon_state != self._icon_state:
+            self._icon_state = icon_state
+            self.tray.setIcon(icons.app_icon(icon_state))
+
+    def _discord_text(self, discord: str | None) -> str:
+        if discord == "connected":
+            return f"Discord: Connected as {self.engine.discord.get('user') or 'you'}"
+        if discord == "no_client_id":
+            return "Discord: Setup Needed"
+        if discord == "error":
+            return "Discord: Check Your Application ID"
+        return "Discord: Waiting for the Discord App"
+
+    @staticmethod
+    def _sharing_text(state, paused: bool, testing: bool) -> str:
         if paused:
-            st = "paused"
-        elif d in ("error", "no_client_id"):
-            st = "error"
-        elif d == "connected" and s.phase in ("song", "results"):
-            st = "song"
-        elif d == "connected" and s.phase != "closed":
-            st = "on"
-        else:
-            st = "off"
-        if st != self._icon_state:
-            self._icon_state = st
-            self.tray.setIcon(icons.app_icon(st))
-        self.tray.setToolTip(f"{APP_NAME}\n{status}\n{now}"[:127])
+            return "Sharing Paused"
+        if state.phase == "song" and state.song:
+            text = f"{state.song.song} — {state.song.artist}"
+            return f"Test Mode: {text}" if testing else f"♪ {text}"
+        if state.phase == "results" and state.result:
+            text = f"Results: {state.result.song}"
+            return f"Test Mode: {text}" if testing else f"★ {text}"
+        text = "Clone Hero: Browsing Songs" if state.phase == "menu" else "Clone Hero Isn't Running"
+        return f"Test Mode: {text}" if testing else text
+
+    @staticmethod
+    def _icon_state_for(discord: str | None, phase: str, paused: bool) -> str:
+        """The tray icon's dot: red needs attention, green in a song, cyan
+        connected, grey otherwise. Paused turns the whole icon greyscale."""
+        if paused:
+            return "paused"
+        if discord in ("error", "no_client_id"):
+            return "error"
+        if discord == "connected" and phase in ("song", "results"):
+            return "song"
+        if discord == "connected" and phase != "closed":
+            return "on"
+        return "off"
 
     def quit(self) -> None:
         self.tray.hide()

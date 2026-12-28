@@ -23,9 +23,11 @@ the packaging specs. Reports in these areas are in scope and welcome:
   explicit button press), or that a crafted song name / chart file / Clone Hero
   data file could exploit.
 - **Discord IPC**: the local pipe/socket client in `chpresence/discord_ipc.py`.
-- **Network**: the album-art lookups (iTunes / Deezer search APIs) and image
-  fetching for the preview; anything that leaks more than an artist and song
-  title, or fetches from somewhere unexpected.
+- **Network**: the album art lookups (iTunes / Deezer search APIs), image
+  fetching for the preview, and the optional webhook upload of song-folder
+  album art (`chpresence/localart.py`); anything that leaks more than an
+  artist and song title, exposes the webhook URL, or fetches from somewhere
+  unexpected.
 - **Text injection**: song metadata ends up on a public Discord profile;
   markup is stripped (`chpresence/markup.py`) and fields are length-limited.
 

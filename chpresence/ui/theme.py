@@ -1,9 +1,13 @@
-"""Design tokens + stylesheet. The palette: a dim
-living-room dark, star-power cyan as the one accent, gem colours only where
-they mean something (status)."""
+"""Design tokens and the stylesheet. The palette: a dim
+living-room dark, star-power cyan as the one accent, and gem colours only
+where they mean something (status)."""
 from __future__ import annotations
 
-from PySide6.QtGui import QColor, QPalette
+import os
+import tempfile
+
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen, QPixmap
 
 C = {
     "bg": "#0F1017",
@@ -59,25 +63,39 @@ QWidget {{ font-size: 13px; color: {C['text']}; }}
 QMainWindow, QDialog, #Root {{ background: {C['bg']}; }}
 QToolTip {{ background: {C['raised']}; color: {C['text']}; border: 1px solid {C['line_strong']}; padding: 6px; }}
 
-#Nav {{ background: {C['surface']}; border: none; border-right: 1px solid {C['line']}; outline: 0; padding-top: 8px; }}
+/* navigation column */
+#NavColumn {{ background: {C['surface']}; border-right: 1px solid {C['line']}; }}
+#Nav {{ background: transparent; border: none; outline: 0; padding-top: 8px; }}
 #Nav::item {{ padding: 10px 18px; margin: 2px 8px; border-radius: 6px; color: {C['dim']}; }}
 #Nav::item:hover {{ background: {C['hover']}; color: {C['text']}; }}
 #Nav::item:selected {{ background: {C['raised']}; color: {C['text']}; border-left: 3px solid {C['accent']}; }}
-
-#Brand {{ font-family: "{FONT_DISPLAY}"; font-size: 18px; font-weight: 600; color: {C['text']}; padding: 16px 18px 4px 18px; }}
+#Brand {{ font-family: "{FONT_DISPLAY}"; font-size: 18px; font-weight: 600; padding: 18px 18px 4px 18px; }}
 #BrandSub {{ color: {C['faint']}; padding: 0 18px 10px 18px; font-size: 12px; }}
+#NavFooter {{ color: {C['faint']}; padding: 12px 18px 14px 18px; font-size: 11px; }}
+
+/* text roles */
 #PageTitle {{ font-family: "{FONT_DISPLAY}"; font-size: 22px; font-weight: 600; }}
 #PageSub {{ color: {C['dim']}; }}
-#Section {{ font-family: "{FONT_DISPLAY}"; font-size: 14px; font-weight: 600; color: {C['accent']}; padding-top: 6px; }}
+#Section {{ font-family: "{FONT_DISPLAY}"; font-size: 14px; font-weight: 600; color: {C['accent']};
+    padding-top: 14px; }}
+#DialogHeading {{ font-family: "{FONT_DISPLAY}"; font-size: 16px; font-weight: 600; }}
+#AboutName {{ font-family: "{FONT_DISPLAY}"; font-size: 24px; font-weight: 600; }}
+#CardTitle {{ font-weight: 600; }}
 #Hint {{ color: {C['faint']}; font-size: 12px; }}
 #Dim {{ color: {C['dim']}; }}
+#Warn {{ color: {C['warn']}; font-size: 12px; }}
+#Pill {{ background: {C['raised']}; border: 1px solid {C['line_strong']}; border-radius: 9px;
+    padding: 2px 10px; color: {C['dim']}; font-size: 11px; font-weight: 600; }}
 
+/* surfaces */
 #Card {{ background: {C['panel']}; border: 1px solid {C['line']}; border-radius: 10px; }}
 #Option {{ background: {C['panel']}; border: 1px solid {C['line']}; border-radius: 10px; }}
 #Option:hover {{ border-color: {C['line_strong']}; }}
 #Option[selected="true"] {{ border: 2px solid {C['accent']}; background: {C['raised']}; }}
+QRadioButton#OptionTitle {{ font-weight: 600; font-size: 14px; }}
 #PreviewPane {{ background: {C['dc_bg']}; border-left: 1px solid {C['line']}; }}
 
+/* inputs */
 QLineEdit, QSpinBox, QComboBox, QPlainTextEdit {{
     background: {C['surface']}; border: 1px solid {C['line_strong']}; border-radius: 6px;
     padding: 5px 8px; selection-background-color: {C['accent_deep']};
@@ -95,25 +113,39 @@ QSpinBox::up-button {{ subcontrol-origin: border; subcontrol-position: top right
     border: none; background: transparent; }}
 QSpinBox::down-button {{ subcontrol-origin: border; subcontrol-position: bottom right; width: 22px;
     border: none; background: transparent; }}
+QCheckBox, QRadioButton {{ spacing: 8px; }}
 
-QPushButton {{ background: {C['raised']}; border: 1px solid {C['line_strong']}; border-radius: 6px; padding: 6px 14px; }}
+/* buttons */
+QPushButton {{ background: {C['raised']}; border: 1px solid {C['line_strong']}; border-radius: 6px;
+    padding: 6px 14px; }}
 QPushButton:hover {{ background: {C['hover']}; }}
 QPushButton:pressed {{ background: {C['line']}; }}
 QPushButton:disabled {{ color: {C['faint']}; border-color: {C['line']}; }}
-QPushButton#Primary {{ background: {C['accent_deep']}; border-color: {C['accent']}; color: white; font-weight: 600; }}
+QPushButton#Primary {{ background: {C['accent_deep']}; border-color: {C['accent']}; color: white;
+    font-weight: 600; }}
 QPushButton#Primary:hover {{ background: #24799A; }}
-QPushButton#Primary:disabled {{ background: {C['raised']}; border-color: {C['line']}; color: {C['faint']}; font-weight: 400; }}
+QPushButton#Primary:disabled {{ background: {C['raised']}; border-color: {C['line']}; color: {C['faint']};
+    font-weight: 400; }}
 #SegBar {{ background: {C['surface']}; border: 1px solid {C['line_strong']}; border-radius: 10px; }}
 QPushButton#Seg {{ background: transparent; border: 1px solid transparent; border-radius: 7px;
     padding: 6px 18px; color: {C['dim']}; font-weight: 600; }}
 QPushButton#Seg:hover {{ background: {C['hover']}; color: {C['text']}; }}
 QPushButton#Seg:checked {{ background: {C['accent_deep']}; border-color: {C['accent']}; color: #FFFFFF; }}
-QToolButton {{ background: {C['raised']}; border: 1px solid {C['line_strong']}; border-radius: 6px; padding: 4px 8px; }}
+QToolButton {{ background: {C['raised']}; border: 1px solid {C['line_strong']}; border-radius: 6px;
+    padding: 4px 8px; }}
 QToolButton:hover {{ background: {C['hover']}; }}
 QToolButton::menu-indicator {{ image: none; width: 0; }}
 
-QCheckBox, QRadioButton {{ spacing: 8px; }}
+/* the licenses dialog */
+#LicenseList {{ background: {C['surface']}; border: 1px solid {C['line']}; border-radius: 10px;
+    outline: 0; padding: 4px; }}
+#LicenseList::item {{ border-radius: 6px; margin: 1px 0; }}
+#LicenseList::item:hover {{ background: {C['hover']}; }}
+#LicenseList::item:selected {{ background: {C['raised']}; border-left: 3px solid {C['accent']}; }}
+#LicenseText {{ background: {C['surface']}; border: 1px solid {C['line']}; border-radius: 10px;
+    padding: 10px; color: {C['dim']}; }}
 
+/* scrolling and menus */
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: 12px; margin: 4px 2px 4px 2px; }}
@@ -131,9 +163,9 @@ QMenu::item:disabled {{ color: {C['dim']}; }}
 QMenu::separator {{ height: 1px; background: {C['line']}; margin: 4px 8px; }}
 """
 
-# Qt stylesheets can only draw combo/spin arrows from image files, so chevrons
-# are rendered once into a temp folder.
-_ARROWS = """
+# Qt stylesheets can only draw arrows, ticks and radio dots from image files,
+# so they're rendered once into a temp folder.
+_GLYPH_STYLE = """
 QComboBox::down-arrow {{ image: url("{down}"); width: 12px; height: 12px; }}
 QComboBox::down-arrow:on {{ image: url("{up}"); }}
 QComboBox::down-arrow:disabled {{ image: url("{down_off}"); }}
@@ -151,54 +183,56 @@ QRadioButton::indicator:hover {{ border-color: {dim}; }}
 QRadioButton::indicator:checked {{ border-color: {accent}; image: url("{dot}"); }}
 """
 
+_GLYPH_SIZE = 48        # 4x the drawn size, so glyphs stay crisp at any DPI
 
-def _chevrons() -> dict[str, str]:
-    import os
-    import tempfile
-    from PySide6.QtCore import QPointF, Qt
-    from PySide6.QtGui import QPainter, QPen, QPixmap
+
+def _stroke_pen(colour: str, width: float) -> QPen:
+    pen = QPen(QColor(colour), width)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    return pen
+
+
+def _render_glyph(path: str, paint) -> str:
+    """Draw one glyph with `paint(painter)`, save it, and return its QSS url."""
+    pm = QPixmap(_GLYPH_SIZE, _GLYPH_SIZE)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    paint(p)
+    p.end()
+    pm.save(path, "PNG")
+    return path.replace("\\", "/")              # QSS url() wants forward slashes
+
+
+def _glyphs() -> dict[str, str]:
     folder = os.path.join(tempfile.gettempdir(), "chpresence-ui")
     os.makedirs(folder, exist_ok=True)
-    out = {}
-    for name, up, colour in (("down", False, C["dim"]), ("down_off", False, C["line_strong"]),
-                             ("up", True, C["dim"]), ("up_off", True, C["line_strong"])):
-        path = os.path.join(folder, f"chev-{name}.png")
-        pm = QPixmap(48, 48)                      # 4x the drawn size: crisp at any DPI
-        pm.fill(Qt.transparent)
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor(colour), 6)
-        pen.setCapStyle(Qt.RoundCap)
-        pen.setJoinStyle(Qt.RoundJoin)
-        p.setPen(pen)
-        a, b = (32.0, 16.0) if up else (16.0, 32.0)
-        p.drawPolyline([QPointF(10, a), QPointF(24, b), QPointF(38, a)])
-        p.end()
-        pm.save(path, "PNG")
-        out[name] = path.replace("\\", "/")       # QSS url() wants forward slashes
-    # checkbox tick and radio dot
-    for name in ("check", "dot"):
-        path = os.path.join(folder, f"{name}.png")
-        pm = QPixmap(48, 48)
-        pm.fill(Qt.transparent)
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.Antialiasing)
-        if name == "check":
-            pen = QPen(QColor("#FFFFFF"), 7)
-            pen.setCapStyle(Qt.RoundCap)
-            pen.setJoinStyle(Qt.RoundJoin)
-            p.setPen(pen)
-            p.drawPolyline([QPointF(11, 25), QPointF(20, 34), QPointF(37, 14)])
-        else:
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(C["accent"]))
-            p.drawEllipse(QPointF(24, 24), 12, 12)
-        p.end()
-        pm.save(path, "PNG")
-        out[name] = path.replace("\\", "/")
+    out: dict[str, str] = {}
+
+    def chevron(up: bool, colour: str):
+        def paint(p: QPainter) -> None:
+            p.setPen(_stroke_pen(colour, 6))
+            edge, tip = (32.0, 16.0) if up else (16.0, 32.0)
+            p.drawPolyline([QPointF(10, edge), QPointF(24, tip), QPointF(38, edge)])
+        return paint
+
+    def check(p: QPainter) -> None:
+        p.setPen(_stroke_pen("#FFFFFF", 7))
+        p.drawPolyline([QPointF(11, 25), QPointF(20, 34), QPointF(37, 14)])
+
+    def dot(p: QPainter) -> None:
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(C["accent"]))
+        p.drawEllipse(QPointF(24, 24), 12, 12)
+
+    for name, paint in (("down", chevron(False, C["dim"])), ("down_off", chevron(False, C["line_strong"])),
+                        ("up", chevron(True, C["dim"])), ("up_off", chevron(True, C["line_strong"])),
+                        ("check", check), ("dot", dot)):
+        out[name] = _render_glyph(os.path.join(folder, f"{name}.png"), paint)
     return out
 
 
 def stylesheet() -> str:
     """The full stylesheet (needs a QGuiApplication for the generated images)."""
-    return STYLE + _ARROWS.format(**_chevrons(), **C)
+    return STYLE + _GLYPH_STYLE.format(**_glyphs(), **C)

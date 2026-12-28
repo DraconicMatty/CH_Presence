@@ -12,8 +12,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from chpresence import discord_ipc  # noqa: E402
 from mock_discord import MockDiscord  # noqa: E402
+
+from chpresence import discord_ipc  # noqa: E402
 
 
 def wait_for(pred, timeout=10.0):
@@ -45,8 +46,9 @@ def main() -> int:
 
     # 3. good id -> connects, sends the activity
     w.set_client_id("123456789012345678")
-    w.set_activity({"details": "Song A", "state": "Artist"})
-    assert wait_for(lambda: mock.activities and mock.activities[-1][1] == {"details": "Song A", "state": "Artist"}), mock.activities
+    song_a = {"details": "Song A", "state": "Artist"}
+    w.set_activity(song_a)
+    assert wait_for(lambda: mock.activities and mock.activities[-1][1] == song_a), mock.activities
     assert w.status == {"state": "connected", "user": "Test User"}, w.status
     print("ok  connected as", w.status["user"], "and sent activity")
 

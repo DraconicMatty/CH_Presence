@@ -12,7 +12,7 @@ import plistlib
 import subprocess
 import sys
 
-from . import APP_ID, APP_NAME
+from . import APP_ID, APP_NAME, APP_TAGLINE
 
 LABEL = "com.chpresence.app"
 
@@ -87,7 +87,7 @@ def set_enabled(on: bool) -> str:
             return ""
         with open(path, "w", encoding="utf-8") as f:
             f.write("[Desktop Entry]\nType=Application\n"
-                    f"Name={APP_NAME}\nComment=Discord Rich Presence for Clone Hero\n"
+                    f"Name={APP_NAME}\nComment={APP_TAGLINE}\n"
                     f"Exec={_xdg_exec(_command())}\nTerminal=false\n"
                     "X-GNOME-Autostart-enabled=true\n")
         return ""
@@ -103,8 +103,8 @@ def _write_lnk(path: str) -> str:
     script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:CHP_LNK);"
               "$s.TargetPath=$env:CHP_TARGET;$s.Arguments=$env:CHP_ARGS;"
               "$s.WorkingDirectory=$env:CHP_CWD;$s.IconLocation=$env:CHP_TARGET;"
-              "$s.Description='Discord Rich Presence for Clone Hero';$s.Save()")
-    env = dict(os.environ, CHP_LNK=path, CHP_TARGET=target, CHP_ARGS=args,
+              "$s.Description=$env:CHP_DESC;$s.Save()")
+    env = dict(os.environ, CHP_LNK=path, CHP_TARGET=target, CHP_ARGS=args, CHP_DESC=APP_TAGLINE,
                CHP_CWD=os.path.dirname(os.path.abspath(cmd[-2] if len(cmd) > 2 else target)))
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],

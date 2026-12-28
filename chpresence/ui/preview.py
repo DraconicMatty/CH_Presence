@@ -29,6 +29,7 @@ from ..config import state_dir
 from .theme import C
 
 VERBS = {0: "Playing", 2: "Listening to", 3: "Watching", 5: "Competing in"}
+PLAYING_STYLE = (0, 5)     # activity types drawn with the app name and a timer
 TIMER_GREEN = QColor("#3BA55D")
 
 
@@ -83,7 +84,7 @@ def _font(px: int, bold: bool = False, mono: bool = False) -> QFont:
     return f
 
 
-def _hourglass(p: QPainter, r: QRectF, colour: QColor) -> None:
+def draw_hourglass(p: QPainter, r: QRectF, colour: QColor) -> None:
     pen = QPen(colour, max(1.2, r.width() / 9))
     pen.setCapStyle(Qt.RoundCap)
     p.setPen(pen)
@@ -106,7 +107,7 @@ def _hourglass(p: QPainter, r: QRectF, colour: QColor) -> None:
     p.drawPath(sand)
 
 
-def _gamepad(p: QPainter, r: QRectF, colour: QColor) -> None:
+def draw_gamepad(p: QPainter, r: QRectF, colour: QColor) -> None:
     p.setPen(Qt.NoPen)
     p.setBrush(colour)
     body = QRectF(r.left(), r.top() + r.height() * 0.2, r.width(), r.height() * 0.62)
@@ -143,7 +144,7 @@ class PreviewCard(QWidget):
         self._tick.start()
 
     # data ------------------------------------------------------------------
-    def set_activity(self, activity: dict | None, sample_now: float | None = None) -> None:
+    def set_activity(self, activity: dict | None) -> None:
         if activity != self.activity:
             self._set_at = time.time()          # Discord counts "elapsed" from here w/o timestamps
         self.activity = activity
@@ -174,145 +175,175 @@ class PreviewCard(QWidget):
         return member + h
 
     # painting --------------------------------------------------------------
-    def paintEvent(self, _e) -> None:
+    def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform | QPainter.TextAntialiasing)
-        w = self.width()
-        a = self.activity
-        y = 0.0
+        activity = self.activity
+        top = 0.0
         if self.show_member:
-            self._member_row(p, QRectF(0, 0, w, 64), a)
-            y = 76.0
-        card = QRectF(0, y, w, self.height() - y)
+            self._paint_member_row(p, QRectF(0, 0, self.width(), 64), activity)
+            top = 76.0
+        card = QRectF(0, top, self.width(), self.height() - top)
+        self._paint_card_background(p, card)
+        if not activity:
+            p.setPen(QColor(C["dc_sub"]))
+            p.setFont(_font(13))
+            p.drawText(card.adjusted(16, 0, -16, 0), Qt.AlignCenter | Qt.TextWordWrap, self.empty_text)
+        else:
+            left = card.left() + 14
+            self._paint_header(p, card, left, activity)
+            art = QRectF(left, card.top() + 42, self.ART, self.ART)
+            has_art = self._paint_images(p, art, activity.get("assets") or {})
+            text_left = art.right() + 16 if has_art else left
+            text_area = QRectF(text_left, art.top(), card.right() - 14 - text_left, self.ART)
+            self._paint_text(p, activity, text_area, centred=has_art)
+            self._paint_buttons(p, card, left, art.bottom() + 14, activity.get("buttons") or [])
+        p.end()
+
+    @staticmethod
+    def _paint_card_background(p: QPainter, card: QRectF) -> None:
         path = QPainterPath()
         path.addRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10)
         p.fillPath(path, QColor(C["dc_card"]))
         p.setPen(QPen(QColor(255, 255, 255, 14), 1))
         p.setBrush(Qt.NoBrush)               # border only (the member row left a brush set)
         p.drawPath(path)
-        if not a:
-            p.setPen(QColor(C["dc_sub"]))
-            p.setFont(_font(13))
-            p.drawText(card.adjusted(16, 0, -16, 0), Qt.AlignCenter | Qt.TextWordWrap, self.empty_text)
-            p.end()
-            return
-        atype = a.get("type", 0)
-        playing_style = atype in (0, 5)
-        x0, y0 = card.left() + 14, card.top() + 12
-        # header + the "..." menu Discord draws at top-right
-        verb = VERBS.get(atype, "Playing")
-        header = verb if playing_style else f"{verb} {self.app_name}"
+
+    def _paint_header(self, p: QPainter, card: QRectF, left: float, activity: dict) -> None:
+        """The verb line ("Playing") and the "..." menu Discord draws top-right."""
+        activity_type = activity.get("type", 0)
+        verb = VERBS.get(activity_type, "Playing")
+        header = verb if activity_type in PLAYING_STYLE else f"{verb} {self.app_name}"
+        y = card.top() + 12
         p.setPen(QColor(C["dc_text"]))
         p.setFont(_font(12, bold=True))
-        p.drawText(QRectF(x0, y0, card.width() - 60, 18), Qt.AlignLeft | Qt.AlignVCenter, header)
+        p.drawText(QRectF(left, y, card.width() - 60, 18), Qt.AlignLeft | Qt.AlignVCenter, header)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(C["dc_sub"]))
         for i in range(3):
-            p.drawEllipse(QPointF(card.right() - 30 + i * 6, y0 + 9), 1.6, 1.6)
-        y0 += 30
+            p.drawEllipse(QPointF(card.right() - 30 + i * 6, y + 9), 1.6, 1.6)
 
-        assets = a.get("assets") or {}
-        art = QRectF(x0, y0, self.ART, self.ART)
+    def _paint_images(self, p: QPainter, art: QRectF, assets: dict) -> bool:
+        """The big image with the small one on its corner. Returns whether
+        there is a big image (text sits beside it, vertically centred)."""
         self._large_rect = QRectF()
         self._small_rect = QRectF()
-        has_art = bool(assets.get("large_image"))
-        if has_art:
-            self._large_rect = art
-            large = self._pix(assets["large_image"])
-            clip = QPainterPath()
-            clip.addRoundedRect(art, 10, 10)
-            p.save()
-            p.setClipPath(clip)
-            if large is not None and not large.isNull():
-                p.drawPixmap(art.toRect(), large.scaled(self.ART * 2, self.ART * 2,
-                                                        Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
-            else:
-                p.drawPixmap(art.toRect(), icons.placeholder_art(self.ART * 2))
-            p.restore()
-            small = self._pix(assets.get("small_image", ""))
-            if small is not None and not small.isNull():
-                r = QRectF(art.right() - 24, art.bottom() - 24, 30, 30)
-                self._small_rect = r
-                p.setPen(Qt.NoPen)
-                p.setBrush(QColor(C["dc_card"]))
-                p.drawEllipse(r.adjusted(-3, -3, 3, 3))
-                cp = QPainterPath()
-                cp.addEllipse(r)
-                p.save()
-                p.setClipPath(cp)
-                p.drawPixmap(r.toRect(), small.scaled(60, 60, Qt.KeepAspectRatioByExpanding,
-                                                      Qt.SmoothTransformation))
-                p.restore()
+        if not assets.get("large_image"):
+            return False
+        self._large_rect = art
+        large = self._pix(assets["large_image"])
+        clip = QPainterPath()
+        clip.addRoundedRect(art, 10, 10)
+        p.save()
+        p.setClipPath(clip)
+        if large is not None and not large.isNull():
+            p.drawPixmap(art.toRect(), large.scaled(self.ART * 2, self.ART * 2,
+                                                    Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
+        else:
+            p.drawPixmap(art.toRect(), icons.placeholder_art(self.ART * 2))
+        p.restore()
 
-        tx = art.right() + 16 if has_art else x0
-        tw = card.right() - 14 - tx
+        small = self._pix(assets.get("small_image", ""))
+        if small is not None and not small.isNull():
+            badge = QRectF(art.right() - 24, art.bottom() - 24, 30, 30)
+            self._small_rect = badge
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(C["dc_card"]))
+            p.drawEllipse(badge.adjusted(-3, -3, 3, 3))      # the cut-out ring around it
+            circle = QPainterPath()
+            circle.addEllipse(badge)
+            p.save()
+            p.setClipPath(circle)
+            p.drawPixmap(badge.toRect(), small.scaled(60, 60, Qt.KeepAspectRatioByExpanding,
+                                                      Qt.SmoothTransformation))
+            p.restore()
+        return True
+
+    def _text_lines(self, activity: dict, playing_style: bool) -> list[tuple[str, QFont, QColor]]:
+        """(text, font, colour) per line. Playing cards lead with the app name;
+        Listening cards lead with the details line."""
+        bright, soft = QColor(C["dc_text"]), QColor("#DBDEE1")
         lines: list[tuple[str, QFont, QColor]] = []
         if playing_style:
-            lines.append((self.app_name, _font(15, bold=True), QColor(C["dc_text"])))
-            if a.get("details"):
-                lines.append((a["details"], _font(13), QColor("#DBDEE1")))
-        elif a.get("details"):
-            lines.append((a["details"], _font(15, bold=True), QColor(C["dc_text"])))
-        if a.get("state"):
-            lines.append((a["state"], _font(13), QColor("#DBDEE1") if playing_style else QColor(C["dc_sub"])))
+            lines.append((self.app_name, _font(15, bold=True), bright))
+            if activity.get("details"):
+                lines.append((activity["details"], _font(13), soft))
+        elif activity.get("details"):
+            lines.append((activity["details"], _font(15, bold=True), bright))
+        if activity.get("state"):
+            lines.append((activity["state"], _font(13), soft if playing_style else QColor(C["dc_sub"])))
+        return lines
 
-        ts = a.get("timestamps") or {}
-        timer_h = 18 if (playing_style or ts.get("start")) else 0
-        heights = [QFontMetrics(f).height() for _t, f, _c in lines]
-        block = sum(heights) + timer_h
-        ty = art.top() + max(0.0, (self.ART - block) / 2) if has_art else y0
-        for (text, font, colour), lh in zip(lines, heights):
+    def _paint_text(self, p: QPainter, activity: dict, area: QRectF, centred: bool) -> None:
+        playing_style = activity.get("type", 0) in PLAYING_STYLE
+        lines = self._text_lines(activity, playing_style)
+        timestamps = activity.get("timestamps") or {}
+        timer_height = 18 if (playing_style or timestamps.get("start")) else 0
+        heights = [QFontMetrics(font).height() for _text, font, _colour in lines]
+        y = area.top()
+        if centred:
+            y += max(0.0, (area.height() - sum(heights) - timer_height) / 2)
+        for (text, font, colour), height in zip(lines, heights, strict=True):
             p.setFont(font)
             p.setPen(colour)
-            p.drawText(QRectF(tx, ty, tw, lh), Qt.AlignLeft | Qt.AlignVCenter,
-                       QFontMetrics(font).elidedText(text, Qt.ElideRight, int(tw)))
-            ty += lh
-        now = time.time()
-        start = ts.get("start", 0) / 1000.0
-        end = ts.get("end", 0) / 1000.0
+            p.drawText(QRectF(area.left(), y, area.width(), height), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(font).elidedText(text, Qt.ElideRight, int(area.width())))
+            y += height
+        start = timestamps.get("start", 0) / 1000.0
+        end = timestamps.get("end", 0) / 1000.0
         if not playing_style and start and end:
-            total = max(1.0, end - start)
-            el = min(max(0.0, now - start), total)
-            by = ty + 4
-            p.setFont(_font(12, mono=True))
-            p.setPen(QColor(C["dc_sub"]))
-            left, right = _fmt(el), _fmt(total)
-            fm = QFontMetrics(p.font())
-            lw, rw = fm.horizontalAdvance(left), fm.horizontalAdvance(right)
-            p.drawText(QRectF(tx, by, lw + 2, 14), Qt.AlignLeft | Qt.AlignVCenter, left)
-            p.drawText(QRectF(tx + tw - rw - 2, by, rw + 2, 14), Qt.AlignRight | Qt.AlignVCenter, right)
-            bar = QRectF(tx + lw + 8, by + 5, max(10, tw - lw - rw - 16), 4)
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#4E5058"))
-            p.drawRoundedRect(bar, 2, 2)
-            p.setBrush(QColor("#FFFFFF"))
-            p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * el / total, bar.height()), 2, 2)
-        elif timer_h:
-            by = ty + 2
-            icon = QRectF(tx, by + 2, 13, 13)
-            if end:
-                _hourglass(p, icon.adjusted(1.5, 0, -1.5, 0), TIMER_GREEN)
-                txt = _fmt(end - now)
-            else:
-                _gamepad(p, icon, TIMER_GREEN)
-                txt = _fmt(now - (start or self._set_at))
-            p.setFont(_font(13, mono=True))
-            p.setPen(TIMER_GREEN)
-            p.drawText(QRectF(tx + 18, by, tw - 18, 17), Qt.AlignLeft | Qt.AlignVCenter, txt)
+            self._paint_progress_bar(p, area.left(), y + 4, area.width(), start, end)
+        elif timer_height:
+            self._paint_timer(p, area.left(), y + 2, area.width(), start, end)
 
-        by = art.bottom() + 14
-        for b in a.get("buttons") or []:
-            r = QRectF(x0, by, card.width() - 28, 32)
+    @staticmethod
+    def _paint_progress_bar(p: QPainter, x: float, y: float, width: float, start: float, end: float) -> None:
+        """Listening / Watching: elapsed, a bar, and the total."""
+        total = max(1.0, end - start)
+        elapsed = min(max(0.0, time.time() - start), total)
+        p.setFont(_font(12, mono=True))
+        p.setPen(QColor(C["dc_sub"]))
+        elapsed_text, total_text = _fmt(elapsed), _fmt(total)
+        metrics = QFontMetrics(p.font())
+        elapsed_w, total_w = metrics.horizontalAdvance(elapsed_text), metrics.horizontalAdvance(total_text)
+        p.drawText(QRectF(x, y, elapsed_w + 2, 14), Qt.AlignLeft | Qt.AlignVCenter, elapsed_text)
+        p.drawText(QRectF(x + width - total_w - 2, y, total_w + 2, 14), Qt.AlignRight | Qt.AlignVCenter,
+                   total_text)
+        bar = QRectF(x + elapsed_w + 8, y + 5, max(10, width - elapsed_w - total_w - 16), 4)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#4E5058"))
+        p.drawRoundedRect(bar, 2, 2)
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * elapsed / total, bar.height()), 2, 2)
+
+    def _paint_timer(self, p: QPainter, x: float, y: float, width: float, start: float, end: float) -> None:
+        """Playing: an hourglass and the time left when the song's end is
+        known, else a gamepad and the time elapsed."""
+        icon = QRectF(x, y + 2, 13, 13)
+        now = time.time()
+        if end:
+            draw_hourglass(p, icon.adjusted(1.5, 0, -1.5, 0), TIMER_GREEN)
+            text = _fmt(end - now)
+        else:
+            draw_gamepad(p, icon, TIMER_GREEN)
+            text = _fmt(now - (start or self._set_at))
+        p.setFont(_font(13, mono=True))
+        p.setPen(TIMER_GREEN)
+        p.drawText(QRectF(x + 18, y, width - 18, 17), Qt.AlignLeft | Qt.AlignVCenter, text)
+
+    @staticmethod
+    def _paint_buttons(p: QPainter, card: QRectF, left: float, y: float, buttons: list[dict]) -> None:
+        for button in buttons:
+            rect = QRectF(left, y, card.width() - 28, 32)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(C["dc_btn"]))
-            p.drawRoundedRect(r, 6, 6)
+            p.drawRoundedRect(rect, 6, 6)
             p.setPen(QColor(C["dc_text"]))
             p.setFont(_font(13, bold=True))
-            p.drawText(r, Qt.AlignCenter, b.get("label", ""))
-            by += 40
-        p.end()
+            p.drawText(rect, Qt.AlignCenter, button.get("label", ""))
+            y += 40
 
-    def _member_row(self, p: QPainter, r: QRectF, a: dict | None) -> None:
+    def _paint_member_row(self, p: QPainter, r: QRectF, a: dict | None) -> None:
         """How your name + status line reads in a server's member list."""
         p.setPen(Qt.NoPen)
         path = QPainterPath()
@@ -345,16 +376,16 @@ class PreviewCard(QWidget):
                    fm.elidedText(line, Qt.ElideRight, int(r.width() - 80)))
 
     # hover tooltips mirror Discord's image hover text ------------------------
-    def mouseMoveEvent(self, e) -> None:
+    def mouseMoveEvent(self, event) -> None:
         a = self.activity or {}
         assets = a.get("assets") or {}
-        pos = QPointF(e.position())
+        pos = QPointF(event.position())
         tip = ""
         if self._small_rect.contains(pos):
             tip = assets.get("small_text", "")
         elif self._large_rect.contains(pos):
             tip = assets.get("large_text", "")
         if tip:
-            QToolTip.showText(e.globalPosition().toPoint(), tip, self)
+            QToolTip.showText(event.globalPosition().toPoint(), tip, self)
         else:
             QToolTip.hideText()

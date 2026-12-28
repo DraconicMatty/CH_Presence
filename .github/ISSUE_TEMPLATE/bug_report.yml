@@ -1,4 +1,4 @@
-name: Bug report
+name: Bug Report
 description: The presence shows the wrong thing, or the app misbehaves.
 title: "[Bug]: "
 labels: ["bug"]
@@ -6,51 +6,51 @@ body:
   - type: textarea
     id: what
     attributes:
-      label: What happened
+      label: What Happened
       description: What you expected Discord (or the app) to show, and what it actually showed.
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: Steps to reproduce
+      label: Steps to Reproduce
       description: |
         The exact steps: what you did in Clone Hero (song, menu, results screen),
-        which Card settings / templates you use, and whether "Export Current Song"
+        which Card lines you use, and whether Export Current Song
         is on. A screenshot of the Status page helps.
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: CH Presence version
-      description: The release or commit hash (Settings → General shows the version).
+      label: CH Presence Version
+      description: The release or commit hash (Settings → About shows the version).
     validations:
       required: true
   - type: input
     id: ch_version
     attributes:
-      label: Clone Hero version
+      label: Clone Hero Version
       description: e.g. v1.1.0.6085 (shown on Clone Hero's title screen), and standalone or installed.
     validations:
       required: true
   - type: input
     id: os
     attributes:
-      label: Operating system
+      label: Operating System
       description: e.g. Windows 11, macOS 14, Ubuntu 24.04.
     validations:
       required: true
   - type: input
     id: python
     attributes:
-      label: Python version
+      label: Python Version
       description: Output of `python --version`. Leave blank if running a built binary.
   - type: textarea
     id: logs
     attributes:
-      label: Log output
+      label: Log Output
       description: |
-        Relevant lines from CHPresence.log (Settings → General → Open log).
+        Relevant lines from CHPresence.log (Settings → General → Open Log).
         Check it for anything you'd rather not share before pasting.
       render: shell

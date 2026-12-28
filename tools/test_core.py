@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from chpresence import chdata, presence, scoredata, songcache, templates  # noqa: E402
-from chpresence.chdata import CHProcess, ScoreStats, PlayerResult, SongInfo  # noqa: E402
+from chpresence.chdata import CHProcess, PlayerResult, ScoreStats, SongInfo  # noqa: E402
 
 CH_INSTALL = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     os.path.dirname(ROOT), "Clone Hero")
@@ -127,12 +127,14 @@ def settings_ini_roundtrip():
         eq(ini["directories"]["path0"], "C:\\Songs")
         eq(ini["game"]["no_fail"], "1")
         eq(ini["newsec"]["k"], "v")
-        raw = open(p, "rb").read()
+        with open(p, "rb") as f:
+            raw = f.read()
         assert b"\r\n" in raw and not raw.startswith(b"\xef\xbb\xbf"), "kept CRLF, no BOM"
         assert os.path.exists(p + ".chpresence.bak")
         # adding a key that's missing from an existing section lands in that section
         chdata.write_settings_ini(p, {"game": {"added": "7"}})
-        text = open(p, encoding="utf-8").read()
+        with open(p, encoding="utf-8") as f:
+            text = f.read()
         assert text.index("added = 7") < text.index("[streamer]"), text
     finally:
         shutil.rmtree(d)
@@ -232,8 +234,9 @@ BASE_CFG = None
 
 
 def cfg(**over):
-    from chpresence.config import DEFAULTS
     import copy
+
+    from chpresence.config import DEFAULTS
     c = copy.deepcopy(DEFAULTS)
     c.update(over)
     return c
@@ -293,7 +296,7 @@ def activity_results_and_new_best():
     c["results"] = dict(c["results"], state="[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]",
                         small_text="[{instrument} · {difficulty}][ · {score} pts]")
     act = presence.build_activity(c, st, presence.Extras(prev_best_score=400_000), now=5.0)
-    eq(act["state"], "96.4% · ★★★★★ · New best!")
+    eq(act["state"], "96.4% · ★★★★★ · New Best!")
     eq(act["assets"]["small_text"], "Pro Drums · Expert · 423,240 pts")
     st.result.players[0].modifiers = []
     eq(presence.build_activity(cfg(), st, presence.Extras(), now=5.0)["state"],
@@ -308,10 +311,10 @@ def activity_menu_and_closed_and_paused():
     eq(act["details"], "Choosing Song (1 Play This Session)", "singular for one play")
     eq(act["state"], "Expert · Pro Drums · 2x Kick")
     eq(act["timestamps"], {"start": 1_000_000})
-    eq(act["assets"]["large_text"], "1 song played this session", "singular for one song")
+    eq(act["assets"]["large_text"], "1 Song Played This Session", "singular for one song")
     st.session_songs = 21
     eq(presence.build_activity(cfg(), st, presence.Extras(), now=2000.0)["assets"]["large_text"],
-       "21 songs played this session")
+       "21 Songs Played This Session")
     c = cfg()
     c["menu"] = dict(c["menu"], details="Browsing Song Library", state="[Last played: {last_song}][ · {last_accuracy}]",
                      large_text="Clone Hero[ · {library} songs]")
@@ -494,7 +497,7 @@ def config_migrates_old_refresh_default():
 
 @test
 def config_v3_moves_old_default_text_only():
-    from chpresence.config import DEFAULTS, Config
+    from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
     d = tempfile.mkdtemp()
     try:
         p = os.path.join(d, "s.json")
@@ -511,7 +514,7 @@ def config_v3_moves_old_default_text_only():
         eq(c.get("menu.details"), "Hello {last_song}", "custom text is never touched")
         eq(c.get("results.small_text"), DEFAULTS["results"]["small_text"])
         eq(c.get("part_source"), "last", "a choice, not text: left alone")
-        eq(c.get("settings_version"), 4)
+        eq(c.get("settings_version"), SETTINGS_VERSION)
     finally:
         shutil.rmtree(d)
 
@@ -634,7 +637,7 @@ def previews_follow_the_test_part():
 
 @test
 def config_v4_owner_defaults_and_modifier_choice():
-    from chpresence.config import DEFAULTS, Config
+    from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
     d = tempfile.mkdtemp()
     try:
         p = os.path.join(d, "s.json")
@@ -656,7 +659,7 @@ def config_v4_owner_defaults_and_modifier_choice():
         eq(c.get("test.modifier"), "DoubleKick")
         assert "double_kick" not in c.get("test")
         eq(c.get("test.song"), "Revenge", "a choice: left alone")
-        eq(c.get("settings_version"), 4)
+        eq(c.get("settings_version"), SETTINGS_VERSION)
         with open(p, "w", encoding="utf-8") as f:
             json.dump({"settings_version": 3, "test": {"instrument": "Guitar", "double_kick": True}}, f)
         eq(Config(p).get("test.modifier"), "", "2x Kick was never shown for guitar")
@@ -666,6 +669,36 @@ def config_v4_owner_defaults_and_modifier_choice():
     eq(r(DEFAULTS["menu"]["details"], {"session_songs": "1"}), "Choosing Song (1 Play This Session)")
     eq(r(DEFAULTS["menu"]["details"], {"session_songs": "4"}), "Choosing Song (4 Plays This Session)")
     eq(r(DEFAULTS["menu"]["details"], {"session_songs": ""}), "Choosing Song", "nothing played yet")
+
+
+@test
+def config_v5_title_cases_old_preset_text_only():
+    from chpresence import presets
+    from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "s.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 4,
+                       "menu": {"large_text": "[{session_songs} songs played this session]",   # v4 default
+                                "details": "In the menus",                                     # v4 preset
+                                "state": "[my {library} songs]"},                              # typed
+                       "results": {"small_text": "[{notes} notes]"},                           # v4 preset
+                       "song": {"large_text": "[Played {plays} times]"}}, f)
+        c = Config(p)
+        eq(c.get("menu.large_text"), DEFAULTS["menu"]["large_text"])
+        eq(c.get("menu.details"), "In the Menus")
+        eq(c.get("menu.state"), "[my {library} songs]", "typed text stays")
+        eq(c.get("results.small_text"), "[{notes} Notes]")
+        eq(c.get("song.large_text"), "[Played {plays} Times]")
+        eq(c.get("settings_version"), SETTINGS_VERSION)
+        for key in ("menu.large_text", "menu.details", "results.small_text", "song.large_text"):
+            assert presets.index_of(key, c.get(key)) < 9, f"{key} should show as a preset, not Custom"
+    finally:
+        shutil.rmtree(d)
+    r = templates.render
+    eq(r("[Played {plays} Times]", {"plays": "1"}), "Played 1 Time", "singular in any case")
+    eq(r(DEFAULTS["menu"]["large_text"], {"session_songs": "1"}), "1 Song Played This Session")
 
 
 @test
@@ -685,6 +718,7 @@ def builtin_song_covers():
 def local_album_art_and_webhook_upload():
     import http.server
     import threading
+
     from chpresence import localart
     d = tempfile.mkdtemp()
     try:
@@ -731,7 +765,7 @@ def local_album_art_and_webhook_upload():
             eq(wa.upload(hook, art), url, "reused from the cache")
             eq(len(seen), 1, "no second upload within the reuse window")
             eq(localart.WebhookArt(os.path.join(d, "cache.json")).cached(art), url, "cache survives restarts")
-            eq(wa.upload(f"http://127.0.0.1:1/api/webhooks/1/tok", os.path.join(song, "notes.chart")), None,
+            eq(wa.upload("http://127.0.0.1:1/api/webhooks/1/tok", os.path.join(song, "notes.chart")), None,
                "unreachable webhook -> None, no exception")
         finally:
             localart.valid_webhook = orig

@@ -1,4 +1,4 @@
-name: Feature request
+name: Feature Request
 description: Suggest a feature or improvement.
 title: "[Feature]: "
 labels: ["enhancement"]
@@ -6,14 +6,14 @@ body:
   - type: textarea
     id: problem
     attributes:
-      label: What problem does this solve?
+      label: What Problem Does This Solve?
       description: A clear description of the problem or shortcoming this would address.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed solution
+      label: Proposed Solution
       description: |
         What you'd like to see, with as much specificity as you have. If it needs
         data from Clone Hero, say where you think that data comes from: the app can
@@ -23,5 +23,5 @@ body:
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
+      label: Alternatives Considered
       description: Other approaches you've thought about and why they don't fit.

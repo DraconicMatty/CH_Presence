@@ -38,6 +38,7 @@ has an end timestamp, and status_display_type.
                                 Discord + the real Engine, scripted file writes
     python tools/shot.py out/   screenshots of the settings window
     python tools/readme_shots.py  regenerates images/ (all staged/generated)
+    python -m ruff check .      lint; must stay clean (settings in ruff.toml)
 
 On Windows dev boxes Python may not be on PATH (winget install lands in
 %LOCALAPPDATA%\Programs\Python\Python312). git may be MinGit, also off PATH.
@@ -81,7 +82,8 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
                               colours as a ring; tray state dot; PAUSED turns
                               the whole icon greyscale + a grey pause badge),
                               instrument badges
-      licenses.py             third-party license table for the About dialog
+      licenses.py             third-party license table, the MIT text and the
+                              AI disclosure shown on the About page
       samples.py              preview sample data + Test mode (TestRun: a
                               scripted browsing -> built-in song -> 100% FC
                               session fed through its own Tracker; Engine
@@ -92,9 +94,13 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
                               files: don't try to extract them)
       autostart.py            login item: Startup .lnk / LaunchAgent / XDG
       app.py                  tray icon/menu, single instance, logging
-      ui/settings_window.py   pages: Status, Card, Clone Hero, Discord, General
+      ui/settings_window.py   the window: one method per page (Status, Card,
+                              Clone Hero, Discord, General, About) + preview pane
+      ui/widgets.py           small shared widgets (status rows, option cards,
+                              no-wheel inputs, the { } field button)
+      ui/licenses_dialog.py   About -> Open-Source Licenses
       ui/preview.py           painted Discord card fed the real payload
-      ui/theme.py             palette + stylesheet
+      ui/theme.py             palette + stylesheet + generated arrow glyphs
 
 The core (everything above engine.py) imports no Qt. Keep it that way: it's
 what makes tools/test_core.py run anywhere, including CI.
@@ -196,14 +202,18 @@ CH is closed is safe. Editing while CH runs gets overwritten.
 
   - Settings: JSON only (config.py). No registry, no QSettings. When a
     default changes, bump SETTINGS_VERSION and migrate only values that
-    equal the OLD default (see _migrate / _V3_UPGRADES / _V4_UPGRADES); never
-    rewrite text the user typed. Each card line's default must be its first
-    preset.
+    equal the OLD default or an old preset (config._migrate and its upgrade
+    tables); never rewrite text the user typed. Each card line's default must
+    be its first preset.
+  - Interface text: Title Case for headings, buttons, labels, menu items and
+    preset text; sentence case for explanations, kept to a sentence or two
+    (owner's request). The AI disclosure lives in licenses.AI_DISCLOSURE and
+    README.md; keep the two in step.
   - Not drum-specific: modifiers come from chdata.modifier_choices(instrument)
     (drums vs guitar lists from the CH manual) for the fixed part and Test
     mode; previews follow Test mode's song AND part.
   - The text defaults are the project owner's own tested choices:
-    v4: "Choosing Song (N Plays This Session)", "[{difficulty} · {instrument}
+    "Choosing Song (N Plays This Session)", "[{difficulty} · {instrument}
     · {modifiers}]" part lines, "Result: 96.4% (…)", Test song "Embrace" (from
     the owner's own settings file). part_source defaults to "last" (owner's call:
     a fixed Pro Drums part would mislead guitarists).

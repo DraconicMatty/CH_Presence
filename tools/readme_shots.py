@@ -26,16 +26,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from PySide6.QtCore import QEventLoop, QPoint, QPointF, QRectF, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import (QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen,  # noqa: E402
-                           QPixmap, QRadialGradient)
-from PySide6.QtWidgets import QApplication  # noqa: E402
-
 import fixtures  # noqa: E402
 from mock_discord import MockDiscord  # noqa: E402
-from chpresence import app as appmod, icons, presence, samples, scoredata  # noqa: E402
+from PySide6.QtCore import QEventLoop, QPoint, QPointF, QRectF, Qt, QTimer  # noqa: E402
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from chpresence import app as appmod  # noqa: E402
+from chpresence import icons, presence, samples, scoredata
 from chpresence.config import Config  # noqa: E402
-from chpresence.ui import preview as previewmod, theme  # noqa: E402
+from chpresence.ui import preview as previewmod  # noqa: E402
+from chpresence.ui import theme
+from chpresence.ui.licenses_dialog import LicensesDialog
 from chpresence.ui.preview import PreviewCard  # noqa: E402
 
 SONGS = [  # songs that ship with Clone Hero, as its song cache records them
@@ -222,6 +224,7 @@ def main() -> int:
     # The fake CH "has been open" for an hour, so a song started 97 s ago is
     # newer than the process (the tracker rightly ignores older files).
     from dataclasses import replace
+
     from chpresence import chdata
     session_start = time.time() - 3725
     real_find = chdata.find_process
@@ -259,14 +262,21 @@ def main() -> int:
         win.resize(1280, 900)
         pump(1.5)
         for page, name in (("Status", "status"), ("Card", "card"), ("Clone Hero", "clone_hero"),
-                           ("Discord", "discord")):
+                           ("Discord", "discord"), ("About", "about")):
             win.show_page(page)
             pump(1.0)
             win.grab().save(os.path.join(out, f"{name}.png"))
             print("saved", name)
+        licenses = LicensesDialog(win)
+        licenses.show()
+        licenses.list.setCurrentRow(1)                   # Qt: the entry with the longest note
+        pump(0.8)
+        licenses.grab().save(os.path.join(out, "licenses.png"))
+        licenses.close()
+        print("saved licenses")
         # the Card page scrolled to the per-line presets, with one line on Custom
         win.show_page("Card")
-        combo = win._preset_rows["song.small_text"][0]
+        combo = win.preset_combo("song.small_text")
         combo.setCurrentIndex(combo.count() - 1)
         pump(0.5)
         scroll = win.stack.currentWidget()
@@ -281,9 +291,9 @@ def main() -> int:
         cards = []
         for title, act in (
             ("Playing Clone Hero", eng.activity),
-            ("Listening to Clone Hero (progress bar)",
+            ("Listening to Clone Hero (Progress Bar)",
              presence.build_activity(dict(cfg.data, activity_type="listening"), eng.tracker.s, eng.extras, now)),
-            ("Results screen", presence.build_activity(cfg.data, *samples.sample(
+            ("Results Screen", presence.build_activity(cfg.data, *samples.sample(
                 "results", now, art_url=fake_cover("ExileLord", "Coalescence"), library=2_500), now)),
             ("Browsing", presence.build_activity(cfg.data, *samples.sample("menu", now, library=2_500), now)),
         ):

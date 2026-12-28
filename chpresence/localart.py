@@ -68,7 +68,7 @@ class WebhookArt:
         self.cache_path = cache_path
         self._lock = threading.Lock()
         try:
-            with open(cache_path, "r", encoding="utf-8") as f:
+            with open(cache_path, encoding="utf-8") as f:
                 self._cache: dict[str, dict] = json.load(f)
         except (OSError, ValueError):
             self._cache = {}

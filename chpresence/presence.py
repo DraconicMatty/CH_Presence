@@ -3,8 +3,8 @@ phase into a Discord activity payload. Qt-free so it can be unit-tested.
 
 Phases
     closed   CH isn't running             -> no activity (Discord clears it)
-    menu     CH running, no song          -> "Browsing Song Library", session clock
-    song     currentsong.txt has content  -> the YouTube-Music-style card
+    menu     CH running, no song          -> "Choosing Song", session clock
+    song     currentsong.txt has content  -> the song card (timer / progress)
     results  scorestats.json was written  -> score / stars / FC / new best,
              after the current song began     for N seconds
 
@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 from . import chdata
 from .chdata import CHProcess, ScoreStats, SongInfo
-from .templates import render
+from .templates import KNOWN_FIELDS, render
 
 ACTIVITY_TYPES = {"playing": 0, "listening": 2, "watching": 3, "competing": 5}
 STATUS_DISPLAY = {"name": 0, "state": 1, "details": 2}
@@ -69,7 +69,7 @@ class Tracker:
         """At startup: remember the existing scorestats as history (for
         "remember last instrument" and {last_song}) without showing it as a
         fresh result. `session` = (pid, songs already finished) picks up a
-        session part-way through (Test mode's pretend session)."""
+        session part-way through (Test Mode's pretend session)."""
         self._stats_seen = stats_mtime
         if stats is not None:
             self.s.last = stats
@@ -227,18 +227,12 @@ def song_length_ms(state: TrackerState, part: Part) -> float:
 
 def build_context(cfg: dict, state: TrackerState, extras: Extras | None = None,
                   now: float = 0.0) -> dict[str, str]:
+    """Every template field (templates.FIELDS) with its value for this moment;
+    fields that don't apply right now are empty strings."""
     ex = extras or Extras()
     song = display_song(state)
     part = resolve_part(cfg, state)
-    ctx: dict[str, str] = {name: "" for name in (
-        "song", "artist", "album", "year", "genre", "charter", "playlist", "source", "length",
-        "elapsed", "remaining", "time", "progress",
-        "instrument", "difficulty", "modifiers", "speed", "profile",
-        "best_score", "best_accuracy", "best_stars", "plays",
-        "score", "accuracy", "stars", "stars_n", "fc", "notes", "streak", "mode",
-        "new_best", "best_delta",
-        "last_song", "last_artist", "last_accuracy", "last_score",
-        "session_songs", "session_time", "library")}
+    ctx: dict[str, str] = dict.fromkeys(KNOWN_FIELDS, "")
     if song is not None:
         ctx.update(song=song.song, artist=song.artist, album=song.album, year=song.year,
                    genre=song.genre, charter=song.charter, playlist=song.playlist,
@@ -282,7 +276,7 @@ def build_context(cfg: dict, state: TrackerState, extras: Extras | None = None,
             # Only claim a new best against a KNOWN previous best: an unknown
             # one (never saved, No-Fail run, uncalibrated instrument) stays blank.
             if ex.prev_best_score and p.score > ex.prev_best_score:
-                ctx["new_best"] = "New best!"
+                ctx["new_best"] = "New Best!"
                 ctx["best_delta"] = f"+{p.score - ex.prev_best_score:,}"
         ctx["mode"] = r.mode
 
@@ -346,91 +340,118 @@ def build_activity(cfg: dict, state: TrackerState, extras: Extras | None = None,
     ex = extras or Extras()
     ctx = build_context(cfg, state, ex, now)
     part = resolve_part(cfg, state)
-    t = phase_templates(cfg, phase)
+    templates = phase_templates(cfg, phase)
 
-    act: dict = {}
-    details = _clip(render(t.get("details", ""), ctx))
-    state_line = _clip(render(t.get("state", ""), ctx))
+    activity: dict = {}
+    details = _clip(render(templates.get("details", ""), ctx))
+    state_line = _clip(render(templates.get("state", ""), ctx))
     if details:
-        act["details"] = details
+        activity["details"] = details
     if state_line:
-        act["state"] = state_line
+        activity["state"] = state_line
 
-    atype = ACTIVITY_TYPES.get(cfg.get("activity_type", "playing"), 0)
-    if atype:
-        act["type"] = atype
-    sdt = STATUS_DISPLAY.get(cfg.get("status_display", "name"), 0)
-    if sdt:
-        act["status_display_type"] = sdt
+    # Playing (0) and the app-name status line (0) are Discord's defaults, so
+    # they're left out of the payload.
+    activity_type = ACTIVITY_TYPES.get(cfg.get("activity_type", "playing"), 0)
+    if activity_type:
+        activity["type"] = activity_type
+    status_display = STATUS_DISPLAY.get(cfg.get("status_display", "name"), 0)
+    if status_display:
+        activity["status_display_type"] = status_display
 
-    # Timestamps: a song gets start (+ end for the progress bar); menus get the
-    # session clock; results freeze (no timestamps).
-    if phase == "song" and state.song is not None:
+    timestamps = _timestamps(cfg, state, part)
+    if timestamps:
+        activity["timestamps"] = timestamps
+    assets = _assets(cfg, phase, templates, ctx, ex, part)
+    if assets:
+        activity["assets"] = assets
+    if phase in ("song", "results"):
+        buttons = _buttons(cfg, ctx)
+        if buttons:
+            activity["buttons"] = buttons
+
+    if not details and not state_line and not assets:
+        return None
+    return activity
+
+
+def _timestamps(cfg: dict, state: TrackerState, part: Part) -> dict:
+    """A song gets start (+ end, for the progress bar or countdown); menus get
+    the session clock; results freeze (no timestamps)."""
+    if state.phase == "song" and state.song is not None:
         start = int(state.song_started * 1000)
-        ts = {"start": start}
+        timestamps = {"start": start}
         total = song_length_ms(state, part)
         if cfg.get("show_progress", True) and total > 0:
-            ts["end"] = start + int(total)
-        act["timestamps"] = ts
-    elif phase == "menu" and cfg.get("menu", {}).get("show_elapsed", True) and state.proc:
-        act["timestamps"] = {"start": int(state.proc.started * 1000)}
+            timestamps["end"] = start + int(total)
+        return timestamps
+    if state.phase == "menu" and cfg.get("menu", {}).get("show_elapsed", True) and state.proc:
+        return {"start": int(state.proc.started * 1000)}
+    return {}
 
+
+def _large_image(cfg: dict, ex: Extras) -> str:
+    mode = cfg.get("large_image", "album")
+    if mode == "album":
+        return ex.art_url or ex.source_icon_url or CH_ICON_URL
+    if mode == "source":
+        return ex.source_icon_url or CH_ICON_URL
+    if mode == "clonehero":
+        return CH_ICON_URL
+    if mode == "custom":
+        custom = cfg.get("custom_image_url", "")
+        return custom if _is_url(custom) else CH_ICON_URL
+    return ""
+
+
+def _small_image(cfg: dict, ex: Extras, part: Part, large: str) -> str:
+    badge = chdata.instrument_icon(part.instrument) if cfg.get("use_art_assets", True) else ""
+    mode = cfg.get("small_image", "instrument")
+    if mode == "instrument":
+        return badge
+    if mode == "source":
+        # The source icon, unless the big image already IS that icon (built-in
+        # songs, or no cover found): then the instrument badge says more.
+        if ex.source_icon_url and large != ex.source_icon_url:
+            return ex.source_icon_url
+        return badge
+    return ""
+
+
+def _assets(cfg: dict, phase: str, templates: dict, ctx: dict[str, str], ex: Extras, part: Part) -> dict:
+    """Images (asset keys or https URLs) and their hover text."""
     assets: dict = {}
-    large_text_tpl = t.get("large_text") or cfg.get("song", {}).get("large_text", "")
     if phase in ("song", "results"):
-        mode = cfg.get("large_image", "album")
-        large = ""
-        if mode == "album":
-            large = ex.art_url or ex.source_icon_url or CH_ICON_URL
-        elif mode == "source":
-            large = ex.source_icon_url or CH_ICON_URL
-        elif mode == "clonehero":
-            large = CH_ICON_URL
-        elif mode == "custom":
-            large = cfg.get("custom_image_url", "") if _is_url(cfg.get("custom_image_url", "")) else CH_ICON_URL
+        large = _large_image(cfg, ex)
         if large:
             assets["large_image"] = large
-            lt = _clip(render(large_text_tpl, ctx))
-            if lt:
-                assets["large_text"] = lt
-
-        small_mode = cfg.get("small_image", "instrument")
-        small = ""
-        badge = chdata.instrument_icon(part.instrument) if cfg.get("use_art_assets", True) else ""
-        if small_mode == "instrument":
-            small = badge
-        elif small_mode == "source":
-            # The source icon, unless the big image already IS that icon (built-in
-            # songs, or no cover found): then the instrument badge says more.
-            if ex.source_icon_url and large != ex.source_icon_url:
-                small = ex.source_icon_url
-            else:
-                small = badge
+            # Results has no big-image line of its own: it reuses the song's.
+            template = templates.get("large_text") or cfg.get("song", {}).get("large_text", "")
+            hover = _clip(render(template, ctx))
+            if hover:
+                assets["large_text"] = hover
+        small = _small_image(cfg, ex, part, large)
         if small:
             assets["small_image"] = small
-            st = _clip(render(t.get("small_text", ""), ctx))
-            if st:
-                assets["small_text"] = st
+            hover = _clip(render(templates.get("small_text", ""), ctx))
+            if hover:
+                assets["small_text"] = hover
     elif cfg.get("menu", {}).get("show_logo", True):
         assets["large_image"] = CH_ICON_URL
-        lt = _clip(render(t.get("large_text", "Clone Hero"), ctx))
-        if lt:
-            assets["large_text"] = lt
-    if assets:
-        act["assets"] = assets
+        hover = _clip(render(templates.get("large_text", "Clone Hero"), ctx))
+        if hover:
+            assets["large_text"] = hover
+    return assets
 
-    if phase in ("song", "results"):
-        buttons = []
-        for b in cfg.get("buttons", []):
-            if not b.get("enabled"):
-                continue
-            label = render(b.get("label", ""), ctx)[:32].strip()
-            url = render(b.get("url", ""), ctx, url=True)
-            if label and _is_url(url) and len(url) <= 512:
-                buttons.append({"label": label, "url": url})
-        if buttons:
-            act["buttons"] = buttons[:2]
 
-    if not act.get("details") and not act.get("state") and not assets:
-        return None
-    return act
+def _buttons(cfg: dict, ctx: dict[str, str]) -> list[dict]:
+    """Up to two link buttons. Discord's limits: label <= 32, URL <= 512."""
+    buttons = []
+    for button in cfg.get("buttons", []):
+        if not button.get("enabled"):
+            continue
+        label = render(button.get("label", ""), ctx)[:32].strip()
+        url = render(button.get("url", ""), ctx, url=True)
+        if label and _is_url(url) and len(url) <= 512:
+            buttons.append({"label": label, "url": url})
+    return buttons[:2]

@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setQuitOnLastWindowClosed(False)
     app.setStyle("Fusion")
     app.setPalette(theme.palette())
-    app.setStyleSheet(theme.STYLE)
+    app.setStyleSheet(theme.stylesheet())
     app.setWindowIcon(icons.app_icon())
 
     # single instance: a second launch asks the first to show its window

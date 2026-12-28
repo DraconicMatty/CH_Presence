@@ -59,6 +59,11 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
       presence.py             Tracker (phases: closed/menu/song/results),
                               Extras, build_context, build_activity
       templates.py            {field} / [optional group] renderer + FIELDS
+      presets.py              nine ready-made templates per card line (the
+                              first is that line's default); "Custom..." in
+                              the UI reveals the raw template editor
+      localart.py             song-folder album art posted to the user's own
+                              Discord webhook (opt-in, experimental)
       discord_ipc.py          DiscordIPC (one connection) + PresenceWorker
                               (thread: reconnect, rate limit, coalescing)
       artwork.py              iTunes -> Deezer cover lookup, JSON cache
@@ -158,6 +163,18 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     latest), text 2..128 chars (1-char values padded), 2 buttons, labels <= 32.
   - The progress bar is drawn for Listening/Watching; Playing shows a timer.
   - Buttons are only visible to OTHER users.
+  - Card layout, verified against the user's screenshots of the real client
+    (ui/preview.py mirrors it): a Playing card's header is just "Playing";
+    the APP NAME is the bold first line beside the art, then details, state
+    (each one line, ellipsised), then a green timer: hourglass + time left
+    when there's an end timestamp, gamepad + elapsed otherwise (even with no
+    timestamps). Listening: header "Listening to <app>", details bold, state,
+    progress bar.
+  - External https URLs work for large_image (seen working). small_image as a
+    URL is assumed to work the same; unverified.
+  - Local files can't be images. localart.py's workaround posts the cover to
+    a webhook and uses the attachment URL (signed, expires ~24 h; reused for
+    20 h). Not yet verified against a real client.
 
 
 --------------------------------------------------------------------------------

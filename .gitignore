@@ -19,6 +19,8 @@ CHPresence_settings.json.tmp
 CHPresence.log*
 artwork_cache.json
 artwork_cache.json.tmp
+webhook_art_cache.json*
+webhook_test_cache.json*
 image_cache/
 
 # Clone Hero data files (scores, caches, profiles) — personal

@@ -230,7 +230,7 @@ def main() -> int:
     app = QApplication(sys.argv[:1])
     app.setStyle("Fusion")
     app.setPalette(theme.palette())
-    app.setStyleSheet(theme.STYLE)
+    app.setStyleSheet(theme.stylesheet())
     cfg = Config(os.path.join(tmp, "settings.json"))
     cfg.set("discord_client_id", "123456789012345678")
     appmod.Config = lambda: cfg
@@ -256,15 +256,25 @@ def main() -> int:
 
         tray.show_settings()
         win = tray.window
-        win.resize(1260, 820)
+        win.resize(1280, 900)
         pump(1.5)
-        for page, mode, name in (("Status", "live", "status"), ("Card", "song", "card"),
-                                 ("Clone Hero", "results", "clone_hero"), ("Discord", "menu", "discord")):
+        for page, name in (("Status", "status"), ("Card", "card"), ("Clone Hero", "clone_hero"),
+                           ("Discord", "discord")):
             win.show_page(page)
-            win._set_preview(mode)
             pump(1.0)
             win.grab().save(os.path.join(out, f"{name}.png"))
             print("saved", name)
+        # the Card page scrolled to the per-line presets, with one line on Custom
+        win.show_page("Card")
+        combo, _edit, _ex = win._preset_rows["song.small_text"]
+        combo.setCurrentIndex(combo.count() - 1)
+        pump(0.5)
+        scroll = win.stack.currentWidget()
+        scroll.ensureWidgetVisible(combo, 0, 260)
+        pump(0.8)
+        win.grab().save(os.path.join(out, "card_text.png"))
+        combo.setCurrentIndex(0)
+        print("saved card_text")
 
         # the four card styles, side by side
         now = time.time()

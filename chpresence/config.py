@@ -22,7 +22,10 @@ SETTINGS_NAME = f"{APP_ID}_settings.json"
 
 # Template placeholders are documented in templates.FIELDS. "[...]" is an
 # optional group: it disappears unless every {field} inside it has a value.
+SETTINGS_VERSION = 2
+
 DEFAULTS: dict = {
+    "settings_version": SETTINGS_VERSION,
     "discord_client_id": "",
     # playing | listening | watching | competing. "Playing Clone Hero" shows a
     # timer (time left in the song); "listening" reproduces the YouTube-Music
@@ -54,8 +57,9 @@ DEFAULTS: dict = {
     },
     "show_progress": True,          # start+end timestamps (progress bar / time left)
     # Live fields ({time}, {progress}...) are re-sent this often. Discord allows
-    # 5 updates per 20 s; the progress bar itself animates without any updates.
-    "live_refresh_seconds": 15,
+    # 5 updates per 20 s (one per 4 s, which the worker enforces); the timer and
+    # progress bar animate on their own without any updates.
+    "live_refresh_seconds": 5,
     # album = online cover (falls back to the source icon, then the CH icon);
     # source = the song's source-game/pack icon; clonehero; custom; none
     "large_image": "album",
@@ -64,6 +68,9 @@ DEFAULTS: dict = {
     # source = the song's source-game icon (no upload needed); none
     "small_image": "instrument",
     "use_art_assets": True,
+    # Album art from the song's folder, posted to the user's own Discord webhook
+    # (localart.py). Off by default: it posts one image per new song.
+    "local_art": {"enabled": False, "webhook_url": ""},
     "instrument_ids": {},           # learned scoredata.bin instrument ids (see scoredata.py)
     "buttons": [
         {"enabled": False, "label": "Find on YouTube",
@@ -146,6 +153,7 @@ class Config:
                 on_disk = json.load(f)
             if isinstance(on_disk, dict):
                 self.data = _merge(DEFAULTS, on_disk)
+                self._migrate(on_disk)
                 # buttons is a list, so _merge replaced it wholesale; pad it
                 # back to two rows if the file had fewer.
                 btns = self.data.get("buttons") or []
@@ -156,6 +164,14 @@ class Config:
             # Keep defaults but DON'T overwrite the user's file on the next
             # save until they change something, so a typo isn't destroyed.
             self.load_error = f"Couldn't read {os.path.basename(self.path)}: {exc}"
+
+    def _migrate(self, on_disk: dict) -> None:
+        """Move OLD DEFAULTS to new ones; values the user chose stay put."""
+        version = on_disk.get("settings_version", 1)
+        if version < 2:
+            if on_disk.get("live_refresh_seconds") == 15:       # v1 default
+                self.data["live_refresh_seconds"] = 5
+        self.data["settings_version"] = SETTINGS_VERSION
 
     def save(self) -> None:
         tmp = self.path + ".tmp"

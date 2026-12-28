@@ -84,10 +84,17 @@ QLineEdit, QSpinBox, QComboBox, QPlainTextEdit {{
 }}
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border-color: {C['accent']}; }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{ color: {C['faint']}; background: {C['panel']}; }}
-QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox {{ padding-right: 28px; }}
+QComboBox:hover, QSpinBox:hover {{ border-color: {C['faint']}; }}
+QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 28px;
+    border: none; background: transparent; }}
 QComboBox QAbstractItemView {{ background: {C['raised']}; border: 1px solid {C['line_strong']};
-    selection-background-color: {C['hover']}; outline: 0; }}
-QSpinBox::up-button, QSpinBox::down-button {{ width: 16px; border: none; background: transparent; }}
+    selection-background-color: {C['hover']}; outline: 0; padding: 4px; }}
+QSpinBox {{ padding-right: 24px; }}
+QSpinBox::up-button {{ subcontrol-origin: border; subcontrol-position: top right; width: 22px;
+    border: none; background: transparent; }}
+QSpinBox::down-button {{ subcontrol-origin: border; subcontrol-position: bottom right; width: 22px;
+    border: none; background: transparent; }}
 
 QPushButton {{ background: {C['raised']}; border: 1px solid {C['line_strong']}; border-radius: 6px; padding: 6px 14px; }}
 QPushButton:hover {{ background: {C['hover']}; }}
@@ -106,12 +113,89 @@ QCheckBox, QRadioButton {{ spacing: 8px; }}
 
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: {C['line_strong']}; border-radius: 4px; min-height: 30px; }}
-QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 4px 2px 4px 2px; }}
+QScrollBar::handle:vertical {{ background: {C['line_strong']}; border-radius: 4px; min-height: 36px; }}
+QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px 4px 2px 4px; }}
+QScrollBar::handle:horizontal {{ background: {C['line_strong']}; border-radius: 4px; min-width: 36px; }}
+QScrollBar::handle:hover {{ background: {C['faint']}; }}
+QScrollBar::handle:pressed {{ background: {C['dim']}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: none; background: none; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 QMenu {{ background: {C['raised']}; border: 1px solid {C['line_strong']}; padding: 4px; }}
 QMenu::item {{ padding: 6px 22px 6px 14px; border-radius: 4px; }}
 QMenu::item:selected {{ background: {C['hover']}; }}
 QMenu::item:disabled {{ color: {C['dim']}; }}
 QMenu::separator {{ height: 1px; background: {C['line']}; margin: 4px 8px; }}
 """
+
+# Qt stylesheets can only draw combo/spin arrows from image files, so chevrons
+# are rendered once into a temp folder.
+_ARROWS = """
+QComboBox::down-arrow {{ image: url("{down}"); width: 12px; height: 12px; }}
+QComboBox::down-arrow:on {{ image: url("{up}"); }}
+QComboBox::down-arrow:disabled {{ image: url("{down_off}"); }}
+QSpinBox::up-arrow {{ image: url("{up}"); width: 10px; height: 10px; }}
+QSpinBox::down-arrow {{ image: url("{down}"); width: 10px; height: 10px; }}
+QSpinBox::up-arrow:disabled {{ image: url("{up_off}"); }}
+QSpinBox::down-arrow:disabled {{ image: url("{down_off}"); }}
+QCheckBox::indicator, QRadioButton::indicator {{ width: 16px; height: 16px; }}
+QCheckBox::indicator {{ border: 1px solid {faint}; border-radius: 4px; background: {surface}; }}
+QCheckBox::indicator:hover {{ border-color: {dim}; }}
+QCheckBox::indicator:checked {{ background: {accent_deep}; border-color: {accent}; image: url("{check}"); }}
+QCheckBox::indicator:disabled {{ border-color: {line}; background: {panel}; }}
+QRadioButton::indicator {{ border: 1px solid {faint}; border-radius: 8px; background: {surface}; }}
+QRadioButton::indicator:hover {{ border-color: {dim}; }}
+QRadioButton::indicator:checked {{ border-color: {accent}; image: url("{dot}"); }}
+"""
+
+
+def _chevrons() -> dict[str, str]:
+    import os
+    import tempfile
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QPainter, QPen, QPixmap
+    folder = os.path.join(tempfile.gettempdir(), "chpresence-ui")
+    os.makedirs(folder, exist_ok=True)
+    out = {}
+    for name, up, colour in (("down", False, C["dim"]), ("down_off", False, C["line_strong"]),
+                             ("up", True, C["dim"]), ("up_off", True, C["line_strong"])):
+        path = os.path.join(folder, f"chev-{name}.png")
+        pm = QPixmap(48, 48)                      # 4x the drawn size: crisp at any DPI
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        pen = QPen(QColor(colour), 6)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        p.setPen(pen)
+        a, b = (32.0, 16.0) if up else (16.0, 32.0)
+        p.drawPolyline([QPointF(10, a), QPointF(24, b), QPointF(38, a)])
+        p.end()
+        pm.save(path, "PNG")
+        out[name] = path.replace("\\", "/")       # QSS url() wants forward slashes
+    # checkbox tick and radio dot
+    for name in ("check", "dot"):
+        path = os.path.join(folder, f"{name}.png")
+        pm = QPixmap(48, 48)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        if name == "check":
+            pen = QPen(QColor("#FFFFFF"), 7)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            p.setPen(pen)
+            p.drawPolyline([QPointF(11, 25), QPointF(20, 34), QPointF(37, 14)])
+        else:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(C["accent"]))
+            p.drawEllipse(QPointF(24, 24), 12, 12)
+        p.end()
+        pm.save(path, "PNG")
+        out[name] = path.replace("\\", "/")
+    return out
+
+
+def stylesheet() -> str:
+    """The full stylesheet (needs a QGuiApplication for the generated images)."""
+    return STYLE + _ARROWS.format(**_chevrons(), **C)

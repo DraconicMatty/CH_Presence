@@ -396,6 +396,116 @@ def tracker_results_disabled():
     eq(tr.s.last.timestamp, "r", "but the result still updates history")
 
 
+# ------------------------------------------------------------------ presets / small image / config
+
+@test
+def presets_complete_and_rendering():
+    from chpresence import presets, samples
+    from chpresence.config import DEFAULTS
+    now = 1_000_000.0
+    ctxs = {ph: presence.build_context(cfg(), *samples.sample(ph, now), now) for ph in ("song", "results", "menu")}
+    for key, items in presets.PRESETS.items():
+        eq(len(items), 9, f"{key} needs exactly nine presets (+ Custom = ten)")
+        phase, field = key.split(".")
+        eq(items[0][1], DEFAULTS[phase][field], f"{key}: first preset must be the default")
+        eq(presets.index_of(key, DEFAULTS[phase][field]), 0)
+        for label, tpl in items:
+            out = templates.render(tpl, ctxs[phase])
+            assert "{" not in out and "[" not in out, f"{key} / {label!r} left markup: {out!r}"
+    eq(presets.index_of("song.details", "my own {song} thing"), 9, "unknown template -> Custom")
+
+
+@test
+def small_source_icon_falls_back_to_badge():
+    c = cfg(small_image="source")
+    st = presence.TrackerState(phase="song", proc=CHProcess(1, "", 0.0),
+                               song=SongInfo(song="S", artist="A"), song_started=1.0, last=_stats())
+    src = "https://sources.clonehero.net/icons/ch.png"
+    act = presence.build_activity(c, st, presence.Extras(source_icon_url=src), now=2.0)
+    eq(act["assets"]["large_image"], src, "no cover: big image falls back to the source icon")
+    eq(act["assets"]["small_image"], "prodrums", "so the small image shows the badge, not the same icon")
+    act = presence.build_activity(c, st, presence.Extras(art_url="https://img/c.jpg", source_icon_url=src), now=2.0)
+    eq(act["assets"]["small_image"], src, "with a cover, the source icon is the small image")
+
+
+@test
+def config_migrates_old_refresh_default():
+    from chpresence.config import Config
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "s.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"live_refresh_seconds": 15}, f)                   # a v1 file
+        eq(Config(p).get("live_refresh_seconds"), 5)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 2, "live_refresh_seconds": 15}, f)   # chosen in v2
+        eq(Config(p).get("live_refresh_seconds"), 15)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"live_refresh_seconds": 30}, f)                   # v1 but user-chosen
+        eq(Config(p).get("live_refresh_seconds"), 30)
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def local_album_art_and_webhook_upload():
+    import http.server
+    import threading
+    from chpresence import localart
+    d = tempfile.mkdtemp()
+    try:
+        song = os.path.join(d, "Band - Song")
+        os.makedirs(song)
+        art = os.path.join(song, "Album.JPG")                           # odd case on purpose
+        with open(art, "wb") as f:
+            f.write(b"\xff\xd8fakejpeg")
+        open(os.path.join(song, "notes.chart"), "w").close()
+        eq(localart.find_album_art(os.path.join(song, "notes.chart")), art)
+        eq(localart.find_album_art(song), art)
+        eq(localart.find_album_art(os.path.join(d, "x.sng")), "", "packed songs are skipped")
+        assert localart.valid_webhook("https://discord.com/api/webhooks/123/abc-DEF_1")
+        assert localart.valid_webhook("https://canary.discord.com/api/webhooks/123/abc")
+        assert not localart.valid_webhook("https://evil.example/api/webhooks/123/abc")
+
+        seen = []
+
+        class Hook(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                seen.append((self.path, self.headers["Content-Type"], body))
+                ok = b"fakejpeg" in body and b"payload_json" in body
+                self.send_response(200 if ok else 400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"attachments": [
+                    {"url": "https://cdn.discordapp.com/attachments/1/2/cover.jpg?ex=1"}]}).encode())
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Hook)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        orig = localart.valid_webhook
+        localart.valid_webhook = lambda u: True          # the mock is plain http on localhost
+        try:
+            wa = localart.WebhookArt(os.path.join(d, "cache.json"))
+            hook = f"http://127.0.0.1:{srv.server_port}/api/webhooks/1/tok"
+            url = wa.upload(hook, art)
+            eq(url, "https://cdn.discordapp.com/attachments/1/2/cover.jpg?ex=1")
+            assert seen[0][0].endswith("?wait=true"), seen[0][0]
+            assert seen[0][1].startswith("multipart/form-data"), seen[0][1]
+            eq(wa.upload(hook, art), url, "reused from the cache")
+            eq(len(seen), 1, "no second upload within the reuse window")
+            eq(localart.WebhookArt(os.path.join(d, "cache.json")).cached(art), url, "cache survives restarts")
+            eq(wa.upload(f"http://127.0.0.1:1/api/webhooks/1/tok", os.path.join(song, "notes.chart")), None,
+               "unreachable webhook -> None, no exception")
+        finally:
+            localart.valid_webhook = orig
+            srv.shutdown()
+    finally:
+        shutil.rmtree(d)
+
+
 # ------------------------------------------------------------------ fixtures (run anywhere)
 
 @test

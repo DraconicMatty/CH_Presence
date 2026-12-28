@@ -11,16 +11,16 @@ import re
 import sys
 import time
 
-from PySide6.QtCore import QTimer, Qt, QUrl
+from PySide6.QtCore import QRectF, QTimer, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMenu,
                                QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
                                QSpinBox, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from .. import APP_NAME, __version__, autostart, chdata, icons, presence, samples
+from .. import APP_NAME, __version__, autostart, chdata, icons, localart, presence, presets, samples
 from ..config import state_dir
-from ..templates import FIELDS
+from ..templates import FIELDS, render
 from .preview import ImageCache, PreviewCard
 from .theme import C
 
@@ -28,6 +28,33 @@ DEV_PORTAL = "https://discord.com/developers/applications"
 
 
 # ----------------------------------------------------------------- widgets
+
+class NoWheelComboBox(QComboBox):
+    """Ignores the mouse wheel unless it has focus, so scrolling the page past
+    a dropdown never changes its value (the wheel goes to the page instead)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.StrongFocus)          # wheel doesn't grab focus
+
+    def wheelEvent(self, e) -> None:
+        if self.hasFocus():
+            super().wheelEvent(e)
+        else:
+            e.ignore()
+
+
+class NoWheelSpinBox(QSpinBox):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def wheelEvent(self, e) -> None:
+        if self.hasFocus():
+            super().wheelEvent(e)
+        else:
+            e.ignore()
+
 
 class Dot(QWidget):
     def __init__(self, colour: str = C["faint"], parent=None):
@@ -115,9 +142,10 @@ class TypeDemo(QWidget):
     def __init__(self, kind: str, parent=None):
         super().__init__(parent)
         self.kind = kind
-        self.setFixedHeight(58)
+        self.setFixedHeight(64)
 
     def paintEvent(self, _e):
+        from .preview import TIMER_GREEN, _hourglass
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         r = self.rect().adjusted(0, 0, -1, -1)
@@ -129,24 +157,39 @@ class TypeDemo(QWidget):
         f.setBold(True)
         p.setFont(f)
         p.setPen(QColor(C["dc_text"]))
-        verb = "Playing Clone Hero" if self.kind == "playing" else "Listening to Clone Hero"
-        p.drawText(12, 19, verb)
-        f.setBold(False)
-        f.setPixelSize(11)
-        p.setFont(f)
+        p.drawText(12, 18, "Playing" if self.kind == "playing" else "Listening to Clone Hero")
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#3A3C42"))                 # art placeholder
+        p.drawRoundedRect(12, 26, 30, 30, 6, 6)
         if self.kind == "playing":
-            p.setPen(QColor("#23A55A"))
-            p.drawText(12, 43, "12:16 left")
+            f.setPixelSize(12)
+            p.setFont(f)
+            p.setPen(QColor(C["dc_text"]))
+            p.drawText(52, 38, "Clone Hero")
+            _hourglass(p, QRectF(52, 43, 10, 11), TIMER_GREEN)
+            f.setBold(False)
+            f.setPixelSize(11)
+            p.setFont(f)
+            p.setPen(TIMER_GREEN)
+            p.drawText(66, 53, "3:43")
         else:
+            f.setBold(False)
+            f.setPixelSize(10)
+            p.setFont(f)
             p.setPen(QColor(C["dc_sub"]))
-            p.drawText(12, 43, "7:42")
-            p.drawText(r.width() - 40, 43, "20:00")
-            bar_l, bar_r = 50, r.width() - 50
+            p.drawText(52, 52, "1:46")
+            p.drawText(r.width() - 34, 52, "5:26")
+            bar_l, bar_r = 78, r.width() - 40
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#4E5058"))
-            p.drawRoundedRect(bar_l, 37, bar_r - bar_l, 4, 2, 2)
+            p.drawRoundedRect(bar_l, 47, bar_r - bar_l, 4, 2, 2)
             p.setBrush(QColor("#FFFFFF"))
-            p.drawRoundedRect(bar_l, 37, int((bar_r - bar_l) * 0.385), 4, 2, 2)
+            p.drawRoundedRect(bar_l, 47, int((bar_r - bar_l) * 0.33), 4, 2, 2)
+            f.setBold(True)
+            f.setPixelSize(12)
+            p.setFont(f)
+            p.setPen(QColor(C["dc_text"]))
+            p.drawText(52, 36, "Saurian King")
         p.end()
 
 
@@ -260,9 +303,10 @@ class SettingsWindow(QWidget):
         self.setObjectName("Root")
         self.setWindowTitle(f"{APP_NAME} Settings")
         self.setWindowIcon(icons.app_icon())
-        self.resize(1260, 800)
-        self.setMinimumSize(1060, 620)
+        self.resize(1280, 820)
+        self.setMinimumSize(1080, 620)
         self._building = True
+        self._preset_rows: dict = {}
 
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -369,7 +413,7 @@ class SettingsWindow(QWidget):
         return b
 
     def _combo(self, key: str, items: list[tuple[str, str]]) -> QComboBox:
-        cb = QComboBox()
+        cb = NoWheelComboBox()
         # Let long item labels elide instead of forcing the page wider.
         cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         cb.setMinimumContentsLength(12)
@@ -382,20 +426,80 @@ class SettingsWindow(QWidget):
         return cb
 
     def _spin(self, key: str, lo: int, hi: int, suffix: str = "") -> QSpinBox:
-        s = QSpinBox()
+        s = NoWheelSpinBox()
         s.setRange(lo, hi)
         s.setSuffix(suffix)
         s.setValue(int(self.cfg.get(key, lo) or lo))
         s.valueChanged.connect(lambda v, k=key: self._set(k, int(v)))
         return s
 
-    def _template_row(self, form: QFormLayout, label: str, key: str, placeholder: str = "") -> QLineEdit:
-        row = QHBoxLayout()
-        e = self._line(key, placeholder)
-        row.addWidget(e, 1)
-        row.addWidget(FieldButton(e))
-        form.addRow(label, row)
-        return e
+    def _preset_row(self, form: QFormLayout, label: str, key: str) -> None:
+        """A line of the card: nine ready-made choices plus "Custom…", which
+        reveals the template editor (pre-filled, so a preset can be tweaked)."""
+        items = presets.PRESETS[key]
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(4)
+        combo = NoWheelComboBox()
+        combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(18)
+        for lab, tpl in items:
+            combo.addItem(lab, tpl)
+        combo.addItem(presets.CUSTOM, None)
+        current = self.cfg.get(key, "") or ""
+        editor = QWidget()
+        h = QHBoxLayout(editor)
+        h.setContentsMargins(0, 0, 0, 0)
+        edit = QLineEdit(current)
+        edit.setPlaceholderText("Text and {fields}; [optional parts] vanish when empty")
+        h.addWidget(edit, 1)
+        h.addWidget(FieldButton(edit))
+        example = QLabel()
+        example.setObjectName("Hint")
+        example.setWordWrap(True)
+        v.addWidget(combo)
+        v.addWidget(editor)
+        v.addWidget(example)
+        idx = presets.index_of(key, current)
+        combo.setCurrentIndex(idx)
+        editor.setVisible(idx == len(items))
+
+        def on_combo(i: int) -> None:
+            if i < len(items):
+                editor.hide()
+                edit.blockSignals(True)
+                edit.setText(items[i][1])
+                edit.blockSignals(False)
+                self._set(key, items[i][1])
+            else:
+                editor.show()
+                edit.setFocus()
+            self._update_examples()
+
+        combo.currentIndexChanged.connect(on_combo)
+        edit.textChanged.connect(lambda text, k=key: (self._set(k, text), self._update_examples()))
+        self._preset_rows[key] = (combo, edit, example)
+        form.addRow(label, box)
+
+    def _update_examples(self) -> None:
+        """'Shows: …' under each line, rendered with the sample song."""
+        if not getattr(self, "_preset_rows", None):
+            return
+        now = time.time()
+        data = dict(self.cfg.data, paused=False)
+        ctxs = {}
+        for phase in ("song", "results", "menu"):
+            st, ex = samples.sample(phase, now, library=self.engine.index.count if self.engine.index else 0)
+            ctxs[phase] = presence.build_context(data, st, ex, now)
+        for key, (_combo, _edit, label) in self._preset_rows.items():
+            phase = key.split(".")[0]
+            text = render(self.cfg.get(key, "") or "", ctxs[phase])
+            hover = key.endswith(("large_text", "small_text"))
+            if text:
+                label.setText(("Hover shows: " if hover else "Shows: ") + text)
+            else:
+                label.setText("Shows nothing (the line is left out)")
 
     # ---------------------------------------------------------------- Status
     def _status_page(self) -> QWidget:
@@ -441,23 +545,23 @@ class SettingsWindow(QWidget):
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(8)
         t = self.cfg.get("test") or {}
-        self.test_song = QComboBox()
+        self.test_song = NoWheelComboBox()
         self.test_song.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.test_song.setMinimumContentsLength(16)
         for s in samples.BUILTIN_SONGS:
             self.test_song.addItem(f"{s.song} — {s.artist} ({presence.fmt_length(s.length_ms)})", s.song)
         self.test_song.setCurrentIndex(max(0, self.test_song.findData(t.get("song"))))
-        self.test_inst = QComboBox()
+        self.test_inst = NoWheelComboBox()
         for i in chdata.INSTRUMENT_CHOICES:
             self.test_inst.addItem(chdata.instrument_name(i), i)
         self.test_inst.setCurrentIndex(max(0, self.test_inst.findData(t.get("instrument"))))
-        self.test_diff = QComboBox()
+        self.test_diff = NoWheelComboBox()
         for d in chdata.DIFFICULTIES:
             self.test_diff.addItem(d, d)
         self.test_diff.setCurrentIndex(max(0, self.test_diff.findData(t.get("difficulty"))))
         self.test_kick = QCheckBox("2x Kick")
         self.test_kick.setChecked(bool(t.get("double_kick", True)))
-        self.test_len = QComboBox()
+        self.test_len = NoWheelComboBox()
         for key, label, _ms in samples.TEST_LENGTHS:
             self.test_len.addItem(label, key)
         self.test_len.setCurrentIndex(max(0, self.test_len.findData(t.get("length", "60"))))
@@ -508,7 +612,6 @@ class SettingsWindow(QWidget):
             mods = ["DoubleKick"] if drums and self.test_kick.isChecked() else []
             e.start_test(self.test_song.currentData(), self.test_inst.currentData(),
                          self.test_diff.currentData(), mods, self.test_len.currentData())
-            self._set_preview("live")       # watch it alongside your real profile
         self._update_test_ui()
 
     def _update_test_ui(self) -> None:
@@ -532,8 +635,8 @@ class SettingsWindow(QWidget):
 
     # ---------------------------------------------------------------- Card
     def _card_page(self) -> QWidget:
-        w, lay = self._page("Card", "How your activity looks on Discord. Every line is a template: "
-                                    "type text, insert fields with { }, and wrap optional parts in [ ].")
+        w, lay = self._page("Card", "How your activity looks on Discord. Pick what each line shows from "
+                                    "the dropdowns; choose Custom… on any line to build your own.")
         lay.addWidget(_section("Activity type"))
         lay.addWidget(_hint("Discord decides how the song's progress is drawn from the activity type, "
                             "so pick the trade-off you prefer. You can switch any time; the preview updates."))
@@ -582,7 +685,7 @@ class SettingsWindow(QWidget):
         form.addRow("Custom image URL", self.custom_url)
         form.addRow("Small image", self._combo("small_image", [
             ("Instrument badge (needs the icon pack, see Discord)", "instrument"),
-            ("Song's source icon", "source"),
+            ("Song's source icon (badge instead if the big image is that icon)", "source"),
             ("None", "none"),
         ]))
         form.addRow("", self._check("show_progress", "Show song progress (timer / progress bar)"))
@@ -653,17 +756,16 @@ class SettingsWindow(QWidget):
             form.addRow("", self._check("menu.enabled", "Show activity while browsing (off = only during songs)"))
             form.addRow("", self._check("menu.show_elapsed", "Show how long Clone Hero has been open"))
             form.addRow("", self._check("menu.show_logo", "Show the Clone Hero icon"))
-        self._template_row(form, "Top line", f"{phase}.details")
-        self._template_row(form, "Second line", f"{phase}.state")
+        self._preset_row(form, "Top line", f"{phase}.details")
+        self._preset_row(form, "Second line", f"{phase}.state")
         if phase in ("song", "menu"):
-            self._template_row(form, "Big image hover", f"{phase}.large_text")
+            self._preset_row(form, "Big image hover", f"{phase}.large_text")
         if phase in ("song", "results"):
-            self._template_row(form, "Small image hover", f"{phase}.small_text")
+            self._preset_row(form, "Small image hover", f"{phase}.small_text")
         return box
 
     def _on_phase_tab(self, i: int) -> None:
         self.phase_stack.setCurrentIndex(i)
-        self._set_preview(("song", "results", "menu")[i])
 
     def _set_activity_type(self, kind: str) -> None:
         self._set("activity_type", kind)
@@ -769,35 +871,126 @@ class SettingsWindow(QWidget):
         self.discord_label.setWordWrap(True)
         lay.addWidget(self.discord_label)
 
-        lay.addWidget(_section("Set up in two minutes"))
-        steps = QLabel(
-            "<ol style='margin-left:-20px; line-height:150%'>"
-            f"<li>Open the <a href='{DEV_PORTAL}' style='color:{C['accent']}'>Discord Developer Portal</a> "
-            "and click <b>New Application</b>. Name it <b>Clone Hero</b> (that name appears on your profile).</li>"
-            "<li>On <b>General Information</b>, copy the <b>Application ID</b> and paste it above.</li>"
-            "<li><i>Optional, for instrument badges:</i> click <b>Save icon pack…</b> below, then in the portal "
-            "go to <b>Rich Presence → Art Assets</b> and upload all the images. Keep the file names: they are "
-            "the asset keys. New assets can take a few minutes to appear.</li>"
-            "<li>Keep the Discord desktop app running. That's it: while CH Presence is in the tray, "
-            "your Clone Hero activity shows on your profile.</li></ol>")
-        steps.setWordWrap(True)
-        steps.setOpenExternalLinks(True)
-        steps.setTextFormat(Qt.RichText)
-        lay.addWidget(steps)
+        def steps_label(items: list[str]) -> QLabel:
+            lab = QLabel("<ol style='margin-left:-20px; line-height:150%'>"
+                         + "".join(f"<li>{s}</li>" for s in items) + "</ol>")
+            lab.setWordWrap(True)
+            lab.setOpenExternalLinks(True)
+            lab.setTextFormat(Qt.RichText)
+            return lab
+
+        link = f"<a href='{DEV_PORTAL}' style='color:{C['accent']}'>discord.com/developers/applications</a>"
+        lay.addWidget(_section("1. Create your Discord application (about two minutes)"))
+        lay.addWidget(steps_label([
+            f"Open the Discord Developer Portal at {link} (or press <b>Open Developer Portal</b> below) and "
+            "log in with your Discord account.",
+            "Click <b>New Application</b> (top right). Name it <b>Clone Hero</b>, tick the terms box and click "
+            "<b>Create</b>. Whatever you name it is what your profile shows: \"Playing <i>Clone Hero</i>\".",
+            "You land on <b>General Information</b>. Under <b>Application ID</b>, click <b>Copy</b> and paste "
+            "it into the box at the top of this page. Nothing else on that page needs changing.",
+            "In the Discord <b>desktop</b> app (the browser version can't show activities), make sure "
+            "<b>User Settings → Activity Privacy → Share my activity</b> is switched on.",
+        ]))
         brow = QHBoxLayout()
         portal = QPushButton("Open Developer Portal")
         portal.setObjectName("Primary")
         portal.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(DEV_PORTAL)))
-        pack = QPushButton("Save icon pack…")
-        pack.clicked.connect(self._save_icon_pack)
         brow.addWidget(portal)
-        brow.addWidget(pack)
         brow.addStretch(1)
         lay.addLayout(brow)
+
+        lay.addWidget(_section("2. Instrument badges (optional)"))
+        lay.addWidget(_hint("The small image on your card (PRO DRUMS, GUITAR, …) comes from pictures stored "
+                            "in your Discord application. Album art and the Clone Hero / source icons are "
+                            "web images and need no upload."))
+        lay.addWidget(steps_label([
+            "Click <b>Save icon pack…</b> below and choose a folder. It saves ten 512×512 PNG files "
+            "(guitar.png, prodrums.png, …).",
+            "In the Developer Portal, open your <b>Clone Hero</b> application. In the left sidebar click "
+            "<b>Rich Presence</b>, then <b>Art Assets</b>.",
+            "Under <b>Rich Presence Assets</b>, click <b>Add Image(s)</b>, select all ten PNGs and click "
+            "<b>Open</b>. Leave their names exactly as they are (guitar, prodrums, …): the names are how "
+            "CH Presence asks for each badge.",
+            "Click <b>Save Changes</b> at the bottom of the page. New images can take 5–15 minutes to "
+            "appear on Discord; until then the small image stays blank.",
+            "Tick <b>I've uploaded the icon pack</b> below.",
+        ]))
+        prow = QHBoxLayout()
+        pack = QPushButton("Save icon pack…")
+        pack.clicked.connect(self._save_icon_pack)
+        prow.addWidget(pack)
+        prow.addStretch(1)
+        lay.addLayout(prow)
         lay.addWidget(self._check("use_art_assets", "I've uploaded the icon pack (show instrument badges)"))
-        lay.addWidget(_hint("Album art and the Clone Hero / source icons are web images and need no upload."))
+
+        lay.addWidget(_section("3. Album art from your song folders (optional, experimental)"))
+        lay.addWidget(_hint(
+            "Discord can only show pictures that are on the web, so the album.png in a song's folder can't "
+            "be shown directly. CH Presence can post it to a <b>webhook</b> in a private channel you own and "
+            "show it from there. Each new song posts one picture to that channel. Songs without an album.png / "
+            "album.jpg (and packed .sng songs) use the online lookup instead."))
+        lay.addWidget(steps_label([
+            "In a Discord server you own (make a private one just for this if you like), hover a text channel "
+            "and click the gear (<b>Edit Channel</b>), then <b>Integrations → Webhooks → New Webhook</b>.",
+            "Click the new webhook, then <b>Copy Webhook URL</b>, and paste it below.",
+            "Tick <b>Use album art from my song folders</b>, and press <b>Send test image</b> to check it "
+            "works (a test picture appears in the channel).",
+        ]))
+        hrow = QHBoxLayout()
+        self.webhook = QLineEdit((self.cfg.get("local_art") or {}).get("webhook_url", ""))
+        self.webhook.setPlaceholderText("https://discord.com/api/webhooks/…")
+        self.webhook.setEchoMode(QLineEdit.Password)            # it's a secret
+        self.webhook.textChanged.connect(lambda v: (self._set("local_art.webhook_url", v.strip()),
+                                                    self._update_webhook_ui()))
+        show = QCheckBox("Show")
+        show.toggled.connect(lambda on: self.webhook.setEchoMode(QLineEdit.Normal if on else QLineEdit.Password))
+        hrow.addWidget(QLabel("Webhook URL"))
+        hrow.addWidget(self.webhook, 1)
+        hrow.addWidget(show)
+        lay.addLayout(hrow)
+        trow = QHBoxLayout()
+        trow.addWidget(self._check("local_art.enabled", "Use album art from my song folders"))
+        self.webhook_test = QPushButton("Send test image")
+        self.webhook_test.clicked.connect(self._test_webhook)
+        trow.addStretch(1)
+        trow.addWidget(self.webhook_test)
+        lay.addLayout(trow)
+        self.webhook_status = _hint("")
+        lay.addWidget(self.webhook_status)
+        lay.addWidget(_hint("Keep the webhook URL private: anyone who has it can post in that channel. "
+                            "It's stored in CH Presence's settings file on this computer."))
+        self.engine.webhookTested.connect(self._webhook_tested)
+        self._update_webhook_ui()
         lay.addStretch(1)
         return w
+
+    def _update_webhook_ui(self) -> None:
+        url = self.webhook.text().strip()
+        ok = localart.valid_webhook(url)
+        self.webhook_test.setEnabled(ok)
+        if url and not ok:
+            self.webhook_status.setText("That doesn't look like a Discord webhook URL "
+                                        "(https://discord.com/api/webhooks/…).")
+        elif not url:
+            self.webhook_status.setText("")
+
+    def _test_webhook(self) -> None:
+        import tempfile
+        path = os.path.join(tempfile.gettempdir(), "chpresence-webhook-test.png")
+        icons.placeholder_art(512).save(path, "PNG")
+        self.webhook_test.setEnabled(False)
+        self.webhook_status.setText("Sending…")
+        self.engine.test_webhook(self.webhook.text().strip(), path)
+
+    def _webhook_tested(self, url: str) -> None:
+        self.webhook_test.setEnabled(localart.valid_webhook(self.webhook.text().strip()))
+        if url:
+            self.webhook_status.setText(f"<span style='color:{C['ok']}'>Test image posted.</span> "
+                                        "Check the channel; album art will work this way.")
+        else:
+            self.webhook_status.setText(f"<span style='color:{C['bad']}'>Couldn't post the test image.</span> "
+                                        "Check the URL (was the webhook deleted?) and your internet "
+                                        "connection.")
 
     # ---------------------------------------------------------------- General
     def _general_page(self) -> QWidget:
@@ -844,71 +1037,64 @@ class SettingsWindow(QWidget):
         return w
 
     # ---------------------------------------------------------------- preview
+    PREVIEWS = (("live", "Live — what Discord shows now"), ("song", "In a song"),
+                ("results", "Results screen"), ("menu", "Browsing"))
+
     def _preview_pane(self) -> QWidget:
+        """All four cards stacked: live, plus samples of each phase."""
         pane = QWidget()
         pane.setObjectName("PreviewPane")
-        pane.setFixedWidth(420)
-        lay = QVBoxLayout(pane)
-        lay.setContentsMargins(16, 22, 16, 16)
-        lay.setSpacing(10)
+        pane.setFixedWidth(446)
+        outer = QVBoxLayout(pane)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        inner = QWidget()
+        lay = QVBoxLayout(inner)
+        lay.setContentsMargins(18, 22, 18, 18)
+        lay.setSpacing(6)
         t = QLabel("Preview")
         t.setObjectName("PageTitle")
         lay.addWidget(t)
-        seg = QHBoxLayout()
-        seg.setSpacing(0)
-        self.preview_group = QButtonGroup(self)
-        self._preview_modes = ["live", "song", "results", "menu"]
-        for i, label in enumerate(("Live", "In a song", "Results", "Browsing")):
-            b = QPushButton(label)
-            b.setObjectName("Seg")
-            b.setCheckable(True)
-            self.preview_group.addButton(b, i)
-            seg.addWidget(b)
-        self.preview_group.idClicked.connect(lambda i: self._set_preview(self._preview_modes[i]))
-        lay.addLayout(seg)
+        lay.addWidget(_hint("The samples use a song that ships with Clone Hero, played on Pro Drums. "
+                            "Hover the images for their hover text."))
         self.images = ImageCache(self)
-        self.card = PreviewCard(self.images)
-        lay.addWidget(self.card)
-        self.preview_note = _hint("")
-        lay.addWidget(self.preview_note)
+        self.cards: dict[str, PreviewCard] = {}
+        for key, caption in self.PREVIEWS:
+            lay.addSpacing(10)
+            cap = QLabel(caption)
+            cap.setObjectName("Section")
+            lay.addWidget(cap)
+            card = PreviewCard(self.images, show_member=(key == "live"))
+            lay.addWidget(card)
+            self.cards[key] = card
         lay.addStretch(1)
-        self.preview_mode = "song"
-        self.preview_group.button(1).setChecked(True)
+        scroll.setWidget(inner)
+        outer.addWidget(scroll)
         return pane
 
-    def _set_preview(self, mode: str) -> None:
-        self.preview_mode = mode
-        self.preview_group.button(self._preview_modes.index(mode)).setChecked(True)
-        # keep the Card page's text tab on the same phase you're previewing
-        phases = ("song", "results", "menu")
-        if mode in phases and hasattr(self, "phase_stack"):
-            i = phases.index(mode)
-            self.phase_stack.setCurrentIndex(i)
-            self.phase_group.button(i).setChecked(True)
-        self.refresh_preview()
-
     def refresh_preview(self) -> None:
-        if not hasattr(self, "card"):
+        if not hasattr(self, "cards"):
             return
         e = self.engine
-        if self.preview_mode == "live":
-            self.card.empty_text = self._live_empty_text()
-            self.card.set_activity(e.activity)
-            note = "What Discord is showing right now."
-        else:
-            now = time.time()
-            art = e.lookup_art(samples.SAMPLE_SONG.artist, samples.SAMPLE_SONG.song, samples.SAMPLE_SONG.album) \
-                if self.cfg.get("large_image") == "album" else ""
-            st, ex = samples.sample(self.preview_mode, now, art_url=art or "",
-                                    library=e.index.count if e.index else 0,
+        live = self.cards["live"]
+        live.empty_text = self._live_empty_text()
+        live.set_activity(e.activity)
+        now = time.time()
+        art = e.lookup_art(samples.SAMPLE_SONG.artist, samples.SAMPLE_SONG.song, samples.SAMPLE_SONG.album) \
+            if self.cfg.get("large_image") == "album" else ""
+        data = dict(self.cfg.data, paused=False)
+        for phase in ("song", "results", "menu"):
+            st, ex = samples.sample(phase, now, art_url=art or "", library=e.index.count if e.index else 0,
                                     source_icon_url=e.sources.icon_url("ch") or presence.CH_ICON_URL)
-            act = presence.build_activity(dict(self.cfg.data, paused=False), st, ex, now)
-            self.card.empty_text = "Nothing would be shown (this part of the card is turned off)."
-            self.card.set_activity(act)
-            note = ("Sample: one of the songs that ships with Clone Hero, played on Pro Drums. "
-                    "Hover the images for their hover text.")
-        self.card.updateGeometry()
-        self.preview_note.setText(note)
+            card = self.cards[phase]
+            card.empty_text = ("Nothing is shown while browsing (turned off on the Card page)." if phase == "menu"
+                               else "Nothing would be shown.")
+            card.set_activity(presence.build_activity(data, st, ex, now))
+            card.updateGeometry()
+        live.updateGeometry()
+        self._update_examples()
 
     def _live_empty_text(self) -> str:
         e = self.engine

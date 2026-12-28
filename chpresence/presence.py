@@ -387,10 +387,16 @@ def build_activity(cfg: dict, state: TrackerState, extras: Extras | None = None,
 
         small_mode = cfg.get("small_image", "instrument")
         small = ""
-        if small_mode == "instrument" and cfg.get("use_art_assets", True):
-            small = chdata.instrument_icon(part.instrument)
-        elif small_mode == "source" and ex.source_icon_url and large != ex.source_icon_url:
-            small = ex.source_icon_url
+        badge = chdata.instrument_icon(part.instrument) if cfg.get("use_art_assets", True) else ""
+        if small_mode == "instrument":
+            small = badge
+        elif small_mode == "source":
+            # The source icon, unless the big image already IS that icon (built-in
+            # songs, or no cover found): then the instrument badge says more.
+            if ex.source_icon_url and large != ex.source_icon_url:
+                small = ex.source_icon_url
+            else:
+                small = badge
         if small:
             assets["small_image"] = small
             st = _clip(render(t.get("small_text", ""), ctx))

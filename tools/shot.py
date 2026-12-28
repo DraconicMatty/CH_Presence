@@ -43,7 +43,7 @@ def main() -> int:
     app = QApplication(sys.argv[:1])
     app.setStyle("Fusion")
     app.setPalette(theme.palette())
-    app.setStyleSheet(theme.STYLE)
+    app.setStyleSheet(theme.stylesheet())
     app.setWindowIcon(icons.app_icon())
     cfg = Config(os.path.join(tempfile.mkdtemp(), "settings.json"))
     cfg.set("discord_client_id", "123456789012345678")
@@ -52,16 +52,19 @@ def main() -> int:
     eng = Engine(cfg)
     eng.start()
     win = SettingsWindow(eng)
-    win.resize(1260, 800)
+    win.resize(1280, 820)
     win.show()
     pump(4.0)                            # let lookups / caches land
-    shots = [("Status", "song"), ("Card", "song"), ("Card", "results"), ("Card", "menu"),
-             ("Clone Hero", "live"), ("Discord", "song"), ("General", "song")]
-    for page, mode in shots:
+    phases = {"song": 0, "results": 1, "menu": 2}
+    shots = [("Status", ""), ("Card", "song"), ("Card", "results"), ("Card", "menu"),
+             ("Clone Hero", ""), ("Discord", ""), ("General", "")]
+    for page, phase in shots:
         win.show_page(page)
-        win._set_preview(mode)
+        if phase:                        # the Card page's text tab
+            win._on_phase_tab(phases[phase])
+            win.phase_group.button(phases[phase]).setChecked(True)
         pump(1.2)
-        path = os.path.join(out, f"{page.replace(' ', '_').lower()}_{mode}.png")
+        path = os.path.join(out, f"{page.replace(' ', '_').lower()}{'_' + phase if phase else ''}.png")
         win.grab().save(path)
         print("saved", path)
     eng.shutdown()

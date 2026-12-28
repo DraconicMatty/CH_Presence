@@ -16,7 +16,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from . import chdata, presence, samples, scoredata, songcache
+from . import chdata, localart, presence, samples, scoredata, songcache
 from .artwork import ArtworkFinder
 from .config import Config, state_dir
 from .discord_ipc import PresenceWorker
@@ -37,6 +37,7 @@ def _mtime(path: str) -> float | None:
 class Engine(QObject):
     changed = Signal()                 # anything the UI shows changed
     discordStatus = Signal(dict)
+    webhookTested = Signal(str)        # attachment URL, or "" if the test upload failed
     _loaded = Signal(str, object, object)     # (kind, key, payload) from the pool
 
     def __init__(self, cfg: Config, parent=None):
@@ -48,6 +49,9 @@ class Engine(QObject):
         self.art = ArtworkFinder(os.path.join(state_dir(), "artwork_cache.json"))
         self.art_urls: dict[str, str | None] = {}
         self._art_pending: set[str] = set()
+        self.webart = localart.WebhookArt(os.path.join(state_dir(), "webhook_art_cache.json"))
+        self.local_art_urls: dict[str, str | None] = {}
+        self._local_pending: set[str] = set()
 
         self.proc: chdata.CHProcess | None = None
         self._proc_checked = 0.0
@@ -181,7 +185,7 @@ class Engine(QObject):
 
         extras = self._extras()
         live = presence.uses_live_fields(self.cfg.data, st.phase)
-        refresh = max(5.0, float(self.cfg.get("live_refresh_seconds", 15) or 15))
+        refresh = max(5.0, float(self.cfg.get("live_refresh_seconds", 5) or 5))
         if changed or force or (live and now - self._live_now >= refresh):
             self._live_now = now
         act = presence.build_activity(self.cfg.data, st, extras, self._live_now or now)
@@ -221,10 +225,9 @@ class Engine(QObject):
         t = self.test
         changed = t.step(now)
         st = t.tracker.s
-        art = (self._art_for(t.song) or "") if self.cfg.get("large_image", "album") == "album" else ""
-        extras = t.extras(art, self.index.count if self.index else 0)
+        extras = t.extras(self._cover_for(t.song), self.index.count if self.index else 0)
         live = presence.uses_live_fields(self.cfg.data, st.phase)
-        refresh = max(5.0, float(self.cfg.get("live_refresh_seconds", 15) or 15))
+        refresh = max(5.0, float(self.cfg.get("live_refresh_seconds", 5) or 5))
         if changed or force or (live and now - self._live_now >= refresh):
             self._live_now = now
         # Starting a test is a deliberate "show this on Discord", so it ignores Pause.
@@ -243,10 +246,13 @@ class Engine(QObject):
         e = self.index.find(song.song, song.artist, song.charter, song.path)
         if e is None:
             return song
+        # CH writes %f lowercased; on case-sensitive filesystems (Linux) only the
+        # songcache's original-case path exists, so prefer whichever is real.
+        path = song.path if song.path and os.path.exists(song.path) else (e.path or song.path)
         return replace(song,
                        album=song.album or e.album, year=song.year or e.year,
                        genre=song.genre or e.genre, playlist=song.playlist or e.playlist,
-                       length_ms=song.length_ms or e.length_ms, path=song.path or e.path,
+                       length_ms=song.length_ms or e.length_ms, path=path,
                        icon=song.icon or e.icon, checksum=song.checksum or e.checksum)
 
     def _best_for(self, song: chdata.SongInfo | None):
@@ -279,9 +285,46 @@ class Engine(QObject):
             score, acc, stars = self.prev_best_score, None, 0
         ex.best_score, ex.best_accuracy, ex.best_stars, ex.plays = score, acc, stars, plays
         ex.prev_best_score = self.prev_best_score
-        if self.cfg.get("large_image", "album") == "album":
-            ex.art_url = self._art_for(song) or ""
+        ex.art_url = self._cover_for(song)
         return ex
+
+    def _cover_for(self, song: chdata.SongInfo) -> str:
+        """Cover URL for the big image: the song folder's album art via the
+        user's webhook when that's set up, else the online lookup."""
+        if self.cfg.get("large_image", "album") != "album":
+            return ""
+        la = self.cfg.get("local_art") or {}
+        hook = la.get("webhook_url", "")
+        if la.get("enabled") and localart.valid_webhook(hook):
+            path = localart.find_album_art(song.path)
+            if path:
+                url = self._local_art_for(path, hook)
+                if url:
+                    return url
+        return self._art_for(song) or ""
+
+    def _local_art_for(self, path: str, hook: str) -> str | None:
+        if path in self.local_art_urls:
+            return self.local_art_urls[path]
+        hit = self.webart.cached(path)
+        if hit:
+            self.local_art_urls[path] = hit
+            return hit
+        if path not in self._local_pending:
+            self._local_pending.add(path)
+            fut = self.pool.submit(self.webart.upload, hook, path)
+            fut.add_done_callback(lambda f, p=path: self._loaded.emit(
+                "localart", p, None if f.exception() else f.result()))
+        return None
+
+    def test_webhook(self, hook: str, image_path: str) -> None:
+        """Upload `image_path` to `hook` in the background; emits webhookTested."""
+        def run():
+            # A one-off upload: bypass the reuse cache so it really posts.
+            fresh = localart.WebhookArt(os.path.join(state_dir(), "webhook_test_cache.json"))
+            return fresh.upload(hook, image_path) or ""
+        fut = self.pool.submit(run)
+        fut.add_done_callback(lambda f: self.webhookTested.emit("" if f.exception() else f.result()))
 
     def _art_for(self, song: chdata.SongInfo) -> str | None:
         key = ArtworkFinder.key(song.artist, song.song)
@@ -327,6 +370,11 @@ class Engine(QObject):
         if kind == "art":
             self._art_pending.discard(key)
             self.art_urls[key] = payload
+        elif kind == "localart":
+            # None (failed upload) is remembered too, so a broken webhook doesn't
+            # retry every second; the online cover is used instead.
+            self._local_pending.discard(key)
+            self.local_art_urls[key] = payload
         elif kind == "index":
             self._index_loading = ""
             if payload is not None:

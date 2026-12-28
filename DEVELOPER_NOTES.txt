@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket. Do not rewrite it in another stack.
 
-State at v0.0.1: everything below is implemented and tested on Windows against
+State at v0.1.2: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Test Mode. Real gameplay can't be run
 in the dev VM (no audio device, so Clone Hero's song scene can't start), so
@@ -218,6 +218,8 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     · {modifiers}]" part lines, "Result: 96.4% (…)", Test song "Embrace" (from
     the owner's own settings file). part_source defaults to "last" (owner's call:
     a fixed Pro Drums part would mislead guitarists).
+  - Version: bump chpresence.__version__ and the README badge with every
+    change (owner's request).
   - Clone Hero files are read-only except settings.ini via the explicit
     buttons (backup first, CH must be closed).
   - Artwork is drawn in code (icons.py). No emoji/font glyphs, no image files

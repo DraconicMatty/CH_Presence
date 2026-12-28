@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.0.1-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.2-success)](#)
 [![Python](https://img.shields.io/badge/python-≥3.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -63,12 +63,15 @@ Windows is the tested platform. macOS and Linux builds are untested.
 ## Getting Started
 
 > [!IMPORTANT]
-> Rich Presence uses a Discord application on your own account. Only set it
-> up with software you trust: get CH Presence from this repository's
-> [Releases](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/releases)
-> or build it from source. You are responsible for that application and for
-> what it shows on your profile. Never give anyone its Client Secret or Bot
-> Token; CH Presence only needs the Application ID.
+> A Discord application belongs to your account, and Discord holds you
+> responsible for how it's used. Any program you give its ID to can put text,
+> images and links on your profile in its name. Only do this with software
+> you trust, and never share a Client Secret or Bot Token: those let others
+> act as your application.
+>
+> Get CH Presence only from this repository's
+> [Releases](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/releases),
+> or build it from source.
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications),
    create an application named **Clone Hero** and copy its **Application ID**.

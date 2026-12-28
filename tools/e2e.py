@@ -138,6 +138,17 @@ def main() -> int:
         wait_activity(mock, lambda a: a is None, timeout=20, what="cleared when CH closes")
         print(f"[{time.monotonic()-t0:5.1f}s] CH closed -> activity cleared")
 
+        # Pausing with nothing on Discord must still tell the UI (the tray icon
+        # turns grey), even though the activity doesn't change.
+        heard = []
+        eng.changed.connect(lambda: heard.append(1))
+        eng.set_paused(True)
+        assert heard, "pausing with Clone Hero closed didn't notify the UI"
+        heard.clear()
+        eng.set_paused(False)
+        assert heard, "resuming with Clone Hero closed didn't notify the UI"
+        print(f"[{time.monotonic()-t0:5.1f}s] pause/resume with CH closed -> UI notified")
+
         # Test Mode: no Clone Hero running; a short scripted run of a built-in song.
         from chpresence import samples
         samples.TEST_MENU_SECONDS = 2.0

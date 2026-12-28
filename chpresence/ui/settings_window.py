@@ -9,6 +9,7 @@ pane that shows the live card plus a sample of each phase.
 from __future__ import annotations
 
 import copy
+import html
 import os
 import sys
 import tempfile
@@ -73,7 +74,6 @@ from .widgets import (
 )
 
 DEV_PORTAL = "https://discord.com/developers/applications"
-RELEASES_URL = f"{REPO_URL}/releases"
 MODIFIER_TIP = "One of Clone Hero's song modifiers for this instrument"
 
 # (label, phase) for the Card page's text tabs and the preview captions.
@@ -120,8 +120,9 @@ class SettingsWindow(QWidget):
         self.setObjectName("Root")
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icons.app_icon())
-        self.resize(1280, 820)
         self.setMinimumSize(1080, 620)
+        screen = self.screen().availableGeometry()      # don't open larger than the screen
+        self.resize(min(1380, screen.width() - 40), min(920, screen.height() - 60))
         self._building = True           # suppresses saves while widgets are created
         self._preset_rows: dict[str, tuple[QComboBox, QLineEdit, QLabel, QLabel]] = {}
 
@@ -732,9 +733,10 @@ class SettingsWindow(QWidget):
         # README.md carries the same caution under Getting Started.
         lay.addWidget(notice(
             "Before You Start",
-            f"Only use a copy of {APP_NAME} you trust: {link(RELEASES_URL, 'the official release')} or "
-            "your own build. You are responsible for your Discord application. Never share its Client "
-            "Secret or Bot Token."))
+            "A Discord application belongs to your account, and Discord holds you responsible for how "
+            "it's used. Any program you give its ID to can put text, images and links on your profile in "
+            "its name. Only do this with software you trust, and never share a Client Secret or Bot "
+            "Token: those let others act as your application."))
         lay.addSpacing(4)
         form = _form()
         self.client_id = self._line("discord_client_id", "e.g. 1234567890123456789")
@@ -1025,7 +1027,9 @@ class SettingsWindow(QWidget):
             self.row_discord.set(C["bad"], f"Check your Application ID.{reason}", "Fix")
         else:
             self.row_discord.set(C["faint"], "Waiting for Discord…")
-        self.discord_label.setText(self.row_discord.detail.text())
+        colour = {"connected": C["ok"], "error": C["bad"]}.get(state, C["dim"])
+        text = html.escape(self.row_discord.detail.text()).replace("\n", "<br>")
+        self.discord_label.setText(f"<span style='color:{colour}'>{text}</span>")
 
     def _refresh_clone_hero_row(self) -> None:
         engine = self.engine

@@ -80,6 +80,7 @@ class Engine(QObject):
         self._live_now = 0.0
         self.discord: dict = {"state": "idle"}
         self._primed = False
+        self._paused_seen = bool(self.cfg.get("paused"))
 
         self.worker = PresenceWorker(on_status=self.discordStatus.emit)
         self.discordStatus.connect(self._on_discord)
@@ -114,6 +115,16 @@ class Engine(QObject):
         self._ini_mtime = None           # data folder may have changed
         self._live_now = time.time()
         self.poll(force=True)
+        self._announce_pause()
+
+    def _announce_pause(self) -> None:
+        """Pausing with nothing on Discord (Clone Hero closed) leaves the
+        activity unchanged, so poll() stays silent. The tray icon and Status
+        page still need to hear about it."""
+        paused = bool(self.cfg.get("paused"))
+        if paused != self._paused_seen:
+            self._paused_seen = paused
+            self.changed.emit()
 
     # ------------------------------------------------------------------
     def poll(self, force: bool = False) -> None:
@@ -422,6 +433,7 @@ class Engine(QObject):
         if self.cfg.set("paused", bool(paused)):
             self._save_cfg()
         self.poll(force=True)
+        self._announce_pause()
 
     def can_edit_ch_settings(self) -> bool:
         return self.proc is None and bool(self.data_dir)

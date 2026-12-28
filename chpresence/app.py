@@ -138,7 +138,7 @@ class TrayApp:
             return "Discord: Setup Needed"
         if discord == "error":
             return "Discord: Check Your Application ID"
-        return "Discord: Waiting for the Discord App"
+        return "Discord: Waiting"
 
     @staticmethod
     def _sharing_text(state, paused: bool, testing: bool) -> str:

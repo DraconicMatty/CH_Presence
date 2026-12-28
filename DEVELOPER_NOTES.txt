@@ -205,9 +205,11 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     tables); never rewrite text the user typed. Each card line's default must
     be its first preset.
   - Interface text: Title Case for headings, buttons, labels, menu items and
-    preset text; sentence case for explanations, kept to a sentence or two
-    (owner's request). The AI disclosure lives in licenses.AI_DISCLOSURE and
-    README.md; keep the two in step.
+    preset text; sentence case for explanations. Brevity is an owner's
+    request made twice: an explanation is one short sentence, or left out when
+    the control speaks for itself. Pages have no subtitles. The same goes for
+    README.md and the other GitHub docs. The AI disclosure lives in
+    licenses.AI_DISCLOSURE and README.md; keep the two in step.
   - Not drum-specific: modifiers come from chdata.modifier_choices(instrument)
     (drums vs guitar lists from the CH manual) for the fixed part and Test
     mode; previews follow Test mode's song AND part.

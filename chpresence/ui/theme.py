@@ -25,6 +25,7 @@ C = {
     "ok": "#4ED36A",
     "bad": "#E5484D",
     "warn": "#F2A03D",
+    "warn_line": "#6B4C26",        # a muted amber for the border of caution boxes
     # Discord's own dark-theme card colours, for the preview only
     "dc_bg": "#111214",
     "dc_card": "#232428",
@@ -89,6 +90,8 @@ QToolTip {{ background: {C['raised']}; color: {C['text']}; border: 1px solid {C[
 
 /* surfaces */
 #Card {{ background: {C['panel']}; border: 1px solid {C['line']}; border-radius: 10px; }}
+#Notice {{ background: {C['panel']}; border: 1px solid {C['warn_line']}; border-radius: 10px; }}
+#NoticeTitle {{ color: {C['warn']}; font-weight: 600; }}
 #Option {{ background: {C['panel']}; border: 1px solid {C['line']}; border-radius: 10px; }}
 #Option:hover {{ border-color: {C['line_strong']}; }}
 #Option[selected="true"] {{ border: 2px solid {C['accent']}; background: {C['raised']}; }}

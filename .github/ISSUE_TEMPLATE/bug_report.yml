@@ -7,50 +7,39 @@ body:
     id: what
     attributes:
       label: What Happened
-      description: What you expected Discord (or the app) to show, and what it actually showed.
+      description: What you expected, and what you saw instead.
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
       label: Steps to Reproduce
-      description: |
-        The exact steps: what you did in Clone Hero (song, menu, results screen),
-        which Card lines you use, and whether Export Current Song
-        is on. A screenshot of the Status page helps.
+      description: A screenshot of the Status page helps.
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: CH Presence Version
-      description: The release or commit hash (Settings → About shows the version).
+      description: Shown on the About page.
     validations:
       required: true
   - type: input
     id: ch_version
     attributes:
       label: Clone Hero Version
-      description: e.g. v1.1.0.6085 (shown on Clone Hero's title screen), and standalone or installed.
+      description: Shown on Clone Hero's title screen.
     validations:
       required: true
   - type: input
     id: os
     attributes:
       label: Operating System
-      description: e.g. Windows 11, macOS 14, Ubuntu 24.04.
     validations:
       required: true
-  - type: input
-    id: python
-    attributes:
-      label: Python Version
-      description: Output of `python --version`. Leave blank if running a built binary.
   - type: textarea
     id: logs
     attributes:
       label: Log Output
-      description: |
-        Relevant lines from CHPresence.log (Settings → General → Open Log).
-        Check it for anything you'd rather not share before pasting.
+      description: From General → Open Log. Check it before pasting.
       render: shell

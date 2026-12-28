@@ -1,24 +1,15 @@
 # Description
 
-Summarise what this change does and why. Reference any related issue.
-
-Related issue:
+What this changes and why. Related issue:
 
 # Test Plan
 
-How was this change tested? Cite the test scripts, and any real Clone Hero
-version or Discord client the change was verified against.
-
-- [ ]
+How it was tested.
 
 # Checklist
 
-- [ ] Conventions in `CONTRIBUTING.md` followed
-- [ ] App launches; `tools/test_core.py`, `tools/test_ipc.py` and `tools/e2e.py`
-      pass; `python -m ruff check .` is clean
-- [ ] Changes to Clone Hero file parsing have a matching fixture and assertion
-      under `tools/`
-- [ ] Settings changes go through `chpresence/config.py` (no registry use)
-- [ ] Any new third-party code, asset or dependency is MIT-compatible and
-      listed in `chpresence/licenses.py`, `LICENSES/` and the README
+- [ ] Follows `CONTRIBUTING.md`
+- [ ] App launches, tests pass, `ruff` is clean
+- [ ] Parsing changes have a fixture and assertion
+- [ ] New third-party code or assets are MIT-compatible and credited
 - [ ] AI assistance, if used, is mentioned above

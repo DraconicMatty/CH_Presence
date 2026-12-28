@@ -131,7 +131,7 @@ class PreviewCard(QWidget):
         images.updated.connect(self.update)
         self.activity: dict | None = None
         self.app_name = "Clone Hero"
-        self.empty_text = "Nothing is shown on your profile right now."
+        self.empty_text = "Nothing is shared right now."
         self.show_member = show_member
         self._set_at = time.time()
         self._large_rect = QRectF()

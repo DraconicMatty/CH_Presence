@@ -18,20 +18,17 @@ AI_DISCLOSURE = ("CH Presence was made with AI coding assistance, and directed a
 THIRD_PARTY: list[tuple[str, str, str, str]] = [
     ("Qt 6 and Qt for Python (PySide6, Shiboken6)",
      "LGPL-3.0-only", "LGPL-3.0.txt",
-     "The GUI toolkit, used under the LGPL v3 (which builds on the GPL v3, also included). "
-     "The unmodified Qt libraries are loaded dynamically, and this app's full source and build "
-     "scripts are published, so you can rebuild it against a modified Qt. "
+     "The GUI toolkit. Used unmodified and loaded as separate libraries, so you can rebuild this "
+     "app against your own Qt. "
      "Qt's source: https://download.qt.io/official_releases/QtForPython/ "
-     "Libraries Qt itself includes: https://doc.qt.io/qt-6/licenses-used-in-qt.html"),
+     "Licenses used in Qt: https://doc.qt.io/qt-6/licenses-used-in-qt.html"),
     ("GNU General Public License v3", "GPL-3.0", "GPL-3.0.txt",
-     "Accompanies the LGPL v3 text, as the LGPL requires."),
+     "Included with the LGPL v3, which builds on it."),
     ("Python", "PSF-2.0", "Python.txt",
-     "The interpreter and standard library, bundled in the standalone builds. The file also "
-     "carries the licenses of software Python includes, such as OpenSSL (Apache-2.0) and "
-     "libffi (MIT)."),
-    ("psutil", "BSD-3-Clause", "psutil.txt", "Finds the running Clone Hero process."),
+     "The interpreter and standard library. Includes OpenSSL (Apache-2.0) and libffi (MIT)."),
+    ("psutil", "BSD-3-Clause", "psutil.txt", "Finds the Clone Hero process."),
     ("PyInstaller Bootloader", "GPL-2.0 + Bootloader Exception", "PyInstaller.txt",
-     "Packs the standalone builds. The exception allows distributing the result under any license."),
+     "Packs the builds. Its exception allows any license for the result."),
 ]
 
 

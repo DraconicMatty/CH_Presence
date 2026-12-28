@@ -44,6 +44,25 @@ def hint(text: str) -> QLabel:
     return label
 
 
+def notice(title: str, text: str) -> QFrame:
+    """A caution box: an amber title over a short rich-text explanation."""
+    box = QFrame()
+    box.setObjectName("Notice")
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(16, 12, 16, 12)
+    lay.setSpacing(4)
+    heading = QLabel(title)
+    heading.setObjectName("NoticeTitle")
+    body = QLabel(text)
+    body.setObjectName("Dim")
+    body.setWordWrap(True)
+    body.setTextFormat(Qt.RichText)
+    body.setOpenExternalLinks(True)
+    lay.addWidget(heading)
+    lay.addWidget(body)
+    return box
+
+
 def link(url: str, text: str | None = None) -> str:
     """An accent-coloured HTML link for rich-text labels."""
     return f"<a href='{url}' style='color:{C['accent']}'>{text or url}</a>"
@@ -124,7 +143,7 @@ class FieldButton(QToolButton):
             action = submenu.addAction(f"{{{name}}}   {description}")
             action.triggered.connect(lambda _=False, n=name: self._insert(target, n))
         menu.addSeparator()
-        tip = menu.addAction("Tip: [ · {difficulty}] hides when the field is empty")
+        tip = menu.addAction("[ · {field}] hides when the field is empty")
         tip.setEnabled(False)
         self.setMenu(menu)
 

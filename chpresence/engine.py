@@ -430,9 +430,9 @@ class Engine(QObject):
         """Turn on Export Current Song (and optionally set the format). Returns
         an error string, or "" on success."""
         if self.proc is not None:
-            return "Close Clone Hero first: it keeps its settings in memory and would undo this."
+            return "Close Clone Hero first, or it will undo this change."
         if not self.data_dir:
-            return "Clone Hero's data folder hasn't been found yet."
+            return "Clone Hero's folder hasn't been found yet."
         upd = {"song_export": "1" if enable else "0"}
         if fmt is not None:
             upd["custom_song_export"] = fmt

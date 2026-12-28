@@ -34,39 +34,39 @@ FIELDS: list[tuple[str, str, str]] = [
     ("Song", "year", "Year"),
     ("Song", "genre", "Genre"),
     ("Song", "charter", "Charter"),
-    ("Song", "playlist", "Playlist / setlist"),
-    ("Song", "source", "Source game/pack, e.g. Rock Band 3 DLC"),
-    ("Song", "length", "Song length, e.g. 4:56"),
+    ("Song", "playlist", "Playlist"),
+    ("Song", "source", "Source, e.g. Rock Band 3 DLC"),
+    ("Song", "length", "Length, e.g. 4:56"),
     ("Progress (Live)", "time", "Elapsed / total, e.g. 1:23 / 4:56"),
-    ("Progress (Live)", "progress", "Percent through the song, e.g. 28%"),
-    ("Progress (Live)", "elapsed", "Time elapsed, e.g. 1:23"),
-    ("Progress (Live)", "remaining", "Time left, e.g. 3:33"),
+    ("Progress (Live)", "progress", "Percent, e.g. 28%"),
+    ("Progress (Live)", "elapsed", "Elapsed, e.g. 1:23"),
+    ("Progress (Live)", "remaining", "Remaining, e.g. 3:33"),
     ("Your Part", "instrument", "Instrument, e.g. Pro Drums"),
     ("Your Part", "difficulty", "Difficulty, e.g. Expert"),
     ("Your Part", "modifiers", "Modifiers, e.g. 2x Kick"),
-    ("Your Part", "speed", "Song speed, only when not 100%, e.g. 75%"),
+    ("Your Part", "speed", "Speed if not 100%, e.g. 75%"),
     ("Your Part", "profile", "Profile name"),
-    ("Previous Best", "best_accuracy", "Your saved best %, e.g. 97%"),
-    ("Previous Best", "best_score", "Your saved best score, e.g. 412,880"),
-    ("Previous Best", "best_stars", "Your saved best stars, e.g. ★★★★★"),
-    ("Previous Best", "plays", "Times you've played this song"),
+    ("Previous Best", "best_accuracy", "Best %, e.g. 97%"),
+    ("Previous Best", "best_score", "Best score, e.g. 412,880"),
+    ("Previous Best", "best_stars", "Best stars, e.g. ★★★★★"),
+    ("Previous Best", "plays", "Times played"),
     ("Results", "accuracy", "Notes hit %, e.g. 98.2%"),
     ("Results", "score", "Score, e.g. 436,120"),
-    ("Results", "stars", "Stars as ★★★★★"),
+    ("Results", "stars", "Stars, e.g. ★★★★★"),
     ("Results", "stars_n", "Stars as a number"),
     ("Results", "fc", "\"FC\" on a full combo"),
-    ("Results", "new_best", "\"New Best!\" when you beat your saved best"),
-    ("Results", "best_delta", "How much you beat it by, e.g. +23,240"),
+    ("Results", "new_best", "\"New Best!\" on a new best"),
+    ("Results", "best_delta", "Margin over your best, e.g. +23,240"),
     ("Results", "notes", "Notes hit / total, e.g. 992/1,029"),
     ("Results", "streak", "Best streak"),
-    ("Results", "mode", "Game mode, e.g. Quickplay, Practice"),
+    ("Results", "mode", "Game mode, e.g. Quickplay"),
     ("Session", "last_song", "Previous song"),
     ("Session", "last_artist", "Previous artist"),
-    ("Session", "last_accuracy", "Previous song's notes hit %"),
-    ("Session", "last_score", "Previous song's score"),
-    ("Session", "session_songs", "Songs finished since Clone Hero started"),
-    ("Session", "session_time", "Time since Clone Hero started (live)"),
-    ("Session", "library", "Songs in your library, e.g. 15,213"),
+    ("Session", "last_accuracy", "Previous notes hit %"),
+    ("Session", "last_score", "Previous score"),
+    ("Session", "session_songs", "Songs played this session"),
+    ("Session", "session_time", "Session time"),
+    ("Session", "library", "Library size, e.g. 15,213"),
 ]
 
 KNOWN_FIELDS = frozenset(f for _g, f, _d in FIELDS)
@@ -204,15 +204,12 @@ def problems(template: str) -> list[str]:
     out = []
     for name in dict.fromkeys(_FIELD.findall(template)):
         if name not in KNOWN_FIELDS:
-            out.append(f"{{{name}}} isn't a field, so it shows as typed. "
-                       "The { } button lists the fields.")
+            out.append(f"{{{name}}} isn't a field.")
     rest = _FIELD.sub("", template)
     if "}{" in rest:
-        out.append(f'"}}{wj}{{" looks like a typo for "]{wj}[" (end one optional part, '
-                   "start the next), so it's left out.")
+        out.append(f'"}}{wj}{{" is ignored. Did you mean "]{wj}["?')
     elif "{" in rest or "}" in rest:
-        out.append('A stray "{" or "}" is left out. Fields look like {song}; '
-                   "optional parts use [square brackets].")
+        out.append('A stray "{" or "}" is ignored.')
     depth = unopened = 0
     for ch in template:
         if ch == "[":
@@ -223,7 +220,7 @@ def problems(template: str) -> list[str]:
             else:
                 unopened += 1
     if depth:
-        out.append('A "[" is never closed with "]", so it shows as plain text.')
+        out.append('A "[" is never closed.')
     if unopened:
-        out.append('A "]" has no "[" before it, so it shows as plain text.')
+        out.append('A "]" has no "[" before it.')
     return out

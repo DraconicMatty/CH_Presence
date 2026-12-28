@@ -56,7 +56,7 @@ class LicensesDialog(QDialog):
 
         # (name, license id, path to the text, note)
         self._entries: list[tuple[str, str, str, str]] = [
-            (APP_NAME, "MIT", licenses.project_license_path(), "This app. Free software under the MIT License.")]
+            (APP_NAME, "MIT", licenses.project_license_path(), "This app.")]
         for name, license_id, filename, note in licenses.THIRD_PARTY:
             self._entries.append((name, license_id, os.path.join(licenses.licenses_dir(), filename), note))
 
@@ -65,7 +65,7 @@ class LicensesDialog(QDialog):
         root.setSpacing(14)
         heading = QLabel("Open-Source Licenses")
         heading.setObjectName("PageTitle")
-        intro = QLabel(f"{APP_NAME} is open source, and its standalone builds include the components below.")
+        intro = QLabel(f"{APP_NAME} and the components bundled with it.")
         intro.setObjectName("PageSub")
         intro.setWordWrap(True)
         root.addWidget(heading)

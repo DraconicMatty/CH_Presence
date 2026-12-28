@@ -68,10 +68,12 @@ from .widgets import (
     fill_modifiers,
     hint,
     link,
+    notice,
     section,
 )
 
 DEV_PORTAL = "https://discord.com/developers/applications"
+RELEASES_URL = f"{REPO_URL}/releases"
 MODIFIER_TIP = "One of Clone Hero's song modifiers for this instrument"
 
 # (label, phase) for the Card page's text tabs and the preview captions.
@@ -259,8 +261,7 @@ class SettingsWindow(QWidget):
 
     # ---------------------------------------------------------------- Status
     def _status_page(self) -> QWidget:
-        page, lay = self._page("Status", f"While {APP_NAME} is running, your Clone Hero activity "
-                                         "is shared to Discord.")
+        page, lay = self._page("Status")
         self.row_discord = StatusRow("Discord")
         self.row_discord.button.clicked.connect(lambda: self.show_page("Discord"))
         self.row_ch = StatusRow("Clone Hero")
@@ -276,9 +277,6 @@ class SettingsWindow(QWidget):
         for row in (self.row_discord, self.row_ch, self.row_export, self.row_cache, self.row_scores,
                     self.row_now):
             lay.addWidget(row)
-        lay.addSpacing(4)
-        lay.addWidget(hint("Clone Hero reports your instrument, difficulty, modifiers and score only when "
-                           "a song ends. Until then, the card shows your last part."))
         lay.addStretch(1)
         return page
 
@@ -292,8 +290,7 @@ class SettingsWindow(QWidget):
         title = QLabel("Test Mode")
         title.setObjectName("CardTitle")
         lay.addWidget(title)
-        lay.addWidget(hint("Plays a built-in song through your card on Discord: browsing, the song, then a "
-                           "100% result. Clone Hero isn't needed, and it stops by itself."))
+        lay.addWidget(hint("Runs a built-in song on your Discord card. Clone Hero isn't needed."))
 
         saved = self.cfg.get("test") or {}
         self.test_song = NoWheelComboBox()
@@ -391,26 +388,22 @@ class SettingsWindow(QWidget):
         if engine.discord.get("state") == "connected":
             self.test_status.setText(label)
         else:
-            self.test_status.setText(f"{label}  ·  Preview only: Discord isn't connected.")
+            self.test_status.setText(f"{label}  ·  Discord isn't connected.")
         self.row_now.detail.setText(f"Test Mode: {label}.")       # ticks along with the run
         if not self._test_timer.isActive():
             self._test_timer.start()
 
     # ---------------------------------------------------------------- Card
     def _card_page(self) -> QWidget:
-        page, lay = self._page("Card", "Choose how your activity looks on Discord.")
+        page, lay = self._page("Card")
 
         lay.addWidget(section("Activity Type"))
-        lay.addWidget(hint("Discord draws song progress differently for each type."))
         lay.addLayout(self._activity_type_cards())
 
         lay.addWidget(section("Style"))
         lay.addLayout(self._style_form())
-        lay.addWidget(hint("Live fields such as {time} and {progress} are re-sent on this interval. "
-                           "Discord's own timer and progress bar always run smoothly."))
 
         lay.addWidget(section("Text"))
-        lay.addWidget(hint("Each moment in Clone Hero has its own card. Pick one to edit its lines."))
         bar = QFrame()
         bar.setObjectName("SegBar")
         segments = QHBoxLayout(bar)
@@ -432,7 +425,7 @@ class SettingsWindow(QWidget):
         lay.addWidget(self.phase_stack)
 
         lay.addWidget(section("Buttons"))
-        lay.addWidget(hint("Up to two link buttons under your card. Discord shows them to other people only."))
+        lay.addWidget(hint("Links under your card. Only other people see them."))
         lay.addLayout(self._link_buttons_grid())
         lay.addStretch(1)
         return page
@@ -442,12 +435,11 @@ class SettingsWindow(QWidget):
         row.setSpacing(12)
         self.type_cards = {
             "playing": OptionCard("Playing Clone Hero", "playing",
-                                  pros=["Reads as <b>Playing</b> Clone Hero",
-                                        "A timer counts down the song"],
-                                  cons=["No progress bar. Add {time} or {progress} to a line instead"]),
+                                  pros=["Song timer"],
+                                  cons=["No progress bar"]),
             "listening": OptionCard("Listening to Clone Hero", "listening",
-                                    pros=["A progress bar with the song's times"],
-                                    cons=["Reads as <b>Listening to</b> Clone Hero"]),
+                                    pros=["Progress bar"],
+                                    cons=["Says \u201cListening to\u201d"]),
         }
         group = QButtonGroup(self)
         current = self.cfg.get("activity_type", "playing")
@@ -465,22 +457,24 @@ class SettingsWindow(QWidget):
         self._relabel_status_combo()
         form.addRow("Status Line", self.status_combo)
         large = self._combo("large_image", [
-            ("Album Art (Found Online)", "album"),
-            ("Source Icon (Game or Pack)", "source"),
+            ("Album Art", "album"),
+            ("Source Icon", "source"),
             ("Clone Hero Icon", "clonehero"),
             ("Custom Image", "custom"),
             ("None", "none"),
         ])
         form.addRow("Big Image", large)
-        custom_url = self._line("custom_image_url", "https://… (a public PNG, JPG or GIF)")
+        custom_url = self._line("custom_image_url", "https://… (PNG, JPG or GIF)")
         form.addRow("Image URL", custom_url)
         form.addRow("Small Image", self._combo("small_image", [
-            ("Instrument Badge (Needs the Icon Pack)", "instrument"),
-            ("Source Icon (Game or Pack)", "source"),
+            ("Instrument Badge", "instrument"),
+            ("Source Icon", "source"),
             ("None", "none"),
         ]))
         form.addRow("", self._check("show_progress", "Show Song Progress"))
-        form.addRow("Live Refresh", self._spin("live_refresh_seconds", 5, 120, " seconds"))
+        refresh = self._spin("live_refresh_seconds", 5, 120, " seconds")
+        refresh.setToolTip("How often {time} and {progress} update")
+        form.addRow("Live Refresh", refresh)
 
         def sync_custom_url() -> None:      # the URL only matters for "Custom Image"
             form.setRowVisible(custom_url, large.currentData() == "custom")
@@ -524,7 +518,7 @@ class SettingsWindow(QWidget):
         combo.addItem(presets.CUSTOM, None)
 
         edit = QLineEdit(current)
-        edit.setPlaceholderText("Text and {fields}. [Optional parts] hide when empty")
+        edit.setPlaceholderText("Text, {fields} and [optional parts]")
         editor = QWidget()
         editor_row = QHBoxLayout(editor)
         editor_row.setContentsMargins(0, 0, 0, 0)
@@ -595,7 +589,7 @@ class SettingsWindow(QWidget):
             if text:
                 example.setText(("Hover shows: " if is_hover else "Shows: ") + text)
             else:
-                example.setText("Shows nothing, so this line is left out.")
+                example.setText("Shows nothing.")
             issues = problems(template)
             warning.setText("\n".join(issues))
             warning.setVisible(bool(issues))
@@ -612,7 +606,7 @@ class SettingsWindow(QWidget):
             label.setPlaceholderText("Label")
             label.setMaxLength(32)              # Discord's limit
             url = QLineEdit(saved.get("url", ""))
-            url.setPlaceholderText("https://… ({fields} allowed)")
+            url.setPlaceholderText("https://…")
             enabled.toggled.connect(lambda on, i=n: self._set_link_button(i, "enabled", bool(on)))
             label.textChanged.connect(lambda text, i=n: self._set_link_button(i, "label", text))
             url.textChanged.connect(lambda text, i=n: self._set_link_button(i, "url", text))
@@ -644,8 +638,7 @@ class SettingsWindow(QWidget):
 
     # ---------------------------------------------------------------- Clone Hero
     def _clone_hero_page(self) -> QWidget:
-        page, lay = self._page("Clone Hero", "Where Clone Hero keeps its files, and what the card shows "
-                                             "between results.")
+        page, lay = self._page("Clone Hero")
 
         lay.addWidget(section("Data Folder"))
         self.ch_dir_label = QLabel()
@@ -662,8 +655,7 @@ class SettingsWindow(QWidget):
         row.addWidget(choose)
         row.addWidget(detect)
         lay.addLayout(row)
-        lay.addWidget(hint("The folder with Clone Hero's settings.ini. It's found automatically while "
-                           "Clone Hero is running."))
+        lay.addWidget(hint("Found automatically while Clone Hero runs."))
 
         lay.addWidget(section("Export Current Song"))
         self.export_label = QLabel()
@@ -677,19 +669,18 @@ class SettingsWindow(QWidget):
         self.btn_default_fmt = QPushButton("Restore Default Format")
         self.btn_default_fmt.clicked.connect(lambda: self._set_format(chdata.DEFAULT_EXPORT_FORMAT))
         lay.addLayout(_button_row(self.btn_export_on, self.btn_enhanced, self.btn_default_fmt))
-        lay.addWidget(hint("Clone Hero writes the current song to currentsong.txt only while this is on. "
-                           "The enhanced format adds album, year and length. These buttons edit "
-                           "settings.ini, so close Clone Hero first."))
+        lay.addWidget(hint("Needed to detect songs. Enhanced adds album, year and length. "
+                           "Close Clone Hero before changing it."))
 
         lay.addWidget(section("Instrument and Difficulty"))
-        lay.addWidget(hint("Clone Hero reports your part only when a song ends. Until then, show:"))
+        lay.addWidget(hint("Clone Hero reports your part when a song ends. Until then, show:"))
         lay.addLayout(self._part_source_rows())
 
         lay.addWidget(section("Local Multiplayer"))
         form = _form()
         form.addRow("Your Profile", self._line("profile_name", "First Local Player"))
         lay.addLayout(form)
-        lay.addWidget(hint("Whose results to show when several people play."))
+        lay.addWidget(hint("Whose results to show."))
         lay.addStretch(1)
         return page
 
@@ -737,8 +728,14 @@ class SettingsWindow(QWidget):
 
     # ---------------------------------------------------------------- Discord
     def _discord_page(self) -> QWidget:
-        page, lay = self._page("Discord", "Rich Presence needs a free Discord application. Its name is "
-                                          "what your profile shows.")
+        page, lay = self._page("Discord")
+        # README.md carries the same caution under Getting Started.
+        lay.addWidget(notice(
+            "Before You Start",
+            f"Only use a copy of {APP_NAME} you trust: {link(RELEASES_URL, 'the official release')} or "
+            "your own build. You are responsible for your Discord application. Never share its Client "
+            "Secret or Bot Token."))
+        lay.addSpacing(4)
         form = _form()
         self.client_id = self._line("discord_client_id", "e.g. 1234567890123456789")
         form.addRow("Application ID", self.client_id)
@@ -750,12 +747,10 @@ class SettingsWindow(QWidget):
 
         lay.addWidget(section("1. Create Your Discord Application"))
         lay.addWidget(_steps([
-            f"Open the {link(DEV_PORTAL, 'Discord Developer Portal')} and log in.",
-            "Click <b>New Application</b>, name it <b>Clone Hero</b>, and click <b>Create</b>. "
-            "The name is what your profile shows.",
-            "On <b>General Information</b>, copy the <b>Application ID</b> and paste it above.",
-            "In the Discord desktop app, make sure <b>User Settings → Activity Privacy → "
-            "Share my activity</b> is on.",
+            f"Open the {link(DEV_PORTAL, 'Discord Developer Portal')}.",
+            "Click <b>New Application</b> and name it <b>Clone Hero</b>.",
+            "Copy the <b>Application ID</b> and paste it above.",
+            "In Discord, turn on <b>User Settings → Activity Privacy → Share my activity</b>.",
         ]))
         portal = QPushButton("Open Developer Portal")
         portal.setObjectName("Primary")
@@ -763,28 +758,23 @@ class SettingsWindow(QWidget):
         lay.addLayout(_button_row(portal))
 
         lay.addWidget(section("2. Instrument Badges (Optional)"))
-        lay.addWidget(hint("The small image on your card comes from pictures stored in your Discord "
-                           "application."))
         lay.addWidget(_steps([
-            "Click <b>Save Icon Pack…</b> below and choose a folder.",
-            "In the Developer Portal, open your application and go to <b>Rich Presence → Art Assets</b>.",
-            "Click <b>Add Image(s)</b>, select all ten PNGs, and keep their names as they are.",
-            "Click <b>Save Changes</b>. New images can take up to 15 minutes to appear.",
+            "Click <b>Save Icon Pack…</b> below.",
+            "In the Developer Portal, open <b>Rich Presence → Art Assets</b>.",
+            "Click <b>Add Image(s)</b> and add all ten. Keep their names.",
+            "Click <b>Save Changes</b>. Images can take 15 minutes to appear.",
         ]))
         pack = QPushButton("Save Icon Pack…")
         pack.clicked.connect(self._save_icon_pack)
         lay.addLayout(_button_row(pack))
         lay.addWidget(self._check("use_art_assets", "Show Instrument Badges"))
 
-        lay.addWidget(section("3. Album Art From Your Song Folders (Experimental)"))
-        lay.addWidget(hint("Discord can only show images from the web. CH Presence can post a song's "
-                           "album.png to a private channel you own and show it from there, one image per "
-                           "new song. Other songs use the online lookup."))
+        lay.addWidget(section("3. Local Album Art (Experimental)"))
+        lay.addWidget(hint("Posts each song's cover to a private channel you own, so Discord can show it."))
         lay.addWidget(_steps([
-            "In a server you own, open a text channel's settings and go to <b>Integrations → Webhooks → "
-            "New Webhook</b>.",
+            "In a server you own, open a channel's settings: <b>Integrations → Webhooks → New Webhook</b>.",
             "Click <b>Copy Webhook URL</b> and paste it below.",
-            "Tick <b>Use Album Art From Song Folders</b>, then press <b>Send Test Image</b>.",
+            "Tick <b>Use Local Album Art</b>, then press <b>Send Test Image</b>.",
         ]))
         self.webhook = QLineEdit((self.cfg.get("local_art") or {}).get("webhook_url", ""))
         self.webhook.setPlaceholderText("https://discord.com/api/webhooks/…")
@@ -802,13 +792,12 @@ class SettingsWindow(QWidget):
         self.webhook_test = QPushButton("Send Test Image")
         self.webhook_test.clicked.connect(self._test_webhook)
         test_row = QHBoxLayout()
-        test_row.addWidget(self._check("local_art.enabled", "Use Album Art From Song Folders"))
+        test_row.addWidget(self._check("local_art.enabled", "Use Local Album Art"))
         test_row.addStretch(1)
         test_row.addWidget(self.webhook_test)
         lay.addLayout(test_row)
         self.webhook_status = hint("")
         lay.addWidget(self.webhook_status)
-        lay.addWidget(hint("Keep the webhook URL private: anyone who has it can post in that channel."))
         self.engine.webhookTested.connect(self._on_webhook_tested)
         self._update_webhook_ui()
         lay.addStretch(1)
@@ -823,9 +812,9 @@ class SettingsWindow(QWidget):
         valid = localart.valid_webhook(url)
         self.webhook_test.setEnabled(valid)
         if url and not valid:
-            self.webhook_status.setText("That doesn't look like a Discord webhook URL.")
-        elif not url:
-            self.webhook_status.setText("")
+            self.webhook_status.setText("Not a Discord webhook URL.")
+        else:
+            self.webhook_status.setText("Keep the webhook URL private.")
 
     def _test_webhook(self) -> None:
         path = os.path.join(tempfile.gettempdir(), "chpresence-webhook-test.png")
@@ -837,15 +826,14 @@ class SettingsWindow(QWidget):
     def _on_webhook_tested(self, url: str) -> None:
         self.webhook_test.setEnabled(localart.valid_webhook(self.webhook.text().strip()))
         if url:
-            self.webhook_status.setText(f"<span style='color:{C['ok']}'>Test image posted.</span> "
-                                        "Check the channel to see it.")
+            self.webhook_status.setText(f"<span style='color:{C['ok']}'>Test image posted.</span>")
         else:
-            self.webhook_status.setText(f"<span style='color:{C['bad']}'>The test image couldn't be "
-                                        "posted.</span> Check the URL and your internet connection.")
+            self.webhook_status.setText(f"<span style='color:{C['bad']}'>Couldn't post.</span> "
+                                        "Check the URL and your connection.")
 
     # ---------------------------------------------------------------- General
     def _general_page(self) -> QWidget:
-        page, lay = self._page("General", "Startup and files.")
+        page, lay = self._page("General")
 
         lay.addWidget(section("Startup"))
         self.autostart = QCheckBox("Start With Windows" if sys.platform == "win32" else "Open at Login")
@@ -866,7 +854,7 @@ class SettingsWindow(QWidget):
         log_file.clicked.connect(lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(os.path.join(state_dir(), "CHPresence.log"))))
         lay.addLayout(_button_row(folder, log_file))
-        lay.addWidget(hint(f"Settings are saved to {self.cfg.path}"))
+        lay.addWidget(hint(self.cfg.path))
         lay.addStretch(1)
         return page
 
@@ -904,7 +892,6 @@ class SettingsWindow(QWidget):
         lay.addLayout(_button_row(repo, third_party))
 
         lay.addWidget(section("License"))
-        lay.addWidget(hint(f"{APP_NAME} is free, open-source software released under the MIT License."))
         license_text = QLabel(licenses.project_license_text())
         license_text.setObjectName("Dim")
         license_text.setWordWrap(True)
@@ -920,13 +907,11 @@ class SettingsWindow(QWidget):
         lay.addWidget(hint(licenses.AI_DISCLOSURE))
 
         lay.addWidget(section("Privacy"))
-        lay.addWidget(hint(f"{APP_NAME} only reads Clone Hero's files. The one exception is settings.ini, and "
-                           "only when you press a button on the Clone Hero page. Album art lookups send "
-                           "just the artist and song title to iTunes and Deezer."))
+        lay.addWidget(hint("Clone Hero's files are only read; settings.ini changes only when you press a "
+                           "button. Album art lookups send the artist and song title to iTunes and Deezer."))
 
         lay.addWidget(section("Trademarks"))
-        lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero or Discord. Both names are "
-                           "trademarks of their respective owners."))
+        lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero or Discord."))
         lay.addStretch(1)
         return page
 
@@ -949,7 +934,7 @@ class SettingsWindow(QWidget):
         heading = QLabel("Preview")
         heading.setObjectName("PageTitle")
         lay.addWidget(heading)
-        lay.addWidget(hint("Samples use your Test Mode song. Hover an image for its text."))
+        lay.addWidget(hint("Samples use your Test Mode song."))
         self.images = ImageCache(self)
         self.cards: dict[str, PreviewCard] = {}
         for caption, key in (("Live on Discord", "live"), *PHASES):
@@ -982,8 +967,7 @@ class SettingsWindow(QWidget):
             state, extras = samples.sample(phase, now, art_url=art, library=library,
                                            source_icon_url=source_icon, song=song, part=self._sample_part())
             card = self.cards[phase]
-            card.empty_text = ("Browsing isn't shared (turned off on the Card page)." if phase == "menu"
-                               else "Nothing would be shown.")
+            card.empty_text = "Browsing isn't shared." if phase == "menu" else "Nothing to show."
             card.set_activity(presence.build_activity(settings, state, extras, now))
             card.updateGeometry()
         live.updateGeometry()
@@ -1004,9 +988,9 @@ class SettingsWindow(QWidget):
         if self.cfg.get("paused"):
             return "Sharing is paused."
         if not self.cfg.get("discord_client_id"):
-            return "Add your Application ID on the Discord page to start sharing."
+            return "Add your Application ID to start sharing."
         if self.engine.proc is None:
-            return "Clone Hero isn't running, so nothing is shared."
+            return "Clone Hero isn't running."
         return "Nothing is shared right now."
 
     # ---------------------------------------------------------------- status refresh
@@ -1035,12 +1019,12 @@ class SettingsWindow(QWidget):
             detail = f"Connected as {discord.get('user') or 'you'}."
             self.row_discord.set(C["ok"], f"{detail}\n{message}" if message else detail)
         elif state == "no_client_id":
-            self.row_discord.set(C["warn"], "Add your Application ID to get started.", "Set Up")
+            self.row_discord.set(C["warn"], "Add your Application ID.", "Set Up")
         elif state == "error":
-            self.row_discord.set(C["bad"], f"Discord refused the connection: {message}\n"
-                                           "Check your Application ID.", "Fix")
+            reason = f" ({message})" if message else ""
+            self.row_discord.set(C["bad"], f"Check your Application ID.{reason}", "Fix")
         else:
-            self.row_discord.set(C["faint"], "Waiting for the Discord desktop app…")
+            self.row_discord.set(C["faint"], "Waiting for Discord…")
         self.discord_label.setText(self.row_discord.detail.text())
 
     def _refresh_clone_hero_row(self) -> None:
@@ -1051,7 +1035,7 @@ class SettingsWindow(QWidget):
                             f"{'Running' if running else 'Not running'}  ·  {engine.data_dir}", "Change…")
             self.ch_dir_label.setText(engine.data_dir)
         else:
-            not_found = "Not found yet. Start Clone Hero once, or choose its folder."
+            not_found = "Not found. Start Clone Hero, or choose its folder."
             self.row_ch.set(C["warn"], not_found, "Choose…")
             self.ch_dir_label.setText(not_found)
 
@@ -1059,8 +1043,7 @@ class SettingsWindow(QWidget):
         engine = self.engine
         export = engine.export
         can_edit = engine.can_edit_ch_settings()
-        busy_tip = "" if can_edit else ("Close Clone Hero first, or turn it on in Clone Hero's "
-                                        "settings (Streamer section).")
+        busy_tip = "" if can_edit else "Close Clone Hero first, or turn it on in its Streamer Settings"
         if not export.found:
             waiting = "Waiting for Clone Hero's folder."
             self.row_export.set(C["faint"], waiting)
@@ -1068,10 +1051,10 @@ class SettingsWindow(QWidget):
         elif export.enabled:
             kind = ("enhanced" if export.fmt == chdata.ENHANCED_EXPORT_FORMAT
                     else "default" if export.fmt == chdata.DEFAULT_EXPORT_FORMAT else "custom")
-            self.row_export.set(C["ok"], f"On, using the {kind} format.")
-            self.export_label.setText(f"On, using the {kind} format: <code>{export.fmt}</code>")
+            self.row_export.set(C["ok"], f"On ({kind} format).")
+            self.export_label.setText(f"On ({kind} format): <code>{export.fmt}</code>")
         else:
-            consequence = "Clone Hero can't report what you're playing."
+            consequence = "Songs can't be detected."
             self.row_export.set(C["bad"], f"Off. {consequence}", "Turn On", busy_tip, can_edit)
             self.export_label.setText(f"<b>Off.</b> {consequence}")
         editable = can_edit and export.found
@@ -1084,14 +1067,14 @@ class SettingsWindow(QWidget):
     def _refresh_data_rows(self) -> None:
         engine = self.engine
         if engine.index:
-            self.row_cache.set(C["ok"], f"{_count(engine.index.count)} in Clone Hero's song cache.")
+            self.row_cache.set(C["ok"], f"{_count(engine.index.count)}.")
         else:
-            self.row_cache.set(C["faint"], "Clone Hero's song cache isn't loaded yet.")
+            self.row_cache.set(C["faint"], "Not loaded yet.")
         if engine.book:
-            self.row_scores.set(C["ok"], f"Best scores for {_count(len(engine.book.scores))}.")
+            self.row_scores.set(C["ok"], f"{_count(len(engine.book.scores))}.")
             self.row_scores.detail.setToolTip(engine.scores_path)
         else:
-            self.row_scores.set(C["faint"], "No saved scores found yet.")
+            self.row_scores.set(C["faint"], "None found yet.")
 
     def _refresh_sharing_row(self) -> None:
         engine = self.engine
@@ -1105,9 +1088,9 @@ class SettingsWindow(QWidget):
         elif state.phase == "results" and state.result:
             self.row_now.set(C["ok"], f"Results for {state.result.song}.", "Pause")
         elif state.phase == "menu":
-            self.row_now.set(C["accent"], "Browsing Clone Hero's menus.", "Pause")
+            self.row_now.set(C["accent"], "Browsing songs.", "Pause")
         else:
-            self.row_now.set(C["faint"], "Clone Hero isn't running, so nothing is shared.", "Pause")
+            self.row_now.set(C["faint"], "Clone Hero isn't running.", "Pause")
 
     # ---------------------------------------------------------------- actions
     def _toggle_pause(self) -> None:
@@ -1134,8 +1117,8 @@ class SettingsWindow(QWidget):
             if os.path.isfile(os.path.join(candidate, "settings.ini")):
                 self._set_ch_dir(candidate)
                 return
-        QMessageBox.information(self, APP_NAME, "That folder doesn't have Clone Hero's settings.ini.\n\n"
-                                                "Pick Clone Hero's install folder or its data folder.")
+        QMessageBox.information(self, APP_NAME, "No settings.ini in that folder.\n\n"
+                                                "Choose Clone Hero's install or data folder.")
 
     def _set_ch_dir(self, path: str) -> None:
         if self.cfg.set("ch_data_dir", path):
@@ -1149,8 +1132,7 @@ class SettingsWindow(QWidget):
         target = os.path.join(folder, "CH Presence Icon Pack")
         files = icons.save_badges(target)
         QDesktopServices.openUrl(QUrl.fromLocalFile(target))
-        QMessageBox.information(self, APP_NAME, f"Saved {len(files)} images to:\n{target}\n\n"
-                                "Upload them all under Rich Presence → Art Assets, keeping their names.")
+        QMessageBox.information(self, APP_NAME, f"Saved {len(files)} images to:\n{target}")
 
     def _toggle_autostart(self, on: bool) -> None:
         error = autostart.set_enabled(on)

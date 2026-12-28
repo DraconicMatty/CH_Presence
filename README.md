@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.4-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.5-success)](#)
 [![Python](https://img.shields.io/badge/python-≥3.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -177,5 +177,13 @@ Qt is used unmodified and loaded as separate libraries, so you can rebuild the
 app against your own Qt.
 [Qt source](https://download.qt.io/official_releases/QtForPython/) ·
 [Licenses used in Qt](https://doc.qt.io/qt-6/licenses-used-in-qt.html)
+
+### Icons
+
+The Clone Hero icon and source icons on the card are loaded from Clone Hero's
+servers at run time. They belong to their owners, and none are included in
+this repository or the builds. As of December 2026 we found no Clone Hero
+terms that prohibit this. Rights holders who want something changed can
+[open an issue](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/issues).
 
 Not affiliated with or endorsed by Clone Hero or Discord.

@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket. Do not rewrite it in another stack.
 
-State at v0.1.4: everything below is implemented and tested on Windows against
+State at v0.1.5: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Test Mode. Real gameplay can't be run
 in the dev VM (no audio device, so Clone Hero's song scene can't start), so
@@ -244,6 +244,15 @@ CH is closed is safe. Editing while CH runs gets overwritten.
   - Artwork is drawn in code (icons.py). No emoji/font glyphs, no image files
     from elsewhere: everything in the repo must be MIT-compatible. New
     dependencies go in licenses.py + LICENSES/ + the README table.
+  - The Clone Hero logo and source icons are NOT in the repo or the builds:
+    the card links to https://sources.clonehero.net/icons/<file> (presence.
+    CH_ICON_URL, scoredata.ICON_BASE). Checked 2026-12-28: the icons' GitLab
+    project (clonehero/sources) shows no license, and clonehero.net has only
+    the game's EULA, which doesn't mention the logo or third-party tools. So
+    there is no written permission and nothing found that prohibits it. The
+    owner chose to keep it and say so in the README's Icons section. Keep it
+    that way: never commit those icons, and keep README screenshots on
+    generated art (tools/readme_shots.py patches the image loader).
   - Never put a real person's Discord or Clone Hero profile name in the UI,
     samples, tests, docs or screenshots. Generic stand-ins: "Your Name",
     "Player 1", "Test User".

@@ -125,7 +125,7 @@ From then on, while CH Presence is in the tray, your Clone Hero activity is on
 your profile. Right-click the tray icon for **Settings**, **Pause sharing** and
 **Quit** (quitting clears your status). The dot on the tray icon shows the state:
 green in a song, cyan connected, red needs setup, grey idle. While sharing is
-paused the whole icon turns grey with an amber pause badge.
+paused the whole icon goes greyscale, with a pause badge.
 
 ### Test mode
 
@@ -164,10 +164,14 @@ the right shows the live card and all three phases at once.
 
 For anything else, choose **Custom…**: the line becomes a template. Type text,
 insert fields with the **{ }** button, and wrap optional parts in `[ ]`: a group
-disappears when any field inside it is empty, so
-`{artist}[ · {difficulty} · {instrument}]` shows just the artist until the part
-is known. Groups can nest: `[{difficulty} · {instrument}[ · {modifiers}]]`
-drops only the modifiers when you play without any.
+disappears when a field inside it is empty, so `{song}[ ({year})]` leaves out
+the brackets when the year isn't known. Fields joined by a separator (` · `,
+` - `, `, `, ` | `) work as a list: an empty one is skipped along with its
+separator, so `[{difficulty} · {instrument} · {modifiers}]` reads
+"Expert · Pro Drums" when you play without modifiers, and the group only
+disappears when all three are empty. Groups can nest: `[{song}[ ({year})]]`.
+If a custom line has a typo, such as a stray `{` or an unknown field, a note
+under it says what was skipped.
 
 | Group | Fields |
 |---|---|
@@ -203,10 +207,12 @@ empties it when you leave; it writes `scorestats.json` (instrument, difficulty,
 modifiers, score, stars, FC) when a song **ends**. Nothing else is written while
 you play, so:
 
-- **Instrument, difficulty and modifiers during a song** come from a fixed
-  choice (default Pro Drums, Expert; add 2x Kick if you play it) or your
-  previous song, set on the Clone Hero page. The results card always shows the
-  real values.
+- **Instrument, difficulty and modifiers during a song** come from your
+  previous song (the default) or a fixed choice such as Pro Drums, Expert
+  (add 2x Kick if you play it), set on the Clone Hero page. "Previous song"
+  carries over between sessions, since Clone Hero keeps its last result; only
+  on a fresh Clone Hero install is there nothing to show yet, and the line is
+  left out. The results card always shows the real values.
 - **Live score** isn't available during a song; your score appears on the
   results card, and your saved best is shown during the song.
 - **Pausing** isn't reported, so the song timer keeps running while paused.

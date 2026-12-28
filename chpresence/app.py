@@ -140,8 +140,8 @@ class TrayApp:
             now = "Test mode: " + now.lstrip("♪★ ")
         self.act_status.setText(status)
         self.act_now.setText(now)
-        # tray icon dot: amber paused, red needs attention, green in a song,
-        # cyan connected, grey otherwise
+        # tray icon dot: red needs attention, green in a song, cyan connected,
+        # grey otherwise; paused turns the whole icon greyscale
         if paused:
             st = "paused"
         elif d in ("error", "no_client_id"):

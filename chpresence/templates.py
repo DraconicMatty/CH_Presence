@@ -1,16 +1,24 @@
 """Tiny template language for presence text.
 
     {field}        replaced by the field's value
-    [ ... ]        optional group: dropped entirely unless EVERY {field} inside
-                   it has a value. Lets "{artist}[ · {difficulty}]" degrade to
-                   just the artist when the difficulty isn't known, with no
-                   dangling separator. Groups nest: in
-                   "[{difficulty} · {instrument}[ · {modifiers}]]" only the
-                   inner group drops when there are no modifiers.
+    [ ... ]        optional group: dropped when a {field} directly inside it is
+                   empty. Lets "{artist}[ · {difficulty}]" degrade to just the
+                   artist when the difficulty isn't known, with no dangling
+                   separator. Groups nest: "[{song}[ ({year})]]".
 
-Unknown field names are left as typed ("{sogn}") so a typo is visible in the
-preview instead of silently vanishing. A bracket without a partner is kept as
-plain text.
+Lists: fields with only a separator between them (" · ", " - ", ", ", " | ",
+" + ", " & ") form a list. An empty item is left out along with its
+separator, and for its group a list only counts as empty when EVERY item is.
+So "[{difficulty} · {instrument} · {modifiers}]" reads "Expert · Pro Drums"
+when there are no modifiers (always the case with a fixed part) instead of
+the whole line vanishing. Not separators: a plain space ("{difficulty}
+{instrument}" is one phrase), "/" and ":" ("{elapsed} / {length}" needs both
+halves). A separator left dangling at either end of the line is trimmed.
+
+Forgiving output, strict feedback: a stray "{" or "}" is left out of the text,
+a bracket without a partner is kept as plain text, and an unknown field name
+is shown as typed ("{sogn}") so the typo is visible. problems() lists all of
+these for the settings window.
 """
 from __future__ import annotations
 
@@ -61,7 +69,13 @@ FIELDS: list[tuple[str, str, str]] = [
     ("Session", "library", "Songs in your library, e.g. 15,213"),
 ]
 
+KNOWN_FIELDS = frozenset(f for _g, f, _d in FIELDS)
+
 _FIELD = re.compile(r"\{(\w+)\}")
+# Text between two fields that only separates them (needs a separator mark;
+# whitespace alone doesn't count).
+_SEP = re.compile(r"[ \t]*[·•|,;+&\-–—][ \t·•|,;+&\-–—]*")
+_EDGES = re.compile(r"^[\s·•|,;]+|[\s·•|,;]+$")
 _SPACES = re.compile(r"[ \t]{2,}")
 # "1 songs played" -> "1 song played": counts come from fields, words from the
 # template, so fix the one plural the presets and defaults produce.
@@ -101,32 +115,71 @@ def _parse(text: str) -> list:
     return root
 
 
-def _fields_here(node: list) -> list[str]:
-    """Field names directly in this group (not in nested groups)."""
-    return [n for part in node if isinstance(part, str) for n in _FIELD.findall(part)]
+def _split(text: str, url: bool) -> list[str]:
+    """[text, field, text, field, ..., text]. Stray braces are dropped from the
+    text pieces (not for URLs, which are kept exactly as typed)."""
+    parts = _FIELD.split(text)
+    if not url:
+        parts[0::2] = [p.replace("{", "").replace("}", "") for p in parts[0::2]]
+    return parts
 
 
-def _sub_fields(text: str, ctx: dict[str, str], url: bool) -> str:
-    def rep(m: re.Match) -> str:
-        name = m.group(1)
-        if name not in ctx:
-            return m.group(0)
-        val = ctx[name] or ""
-        return quote_plus(val) if url else val
-    return _FIELD.sub(rep, text)
+def _runs(parts: list[str], url: bool) -> list[list[int]]:
+    """Field indices grouped into lists. Field k sits at parts[2k+1]; the text
+    before it is parts[2k]. URLs have no lists: every field stands alone."""
+    runs: list[list[int]] = []
+    for k in range(len(parts) // 2):
+        if k and not url and _SEP.fullmatch(parts[2 * k]):
+            runs[-1].append(k)
+        else:
+            runs.append([k])
+    return runs
+
+
+def _value(name: str, ctx: dict[str, str], url: bool) -> str:
+    if name not in ctx:
+        return "{" + name + "}"         # unknown: shown as typed, so it's noticed
+    val = ctx[name] or ""
+    return quote_plus(val) if url and val else val
+
+
+def _group_drops(node: list, ctx: dict[str, str], url: bool) -> bool:
+    """A group needs every field (or list) written directly in it; nested
+    groups decide for themselves."""
+    for part in node:
+        if isinstance(part, str):
+            parts = _split(part, url)
+            for run in _runs(parts, url):
+                if not any(_value(parts[2 * k + 1], ctx, url) for k in run):
+                    return True
+    return False
+
+
+def _render_text(text: str, ctx: dict[str, str], url: bool) -> str:
+    parts = _split(text, url)
+    out = [parts[0]]
+    for run in _runs(parts, url):
+        prev = None
+        for k in run:
+            val = _value(parts[2 * k + 1], ctx, url)
+            if not val:
+                continue
+            if prev is not None:
+                out.append(parts[2 * prev + 2])     # the separator after the last item shown
+            out.append(val)
+            prev = k
+        out.append(parts[2 * run[-1] + 2])          # the text after the list
+    return "".join(out)
 
 
 def _emit(node: list, ctx: dict[str, str], url: bool) -> str:
     out = []
     for part in node:
         if isinstance(part, list):
-            # a group needs every field written directly in it; nested
-            # groups decide for themselves
-            if any(not ctx.get(n) for n in _fields_here(part)):
-                continue
-            out.append(_emit(part, ctx, url))
+            if not _group_drops(part, ctx, url):
+                out.append(_emit(part, ctx, url))
         else:
-            out.append(_sub_fields(part, ctx, url))
+            out.append(_render_text(part, ctx, url))
     return "".join(out)
 
 
@@ -138,4 +191,39 @@ def render(template: str, ctx: dict[str, str], url: bool = False) -> str:
     if not url:
         out = _SPACES.sub(" ", out)
         out = _ONE_SONGS.sub("1 song", out)
+        out = _EDGES.sub("", out)
     return out.strip()
+
+
+def problems(template: str) -> list[str]:
+    """What in a template probably isn't what the user meant, as sentences for
+    the settings window. render() copes with all of it; this makes it visible."""
+    if not template:
+        return []
+    wj = "\u2060"       # word joiner: keeps "][" / "}{" from wrapping apart
+    out = []
+    for name in dict.fromkeys(_FIELD.findall(template)):
+        if name not in KNOWN_FIELDS:
+            out.append(f"{{{name}}} isn't a field, so it shows as typed. "
+                       "The { } button lists the fields.")
+    rest = _FIELD.sub("", template)
+    if "}{" in rest:
+        out.append(f'"}}{wj}{{" looks like a typo for "]{wj}[" (end one optional part, '
+                   "start the next), so it's left out.")
+    elif "{" in rest or "}" in rest:
+        out.append('A stray "{" or "}" is left out. Fields look like {song}; '
+                   "optional parts use [square brackets].")
+    depth = unopened = 0
+    for ch in template:
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            if depth:
+                depth -= 1
+            else:
+                unopened += 1
+    if depth:
+        out.append('A "[" is never closed with "]", so it shows as plain text.')
+    if unopened:
+        out.append('A "]" has no "[" before it, so it shows as plain text.')
+    return out

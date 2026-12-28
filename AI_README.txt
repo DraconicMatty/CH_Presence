@@ -60,7 +60,11 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
                               Extras, build_context, build_activity
       templates.py            {field} / [optional group] renderer + FIELDS.
                               Groups nest; brackets are matched on the
-                              template, never on substituted values
+                              template, never on substituted values.
+                              "{a} · {b}" is a list: an empty item goes with
+                              its separator, so a part line survives having
+                              no modifiers. Forgiving output (stray braces
+                              dropped) + problems() warnings in the UI
       presets.py              nine ready-made templates per card line (the
                               first is that line's default); "Custom..." in
                               the UI reveals the raw template editor
@@ -74,8 +78,9 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
       engine.py               Qt glue: 1 s QTimer poll, thread-pool loads,
                               signals; owns Tracker + PresenceWorker
       icons.py                QPainter art: app icon (a rounded tile + five gem
-                              colours as a ring; tray state dot; PAUSED greys
-                              the whole ring), instrument badges
+                              colours as a ring; tray state dot; PAUSED turns
+                              the whole icon greyscale + a grey pause badge),
+                              instrument badges
       licenses.py             third-party license table for the About dialog
       samples.py              preview sample data + Test mode (TestRun: a
                               scripted browsing -> built-in song -> 100% FC
@@ -195,7 +200,8 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     the user typed. Each card line's default must be its first preset.
   - The text defaults (v3) are the project owner's own tested choices:
     "Choosing Song (Previous: …)", "Expert · Pro Drums · 2x Kick" style part
-    lines, "Results: 96.4% (…)", part_source "fixed" Pro Drums / Expert.
+    lines, "Results: 96.4% (…)". part_source defaults to "last" (owner's call:
+    a fixed Pro Drums part would mislead guitarists).
   - Clone Hero files are read-only except settings.ini via the explicit
     buttons (backup first, CH must be closed).
   - Artwork is drawn in code (icons.py). No emoji/font glyphs, no image files

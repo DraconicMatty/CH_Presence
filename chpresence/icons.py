@@ -106,7 +106,13 @@ STATE_COLOURS = {
 # The icon's palette: the five gem colours, and the dark tile behind them.
 GEM_COLOURS = ("#4ED36A", "#E5484D", "#EBC93F", "#5EC8F2", "#F2A03D")
 TILE = "#12141C"
-PAUSED_GEM = "#555B70"
+
+
+def _grey(colour: str | QColor, dim: float = 1.0) -> QColor:
+    """The colour's greyscale (luma) value, optionally dimmed."""
+    c = QColor(colour)
+    y = min(255, round((0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()) * dim))
+    return QColor(y, y, y, c.alpha())
 
 
 def save_badges(folder: str, size: int = 512) -> list[str]:
@@ -122,18 +128,23 @@ def save_badges(folder: str, size: int = 512) -> list[str]:
 def app_pixmap(size: int = 256, state: str | None = None) -> QPixmap:
     """A rounded tile with the five gem colours as a ring: a note
     "broadcasting" round the dial. In the tray a Discord-style status dot sits
-    bottom-right; when sharing is paused the ring itself goes grey and the dot
-    becomes an amber pause badge, so it reads at 16 px."""
+    bottom-right. When sharing is paused the whole icon goes greyscale (each
+    gem keeps its own shade, dimmed) and the dot becomes a pause badge, so it
+    reads as switched off even at 16 px."""
+    paused = state == "paused"
+
+    def tone(colour: str, dim: float = 1.0) -> QColor:
+        return _grey(colour, dim) if paused else QColor(colour)
+
     pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
     s = float(size)
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor(TILE))
+    p.setBrush(tone(TILE))
     p.drawRoundedRect(QRectF(0, 0, s, s), s * 0.22, s * 0.22)
 
-    paused = state == "paused"
     small = size <= 24
     c = QPointF(s / 2, s / 2)
     radius = s * (0.30 if small else 0.27)
@@ -145,7 +156,7 @@ def app_pixmap(size: int = 256, state: str | None = None) -> QPixmap:
     cap = 0.0 if small else math.degrees(width / 2 / radius)
     sweep = seg if small else seg - 2 * cap - 9.0
     for i, colour in enumerate(GEM_COLOURS):
-        col = QColor(PAUSED_GEM if paused else colour)
+        col = tone(colour, 0.72)
         mid = 90 - i * seg                    # green on top, then clockwise
         start = mid + sweep / 2
         if not small:                          # a soft glow behind each gem
@@ -161,18 +172,19 @@ def app_pixmap(size: int = 256, state: str | None = None) -> QPixmap:
         p.drawArc(ring, int(start * 16), int(-sweep * 16))
     # the note's white centre
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor("#8A90A6") if paused else QColor("#E8EAF2"))
+    p.setBrush(tone("#E8EAF2", 0.72))
     p.drawEllipse(c, s * (0.11 if small else 0.09), s * (0.11 if small else 0.09))
 
     if state:
         r = s * (0.22 if small else 0.19 if size <= 40 else 0.15)
         dc = QPointF(s - r - (0 if size <= 40 else s * 0.03), s - r - (0 if size <= 40 else s * 0.03))
-        p.setBrush(QColor(TILE))
+        p.setBrush(tone(TILE))
         p.drawEllipse(dc, r + s * 0.05, r + s * 0.05)     # cut-out, like Discord's status dot
-        p.setBrush(QColor(STATE_COLOURS.get(state, "#666C82")))
+        # paused: a light grey badge, the brightest thing on the dimmed icon
+        p.setBrush(QColor("#C8C8C8") if paused else QColor(STATE_COLOURS.get(state, "#666C82")))
         p.drawEllipse(dc, r, r)
         if paused and size >= 20:                          # pause bars
-            p.setBrush(QColor(TILE))
+            p.setBrush(tone(TILE))
             bw, bh = r * 0.30, r * 1.0
             p.drawRect(QRectF(dc.x() - bw * 1.45, dc.y() - bh / 2, bw, bh))
             p.drawRect(QRectF(dc.x() + bw * 0.45, dc.y() - bh / 2, bw, bh))

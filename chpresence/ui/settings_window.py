@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFil
 
 from .. import APP_NAME, __version__, autostart, chdata, icons, localart, presence, presets, samples
 from ..config import state_dir
-from ..templates import FIELDS, render
+from ..templates import FIELDS, problems, render
 from .preview import ImageCache, PreviewCard
 from .theme import C
 
@@ -458,9 +458,16 @@ class SettingsWindow(QWidget):
         example = QLabel()
         example.setObjectName("Hint")
         example.setWordWrap(True)
+        # Typos in a custom line (stray braces, unknown fields). The text still
+        # renders as sensibly as it can; this says what was skipped and why.
+        warning = QLabel()
+        warning.setWordWrap(True)
+        warning.setStyleSheet(f"color: {C['warn']};")
+        warning.hide()
         v.addWidget(combo)
         v.addWidget(editor)
         v.addWidget(example)
+        v.addWidget(warning)
         idx = presets.index_of(key, current)
         combo.setCurrentIndex(idx)
         editor.setVisible(idx == len(items))
@@ -479,7 +486,7 @@ class SettingsWindow(QWidget):
 
         combo.currentIndexChanged.connect(on_combo)
         edit.textChanged.connect(lambda text, k=key: (self._set(k, text), self._update_examples()))
-        self._preset_rows[key] = (combo, edit, example)
+        self._preset_rows[key] = (combo, edit, example, warning)
         form.addRow(label, box)
 
     def _update_examples(self) -> None:
@@ -493,14 +500,18 @@ class SettingsWindow(QWidget):
             st, ex = samples.sample(phase, now, library=self.engine.index.count if self.engine.index else 0,
                                     song=self._sample_song())
             ctxs[phase] = presence.build_context(data, st, ex, now)
-        for key, (_combo, _edit, label) in self._preset_rows.items():
+        for key, (_combo, _edit, label, warning) in self._preset_rows.items():
             phase = key.split(".")[0]
-            text = render(self.cfg.get(key, "") or "", ctxs[phase])
+            tpl = self.cfg.get(key, "") or ""
+            text = render(tpl, ctxs[phase])
             hover = key.endswith(("large_text", "small_text"))
             if text:
                 label.setText(("Hover shows: " if hover else "Shows: ") + text)
             else:
                 label.setText("Shows nothing (the line is left out)")
+            issues = problems(tpl)
+            warning.setText("\n".join(issues))
+            warning.setVisible(bool(issues))
 
     # ---------------------------------------------------------------- Status
     def _status_page(self) -> QWidget:

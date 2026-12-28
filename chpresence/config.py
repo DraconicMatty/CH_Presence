@@ -20,8 +20,8 @@ from . import APP_ID
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
 
-# Template placeholders are documented in templates.FIELDS. "[...]" is an
-# optional group: it disappears unless every {field} inside it has a value.
+# Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
+# optional groups, " · " lists) in the templates module docstring.
 SETTINGS_VERSION = 3
 
 PART = "[{difficulty} · {instrument}[ · {modifiers}]]"      # Expert · Pro Drums · 2x Kick
@@ -83,8 +83,9 @@ DEFAULTS: dict = {
     ],
     # Instrument/difficulty can't be read live (CH only reports them when a song
     # ends), so: "last" = whatever you played last, "fixed" = always the values
-    # below, "hide" = leave them out.
-    "part_source": "fixed",
+    # below, "hide" = leave them out. "last" suits any instrument out of the
+    # box; a fixed part would show Pro Drums to a guitarist until changed.
+    "part_source": "last",
     "fixed_instrument": "ProDrums",
     "fixed_difficulty": "Expert",
     "fixed_double_kick": False,     # adds "2x Kick" to a fixed drums part

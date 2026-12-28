@@ -258,9 +258,11 @@ def activity_song_card():
     eq(act["assets"]["small_image"], "prodrums")
     eq(act["assets"]["small_text"], "Pro Drums · Expert · 2x Kick · Best 97%")
     assert "buttons" not in act
-    # default part source: fixed Pro Drums / Expert; 2x Kick only when ticked
-    eq(presence.build_activity(cfg(), st, ex, now=2462.0)["state"], "Expert · Pro Drums")
-    eq(presence.build_activity(cfg(fixed_double_kick=True), st, ex, now=2462.0)["state"],
+    eq(presence.build_activity(cfg(), st, ex, now=2462.0)["state"], "Expert · Pro Drums · 2x Kick",
+       "default part source: whatever was played last")
+    # fixed Pro Drums / Expert: 2x Kick only when ticked, and the line stays
+    eq(presence.build_activity(cfg(part_source="fixed"), st, ex, now=2462.0)["state"], "Expert · Pro Drums")
+    eq(presence.build_activity(cfg(part_source="fixed", fixed_double_kick=True), st, ex, now=2462.0)["state"],
        "Expert · Pro Drums · 2x Kick")
 
 
@@ -304,7 +306,7 @@ def activity_menu_and_closed_and_paused():
                                session_songs=1)
     act = presence.build_activity(cfg(), st, presence.Extras(library_size=15213), now=2000.0)
     eq(act["details"], "Choosing Song (Previous: Prev)")
-    eq(act["state"], "Expert · Pro Drums")
+    eq(act["state"], "Expert · Pro Drums · 2x Kick")
     eq(act["timestamps"], {"start": 1_000_000})
     eq(act["assets"]["large_text"], "1 song played this session", "singular for one song")
     st.session_songs = 21
@@ -346,9 +348,12 @@ def part_sources():
     eq(presence.resolve_part(cfg(part_source="fixed", fixed_instrument="Bass",
                                  fixed_difficulty="Medium"), st).instrument, "Bass")
     eq(presence.resolve_part(cfg(part_source="hide"), st).instrument, "")
-    eq(presence.resolve_part(cfg(fixed_double_kick=True), st).modifiers, ["DoubleKick"])
-    eq(presence.resolve_part(cfg(fixed_double_kick=True, fixed_instrument="Bass"), st).modifiers, [],
-       "2x Kick only applies to drums")
+    fixed = dict(part_source="fixed", fixed_instrument="ProDrums")
+    eq(presence.resolve_part(cfg(**fixed), st).modifiers, [], "fixed: no modifiers unless ticked")
+    eq(presence.resolve_part(cfg(**fixed, fixed_double_kick=True), st).modifiers, ["DoubleKick"])
+    eq(presence.resolve_part(cfg(**dict(fixed, fixed_instrument="Bass"), fixed_double_kick=True), st).modifiers,
+       [], "2x Kick only applies to drums")
+    eq(cfg()["part_source"], "last", "default")
     st2 = presence.TrackerState(phase="song", last=_stats(speed=75))
     eq(presence.resolve_part(cfg(part_source="last"), st2).speed, 100, "speed isn't carried into the next song")
 
@@ -509,14 +514,88 @@ def templates_nest_and_keep_value_brackets():
     eq(r(tpl, {"difficulty": "Expert", "instrument": "Pro Drums", "modifiers": "2x Kick"}),
        "Expert · Pro Drums · 2x Kick")
     eq(r(tpl, {"difficulty": "Expert", "instrument": "Pro Drums", "modifiers": ""}), "Expert · Pro Drums")
-    eq(r(tpl, {"difficulty": "", "instrument": "Pro Drums", "modifiers": "2x Kick"}), "",
-       "outer group needs its own fields")
+    eq(r(tpl, {"difficulty": "", "instrument": "Pro Drums", "modifiers": "2x Kick"}),
+       "Pro Drums · 2x Kick", "a list only needs one item")
+    eq(r(tpl, {"difficulty": "", "instrument": "", "modifiers": "2x Kick"}), "",
+       "an outer group with every list item empty drops its inner groups too")
     eq(r("[{song}]", {"song": "Intro [Live]"}), "Intro [Live]", "brackets in values aren't groups")
     eq(r("a [b {x}", {"x": "1"}), "a [b 1", "unclosed bracket stays literal")
     eq(r("a ] b", {}), "a ] b")
     eq(r("[{n} songs]", {"n": "1"}), "1 song")
     eq(r("[{n} songs]", {"n": "11"}), "11 songs")
     eq(r("[{n} songs]", {"n": "2,001"}), "2,001 songs")
+
+
+@test
+def template_lists_skip_empty_items():
+    r = templates.render
+    part = {"difficulty": "Expert", "instrument": "Pro Drums", "modifiers": ""}
+    eq(r("[{difficulty} · {instrument} · {modifiers}]", part), "Expert · Pro Drums",
+       "no modifiers (a fixed part): just that item goes, not the line")
+    eq(r("[{difficulty} · {instrument} · {modifiers}]", dict(part, instrument="")), "Expert")
+    eq(r("[{difficulty} · {instrument} · {modifiers}]", dict(part, modifiers="2x Kick")),
+       "Expert · Pro Drums · 2x Kick")
+    eq(r("[{a} · {b} - {c}]", {"a": "A", "b": "", "c": "C"}), "A · C",
+       "an empty item takes the separator after it")
+    eq(r("[{a} · {b} - {c}]", {"a": "", "b": "B", "c": "C"}), "B - C")
+    eq(r("[{a} · {b} - {c}]", {"a": "A", "b": "B", "c": ""}), "A · B", "no separator left dangling")
+    eq(r("[{a} · {b}]", {"a": "", "b": ""}), "", "every item empty: the group goes")
+    eq(r("Results: [{accuracy} ({difficulty} · {instrument} · {modifiers})]",
+         dict(part, accuracy="96.4%")), "Results: 96.4% (Expert · Pro Drums)")
+    eq(r("Results: [{accuracy} ({difficulty} · {instrument})]",
+         dict(part, accuracy="")), "Results:", "'(' isn't a separator: accuracy is still required")
+    eq(r("[{elapsed} / {length}]", {"elapsed": "", "length": "4:56"}), "",
+       "'/' isn't a separator: both halves needed")
+    eq(r("[{difficulty} {instrument}]", dict(part, instrument="")), "",
+       "a space alone isn't a separator")
+    eq(r("[{instrument}][ · {difficulty}]", dict(part, instrument="")), "Expert",
+       "a separator left at the start is trimmed")
+
+
+@test
+def template_typos_render_sensibly_and_are_reported():
+    r, p = templates.render, templates.problems
+    part = {"difficulty": "Expert", "instrument": "Pro Drums", "modifiers": ""}
+    typo = "[{difficulty} · {instrument}}{ · {modifiers}]"     # "][" typed as "}{"
+    eq(r(typo, part), "Expert · Pro Drums", "stray braces are left out")
+    eq(r(typo, dict(part, modifiers="2x Kick")), "Expert · Pro Drums · 2x Kick")
+    assert any('"]["' in m.replace("\u2060", "") for m in p(typo)), p(typo)
+    eq(r("{{song}}", {"song": "S"}), "S")
+    eq(r("[ ({sogn})]", {"song": "S"}), "({sogn})", "unknown fields show as typed, even in groups")
+    assert any("{sogn}" in m for m in p("[ ({sogn})]"))
+    assert any('"["' in m for m in p("a [b {song}"))
+    assert any('"]"' in m for m in p("a ] b"))
+    eq(r("q={artist}+{song}", {"artist": "", "song": "S"}, url=True), "q=+S", "URLs keep their text")
+    from chpresence import presets
+    from chpresence.config import DEFAULTS
+    for key, items in presets.PRESETS.items():
+        for label, tpl in items:
+            eq(p(tpl), [], f"preset {key} / {label!r}")
+    for section in ("song", "menu", "results"):
+        for key, tpl in DEFAULTS[section].items():
+            if isinstance(tpl, str):
+                eq(p(tpl), [], f"default {section}.{key}")
+
+
+@test
+def owner_sample_settings_render_in_both_part_modes():
+    """The owner's own tested lines (one with a typo) must show the part with a
+    fixed part too, where there are never modifiers unless 2x Kick is ticked."""
+    from chpresence import samples
+    lines = {"song.state": "[{difficulty} · {instrument}}{ · {modifiers}]",
+             "menu.state": "[{difficulty} · {instrument} · {modifiers}]",
+             "results.state": "Results: [{accuracy} ({difficulty} · {instrument} · {modifiers})]"}
+    now = 1_000_000.0
+    for mode, want in (("fixed", "Expert · Pro Drums"), ("last", "Expert · Pro Drums · 2x Kick")):
+        c = cfg(part_source=mode, fixed_instrument="ProDrums", fixed_difficulty="Expert")
+        for key, tpl in lines.items():
+            phase = key.split(".")[0]
+            ctx = presence.build_context(c, *samples.sample(phase, now), now)
+            out = templates.render(tpl, ctx)
+            if phase == "results":
+                assert out.startswith("Results: ") and "Expert · Pro Drums" in out, (mode, out)
+            else:
+                eq(out, want, f"{mode} / {key}")
 
 
 @test

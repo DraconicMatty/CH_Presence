@@ -266,7 +266,7 @@ def main() -> int:
             print("saved", name)
         # the Card page scrolled to the per-line presets, with one line on Custom
         win.show_page("Card")
-        combo, _edit, _ex = win._preset_rows["song.small_text"]
+        combo = win._preset_rows["song.small_text"][0]
         combo.setCurrentIndex(combo.count() - 1)
         pump(0.5)
         scroll = win.stack.currentWidget()

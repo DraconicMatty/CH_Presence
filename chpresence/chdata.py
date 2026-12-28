@@ -60,18 +60,36 @@ INSTRUMENT_ICONS = {
     "sixfret": "ghl", "sixfretbass": "ghlbass", "sixfretrhythm": "ghl",
     "sixfretguitarcoop": "ghl", "sixfretkeys": "ghl",
 }
+# Display names as the Clone Hero manual's Song Modifiers page writes them.
 MODIFIER_NAMES = {
-    "doublekick": "2x Kick", "nokick": "No Kick", "kickonly": "Kick Only",
+    "doublekick": "2x Kick", "nokick": "No Kick", "kickonly": "Only Kicks",
     "allstrums": "All Strums", "allhopos": "All HOPOs", "alltaps": "All Taps",
-    "allopens": "All Opens", "mirrormode": "Mirror", "hopostotaps": "HOPOs to Taps",
-    "lightout": "Lights Out", "modfull": "Full Modchart", "modlite": "Lite Modchart",
-    "modprep": "Prep Modchart", "brutalmode": "Brutal", "droplesssustains": "Dropless Sustains",
-    "strumlesshopos": "Strumless HOPOs", "deadlydynamics": "Deadly Dynamics",
-    "nofretghosting": "No Fret Ghosting",
+    "allopens": "All Opens", "mirrormode": "Mirror Mode", "hopostotaps": "HOPOs to Taps",
+    "shuffle": "Note Shuffle", "lightout": "Lights Out", "modfull": "Modchart Full",
+    "modlite": "Modchart Lite", "modprep": "Modchart Prep", "brutalmode": "Brutal Mode",
+    "droplesssustains": "Dropless Sustains", "strumlesshopos": "Strumless HOPOs",
+    "doublenotes": "Double Notes", "autostrum": "Auto Strum", "deadlydynamics": "Deadly Dynamics",
+    "nofretghosting": "No Ghosting", "gamepadmode": "Gamepad Mode",
 }
 DIFFICULTIES = ["Expert", "Hard", "Medium", "Easy"]
+# Parts you can pick for a fixed part or Test mode. Vocals is in CH's enum but
+# isn't playable in Clone Hero, so it isn't offered.
 INSTRUMENT_CHOICES = ["ProDrums", "Drums", "Guitar", "Bass", "Rhythm", "GuitarCoop",
-                      "Keys", "Vocals", "SixFret", "SixFretBass"]
+                      "Keys", "SixFret", "SixFretBass"]
+DRUM_INSTRUMENTS = ("Drums", "ProDrums")
+# Modifiers offered with a fixed part / in Test mode (scorestats enum names),
+# from the manual's Drums and Guitar lists. Keys and 6-fret charts are played
+# on a guitar, so they get the guitar list. Auto Strum is left out: it stops
+# scores being saved, so a "100% run" with it isn't a thing.
+DRUM_MODIFIERS = ["DoubleKick", "NoKick", "KickOnly", "DeadlyDynamics", "MirrorMode",
+                  "Shuffle", "BrutalMode", "LightOut"]
+GUITAR_MODIFIERS = ["AllStrums", "AllHopos", "AllTaps", "AllOpens", "HoposToTaps", "MirrorMode",
+                    "Shuffle", "DoubleNotes", "DroplessSustains", "StrumlessHopos", "BrutalMode",
+                    "LightOut"]
+
+
+def modifier_choices(instrument: str) -> list[str]:
+    return DRUM_MODIFIERS if instrument in DRUM_INSTRUMENTS else GUITAR_MODIFIERS
 
 
 def _split_camel(name: str) -> str:

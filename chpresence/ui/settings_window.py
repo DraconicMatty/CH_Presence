@@ -108,6 +108,19 @@ class StatusRow(QFrame):
         self.button.setToolTip(tooltip)
 
 
+def _fill_modifiers(combo: QComboBox, instrument: str, current: str) -> None:
+    """"No modifier" plus Clone Hero's modifiers for this instrument. Keeps
+    `current` if it applies to the instrument, else falls back to none.
+    Signals are blocked: the caller saves once the list is settled."""
+    combo.blockSignals(True)
+    combo.clear()
+    combo.addItem("No modifier", "")
+    for m in chdata.modifier_choices(instrument or ""):
+        combo.addItem(chdata.modifier_name(m), m)
+    combo.setCurrentIndex(max(0, combo.findData(current or "")))
+    combo.blockSignals(False)
+
+
 class FieldButton(QToolButton):
     """'{ }' button that inserts a template field at the cursor."""
 
@@ -498,7 +511,7 @@ class SettingsWindow(QWidget):
         ctxs = {}
         for phase in ("song", "results", "menu"):
             st, ex = samples.sample(phase, now, library=self.engine.index.count if self.engine.index else 0,
-                                    song=self._sample_song())
+                                    song=self._sample_song(), part=self._sample_part())
             ctxs[phase] = presence.build_context(data, st, ex, now)
         for key, (_combo, _edit, label, warning) in self._preset_rows.items():
             phase = key.split(".")[0]
@@ -572,8 +585,9 @@ class SettingsWindow(QWidget):
         for d in chdata.DIFFICULTIES:
             self.test_diff.addItem(d, d)
         self.test_diff.setCurrentIndex(max(0, self.test_diff.findData(t.get("difficulty"))))
-        self.test_kick = QCheckBox("2x Kick")
-        self.test_kick.setChecked(bool(t.get("double_kick", True)))
+        self.test_mod = NoWheelComboBox()
+        self.test_mod.setToolTip("One of Clone Hero's song modifiers for this instrument")
+        _fill_modifiers(self.test_mod, self.test_inst.currentData(), t.get("modifier", ""))
         self.test_len = NoWheelComboBox()
         for key, label, _ms in samples.TEST_LENGTHS:
             self.test_len.addItem(label, key)
@@ -583,7 +597,7 @@ class SettingsWindow(QWidget):
         grid.addWidget(QLabel("Part"), 1, 0)
         grid.addWidget(self.test_inst, 1, 1)
         grid.addWidget(self.test_diff, 1, 2)
-        grid.addWidget(self.test_kick, 1, 3)
+        grid.addWidget(self.test_mod, 1, 3)
         grid.addWidget(QLabel("Length"), 2, 0)
         grid.addWidget(self.test_len, 2, 1)
         grid.setColumnStretch(4, 1)
@@ -598,40 +612,36 @@ class SettingsWindow(QWidget):
         row.addWidget(self.test_btn)
         row.addWidget(self.test_status, 1)
         v.addLayout(row)
-        self.test_inst.currentIndexChanged.connect(self._sync_test_controls)
-        for w in (self.test_song, self.test_inst, self.test_diff, self.test_len):
+        # The modifier list depends on the instrument: refill it first, then save.
+        self.test_inst.currentIndexChanged.connect(
+            lambda _i: _fill_modifiers(self.test_mod, self.test_inst.currentData(), self.test_mod.currentData()))
+        for w in (self.test_song, self.test_inst, self.test_diff, self.test_mod, self.test_len):
             w.currentIndexChanged.connect(self._save_test_choices)
-        self.test_kick.toggled.connect(self._save_test_choices)
         self._test_timer = QTimer(self)
         self._test_timer.setInterval(500)
         self._test_timer.timeout.connect(self._update_test_ui)
-        self._sync_test_controls()
         return box
-
-    def _sync_test_controls(self) -> None:
-        self.test_kick.setVisible(self.test_inst.currentData() in ("Drums", "ProDrums"))
 
     def _save_test_choices(self) -> None:
         self._set("test", {"song": self.test_song.currentData(), "instrument": self.test_inst.currentData(),
                            "difficulty": self.test_diff.currentData(),
-                           "double_kick": self.test_kick.isChecked(), "length": self.test_len.currentData()})
+                           "modifier": self.test_mod.currentData() or "", "length": self.test_len.currentData()})
 
     def _toggle_test(self) -> None:
         e = self.engine
         if e.test is not None:
             e.stop_test()
         else:
-            drums = self.test_inst.currentData() in ("Drums", "ProDrums")
-            mods = ["DoubleKick"] if drums and self.test_kick.isChecked() else []
+            mod = self.test_mod.currentData() or ""
             e.start_test(self.test_song.currentData(), self.test_inst.currentData(),
-                         self.test_diff.currentData(), mods, self.test_len.currentData())
+                         self.test_diff.currentData(), [mod] if mod else [], self.test_len.currentData())
         self._update_test_ui()
 
     def _update_test_ui(self) -> None:
         e = self.engine
         running = e.test is not None
         self.test_btn.setText("Stop test" if running else "Start test")
-        for w in (self.test_song, self.test_inst, self.test_diff, self.test_kick, self.test_len):
+        for w in (self.test_song, self.test_inst, self.test_diff, self.test_mod, self.test_len):
             w.setEnabled(not running)
         if running:
             label = e.test.label(time.time())
@@ -867,16 +877,23 @@ class SettingsWindow(QWidget):
         frow.addWidget(r_fixed)
         inst_items = [(chdata.instrument_name(i), i) for i in chdata.INSTRUMENT_CHOICES]
         fixed_inst = self._combo("fixed_instrument", inst_items)
+        fixed_diff = self._combo("fixed_difficulty", [(d, d) for d in chdata.DIFFICULTIES])
+        fixed_mod = NoWheelComboBox()
+        fixed_mod.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        # three dropdowns share the row: size each to its longest choice
+        for cb, chars in ((fixed_inst, 9), (fixed_diff, 5), (fixed_mod, 10)):
+            cb.setMinimumContentsLength(chars)
         frow.addWidget(fixed_inst)
-        frow.addWidget(self._combo("fixed_difficulty", [(d, d) for d in chdata.DIFFICULTIES]))
-        fixed_kick = self._check("fixed_double_kick", "2x Kick")
-        frow.addWidget(fixed_kick)
+        frow.addWidget(fixed_diff)
+        _fill_modifiers(fixed_mod, fixed_inst.currentData(), self.cfg.get("fixed_modifier", ""))
+        fixed_mod.currentIndexChanged.connect(lambda _i: self._set("fixed_modifier", fixed_mod.currentData() or ""))
+        frow.addWidget(fixed_mod)
         frow.addStretch(1)
 
-        def sync_kick() -> None:
-            fixed_kick.setVisible(fixed_inst.currentData() in ("Drums", "ProDrums"))
-        fixed_inst.currentIndexChanged.connect(lambda _i: sync_kick())
-        sync_kick()
+        def refill_mods() -> None:          # the list depends on the instrument
+            _fill_modifiers(fixed_mod, fixed_inst.currentData(), fixed_mod.currentData())
+            self._set("fixed_modifier", fixed_mod.currentData() or "")
+        fixed_inst.currentIndexChanged.connect(lambda _i: refill_mods())
         lay.addLayout(frow)
         lay.addWidget(r_hide)
         form = QFormLayout()
@@ -1086,8 +1103,8 @@ class SettingsWindow(QWidget):
         t = QLabel("Preview")
         t.setObjectName("PageTitle")
         lay.addWidget(t)
-        lay.addWidget(_hint("The samples use the song picked under Test mode (Status page), played on "
-                            "Pro Drums. Hover the images for their hover text."))
+        lay.addWidget(_hint("The samples use the song and part picked under Test mode (Status page). "
+                            "Hover the images for their hover text."))
         self.images = ImageCache(self)
         self.cards: dict[str, PreviewCard] = {}
         for key, caption in self.PREVIEWS:
@@ -1117,7 +1134,7 @@ class SettingsWindow(QWidget):
         for phase in ("song", "results", "menu"):
             st, ex = samples.sample(phase, now, art_url=art or "", library=e.index.count if e.index else 0,
                                     source_icon_url=e.sources.icon_url("ch") or presence.CH_ICON_URL,
-                                    song=song)
+                                    song=song, part=self._sample_part())
             card = self.cards[phase]
             card.empty_text = ("Nothing is shown while browsing (turned off on the Card page)." if phase == "menu"
                                else "Nothing would be shown.")
@@ -1129,6 +1146,13 @@ class SettingsWindow(QWidget):
     def _sample_song(self):
         """The previews and "Shows:" examples use the song picked for Test mode."""
         return samples.builtin_song(self.cfg.get("test.song") or "")
+
+    def _sample_part(self) -> tuple[str, str, list[str]]:
+        """...and Test mode's part, so a guitarist's previews show guitar."""
+        inst = self.cfg.get("test.instrument") or "ProDrums"
+        mod = self.cfg.get("test.modifier") or ""
+        return (inst, self.cfg.get("test.difficulty") or "Expert",
+                [mod] if mod in chdata.modifier_choices(inst) else [])
 
     def _live_empty_text(self) -> str:
         e = self.engine

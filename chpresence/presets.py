@@ -26,7 +26,7 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Song · Previous best", "{song}[ · Best {best_accuracy}]"),
     ],
     "song.state": [
-        ("Difficulty · Instrument · Modifiers", "[{difficulty} · {instrument}[ · {modifiers}]]"),
+        ("Difficulty · Instrument · Modifiers", "[{difficulty} · {instrument} · {modifiers}]"),
         ("Artist · Difficulty · Instrument", "{artist}[ · {difficulty} · {instrument}]"),
         ("Artist", "{artist}"),
         ("by Artist", "by {artist}"),
@@ -72,8 +72,8 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Song · Score", "{song}[ · {score} pts]"),
     ],
     "results.state": [
-        ("Results: Accuracy (Difficulty · Instrument · Modifiers)",
-         "Results: {accuracy}[ ({difficulty} · {instrument}[ · {modifiers}])]"),
+        ("Result: Accuracy (Difficulty · Instrument · Modifiers)",
+         "Result: [{accuracy} ({difficulty} · {instrument} · {modifiers})]"),
         ("Accuracy · Stars · FC · New best", "[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]"),
         ("Accuracy · Stars", "[{accuracy}][ · {stars}]"),
         ("Score · Accuracy", "[{score} pts][ · {accuracy}]"),
@@ -96,18 +96,18 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
     ],
     # ------------------------------------------------------------ browsing
     "menu.details": [
+        ("Choosing Song (N Plays This Session)", "Choosing Song[ ({session_songs} Plays This Session)]"),
         ("Choosing Song (Previous: Song)", "Choosing Song[ (Previous: {last_song})]"),
         ("Browsing Song Library", "Browsing Song Library"),
         ("In the menus", "In the menus"),
         ("Picking a song", "Picking a song"),
         ("Browsing N songs", "Browsing [{library} ]songs"),
-        ("Choosing the next song", "Choosing the next song"),
         ("In the menus · songs played", "In the menus[ · {session_songs} songs played]"),
         ("In the menus · session time", "In the menus[ · {session_time}]"),
         ("Last played: Song", "[Last played: {last_song}]"),
     ],
     "menu.state": [
-        ("Difficulty · Instrument · Modifiers", "[{difficulty} · {instrument}[ · {modifiers}]]"),
+        ("Difficulty · Instrument · Modifiers", "[{difficulty} · {instrument} · {modifiers}]"),
         ("Last played: Song · Accuracy", "[Last played: {last_song}][ · {last_accuracy}]"),
         ("Last played: Song", "[Last played: {last_song}]"),
         ("Last: Song – Artist", "[Last: {last_song}][ – {last_artist}]"),

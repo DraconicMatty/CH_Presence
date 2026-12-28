@@ -196,11 +196,16 @@ CH is closed is safe. Editing while CH runs gets overwritten.
 
   - Settings: JSON only (config.py). No registry, no QSettings. When a
     default changes, bump SETTINGS_VERSION and migrate only values that
-    equal the OLD default (see _migrate / _V3_UPGRADES); never rewrite text
-    the user typed. Each card line's default must be its first preset.
-  - The text defaults (v3) are the project owner's own tested choices:
-    "Choosing Song (Previous: …)", "Expert · Pro Drums · 2x Kick" style part
-    lines, "Results: 96.4% (…)". part_source defaults to "last" (owner's call:
+    equal the OLD default (see _migrate / _V3_UPGRADES / _V4_UPGRADES); never
+    rewrite text the user typed. Each card line's default must be its first
+    preset.
+  - Not drum-specific: modifiers come from chdata.modifier_choices(instrument)
+    (drums vs guitar lists from the CH manual) for the fixed part and Test
+    mode; previews follow Test mode's song AND part.
+  - The text defaults are the project owner's own tested choices:
+    v4: "Choosing Song (N Plays This Session)", "[{difficulty} · {instrument}
+    · {modifiers}]" part lines, "Result: 96.4% (…)", Test song "Embrace" (from
+    the owner's own settings file). part_source defaults to "last" (owner's call:
     a fixed Pro Drums part would mislead guitarists).
   - Clone Hero files are read-only except settings.ini via the explicit
     buttons (backup first, CH must be closed).

@@ -262,7 +262,7 @@ def activity_song_card():
        "default part source: whatever was played last")
     # fixed Pro Drums / Expert: 2x Kick only when ticked, and the line stays
     eq(presence.build_activity(cfg(part_source="fixed"), st, ex, now=2462.0)["state"], "Expert · Pro Drums")
-    eq(presence.build_activity(cfg(part_source="fixed", fixed_double_kick=True), st, ex, now=2462.0)["state"],
+    eq(presence.build_activity(cfg(part_source="fixed", fixed_modifier="DoubleKick"), st, ex, now=2462.0)["state"],
        "Expert · Pro Drums · 2x Kick")
 
 
@@ -286,7 +286,7 @@ def activity_results_and_new_best():
     st.last = st.result
     act = presence.build_activity(cfg(), st, presence.Extras(prev_best_score=400_000), now=5.0)
     eq(act["details"], "Song")
-    eq(act["state"], "Results: 96.4% (Expert · Pro Drums · 2x Kick)", "results use the REAL part")
+    eq(act["state"], "Result: 96.4% (Expert · Pro Drums · 2x Kick)", "results use the REAL part")
     assert "timestamps" not in act
     eq(act["assets"]["small_text"], "96.4% · ★★★★★")
     c = cfg()
@@ -297,7 +297,7 @@ def activity_results_and_new_best():
     eq(act["assets"]["small_text"], "Pro Drums · Expert · 423,240 pts")
     st.result.players[0].modifiers = []
     eq(presence.build_activity(cfg(), st, presence.Extras(), now=5.0)["state"],
-       "Results: 96.4% (Expert · Pro Drums)", "no modifiers: only the nested group drops")
+       "Result: 96.4% (Expert · Pro Drums)", "no modifiers: just that list item drops")
 
 
 @test
@@ -305,7 +305,7 @@ def activity_menu_and_closed_and_paused():
     st = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0), last=_stats(song="Prev"),
                                session_songs=1)
     act = presence.build_activity(cfg(), st, presence.Extras(library_size=15213), now=2000.0)
-    eq(act["details"], "Choosing Song (Previous: Prev)")
+    eq(act["details"], "Choosing Song (1 Play This Session)", "singular for one play")
     eq(act["state"], "Expert · Pro Drums · 2x Kick")
     eq(act["timestamps"], {"start": 1_000_000})
     eq(act["assets"]["large_text"], "1 song played this session", "singular for one song")
@@ -320,7 +320,7 @@ def activity_menu_and_closed_and_paused():
     eq(act["assets"]["large_text"], "Clone Hero · 15,213 songs")
     first = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0))
     eq(presence.build_activity(cfg(), first, now=2000.0)["details"], "Choosing Song",
-       "nothing played yet: the (Previous: …) part drops")
+       "nothing played yet: the (N Plays …) part drops")
     eq(presence.build_activity(cfg(paused=True), st), None)
     eq(presence.build_activity(cfg(), presence.TrackerState(phase="closed")), None)
 
@@ -350,9 +350,11 @@ def part_sources():
     eq(presence.resolve_part(cfg(part_source="hide"), st).instrument, "")
     fixed = dict(part_source="fixed", fixed_instrument="ProDrums")
     eq(presence.resolve_part(cfg(**fixed), st).modifiers, [], "fixed: no modifiers unless ticked")
-    eq(presence.resolve_part(cfg(**fixed, fixed_double_kick=True), st).modifiers, ["DoubleKick"])
-    eq(presence.resolve_part(cfg(**dict(fixed, fixed_instrument="Bass"), fixed_double_kick=True), st).modifiers,
+    eq(presence.resolve_part(cfg(**fixed, fixed_modifier="DoubleKick"), st).modifiers, ["DoubleKick"])
+    eq(presence.resolve_part(cfg(**dict(fixed, fixed_instrument="Bass"), fixed_modifier="DoubleKick"), st).modifiers,
        [], "2x Kick only applies to drums")
+    eq(presence.resolve_part(cfg(**dict(fixed, fixed_instrument="Bass"), fixed_modifier="AllStrums"), st).modifiers,
+       ["AllStrums"])
     eq(cfg()["part_source"], "last", "default")
     st2 = presence.TrackerState(phase="song", last=_stats(speed=75))
     eq(presence.resolve_part(cfg(part_source="last"), st2).speed, 100, "speed isn't carried into the next song")
@@ -384,7 +386,7 @@ def test_mode_timeline():
     run.step(t0 + 1)
     eq(run.tracker.s.phase, "menu")
     act = presence.build_activity(c, run.tracker.s, run.extras(), t0 + 1)
-    assert act["details"].startswith("Choosing Song (Previous: "), act["details"]
+    eq(act["details"], "Choosing Song (5 Plays This Session)", "a pretend session part-way through")
     eq(act["state"], "Hard · Drums · 2x Kick")
     assert "Browsing" in run.label(t0 + 1)
 
@@ -402,13 +404,20 @@ def test_mode_timeline():
     run.step(t_res)
     eq(run.tracker.s.phase, "results")
     act = presence.build_activity(c, run.tracker.s, run.extras(), t_res)
-    eq(act["state"], "Results: 100% (Hard · Drums · 2x Kick)")
+    eq(act["state"], "Result: 100% (Hard · Drums · 2x Kick)")
     eq(act["assets"]["small_text"], "100% · ★★★★★★★")
     assert not run.finished(t_res)
 
     assert run.finished(run.end + 0.1)
     run.step(run.end + 0.1)
     eq(run.tracker.s.phase, "menu", "results expire exactly when the run ends")
+    eq(presence.build_activity(c, run.tracker.s, run.extras(), run.end + 0.1)["details"],
+       "Choosing Song (6 Plays This Session)", "the test song counts")
+
+    g = samples.TestRun.create("Revenge", "Guitar", "Expert", ["AllStrums"], "30", 12, t0)
+    g.step(g.song_start + 1)
+    eq(presence.build_activity(c, g.tracker.s, g.extras(), g.song_start + 1)["state"],
+       "Expert · Lead Guitar · All Strums", "not drum-specific")
 
 
 @test
@@ -502,7 +511,7 @@ def config_v3_moves_old_default_text_only():
         eq(c.get("menu.details"), "Hello {last_song}", "custom text is never touched")
         eq(c.get("results.small_text"), DEFAULTS["results"]["small_text"])
         eq(c.get("part_source"), "last", "a choice, not text: left alone")
-        eq(c.get("settings_version"), 3)
+        eq(c.get("settings_version"), 4)
     finally:
         shutil.rmtree(d)
 
@@ -596,6 +605,67 @@ def owner_sample_settings_render_in_both_part_modes():
                 assert out.startswith("Results: ") and "Expert · Pro Drums" in out, (mode, out)
             else:
                 eq(out, want, f"{mode} / {key}")
+
+
+@test
+def every_instrument_has_modifiers():
+    for inst in chdata.INSTRUMENT_CHOICES:
+        mods = chdata.modifier_choices(inst)
+        assert mods, f"{inst} has no modifiers to pick"
+        for m in mods:
+            assert m.lower() in chdata.MODIFIER_NAMES, f"{m} has no display name"
+    assert "DoubleKick" in chdata.modifier_choices("ProDrums")
+    assert "DoubleKick" not in chdata.modifier_choices("Guitar")
+    assert "AllStrums" in chdata.modifier_choices("SixFret")
+    assert "Vocals" not in chdata.INSTRUMENT_CHOICES, "not playable in Clone Hero"
+    eq(chdata.modifier_name("KickOnly"), "Only Kicks", "the manual's wording")
+
+
+@test
+def previews_follow_the_test_part():
+    from chpresence import samples
+    now = 1_000_000.0
+    part = ("Guitar", "Hard", ["AllStrums"])
+    for phase in ("song", "results", "menu"):
+        ctx = presence.build_context(cfg(), *samples.sample(phase, now, part=part), now)
+        eq(templates.render("[{difficulty} · {instrument} · {modifiers}]", ctx),
+           "Hard · Lead Guitar · All Strums", phase)
+
+
+@test
+def config_v4_owner_defaults_and_modifier_choice():
+    from chpresence.config import DEFAULTS, Config
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "s.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 3,
+                       "song": {"state": "[{difficulty} · {instrument}[ · {modifiers}]]"},          # v3 default
+                       "menu": {"details": "Choosing Song ({session_songs} Plays This Session}",   # typed
+                                "state": "[{difficulty} · {instrument}[ · {modifiers}]]"},
+                       "results": {"state": "Results: {accuracy}[ ({difficulty} · {instrument}[ · {modifiers}])]"},
+                       "fixed_double_kick": True,
+                       "test": {"song": "Revenge", "instrument": "Drums", "double_kick": True}}, f)
+        c = Config(p)
+        eq(c.get("song.state"), DEFAULTS["song"]["state"])
+        eq(c.get("menu.state"), DEFAULTS["menu"]["state"])
+        eq(c.get("results.state"), DEFAULTS["results"]["state"])
+        eq(c.get("menu.details"), "Choosing Song ({session_songs} Plays This Session}", "typed text stays")
+        eq(c.get("fixed_modifier"), "DoubleKick")
+        assert "fixed_double_kick" not in c.data
+        eq(c.get("test.modifier"), "DoubleKick")
+        assert "double_kick" not in c.get("test")
+        eq(c.get("test.song"), "Revenge", "a choice: left alone")
+        eq(c.get("settings_version"), 4)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 3, "test": {"instrument": "Guitar", "double_kick": True}}, f)
+        eq(Config(p).get("test.modifier"), "", "2x Kick was never shown for guitar")
+    finally:
+        shutil.rmtree(d)
+    r = templates.render
+    eq(r(DEFAULTS["menu"]["details"], {"session_songs": "1"}), "Choosing Song (1 Play This Session)")
+    eq(r(DEFAULTS["menu"]["details"], {"session_songs": "4"}), "Choosing Song (4 Plays This Session)")
+    eq(r(DEFAULTS["menu"]["details"], {"session_songs": ""}), "Choosing Song", "nothing played yet")
 
 
 @test

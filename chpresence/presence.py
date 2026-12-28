@@ -64,13 +64,17 @@ class Tracker:
         self._song_mtime: float = 0.0
         self._session_pid: int | None = None
 
-    def prime(self, stats_mtime: float | None, stats: ScoreStats | None) -> None:
+    def prime(self, stats_mtime: float | None, stats: ScoreStats | None,
+              session: tuple[int, int] | None = None) -> None:
         """At startup: remember the existing scorestats as history (for
         "remember last instrument" and {last_song}) without showing it as a
-        fresh result."""
+        fresh result. `session` = (pid, songs already finished) picks up a
+        session part-way through (Test mode's pretend session)."""
         self._stats_seen = stats_mtime
         if stats is not None:
             self.s.last = stats
+        if session is not None:
+            self._session_pid, self.s.session_songs = session
 
     def _sig(self) -> tuple:
         s = self.s
@@ -189,8 +193,11 @@ def resolve_part(cfg: dict, state: TrackerState) -> Part:
         return Part()
     if source == "fixed":
         inst = cfg.get("fixed_instrument", "")
-        kick = cfg.get("fixed_double_kick") and inst in ("Drums", "ProDrums")
-        return Part(inst, cfg.get("fixed_difficulty", ""), 100, ["DoubleKick"] if kick else [])
+        mod = cfg.get("fixed_modifier", "")
+        # a modifier that doesn't belong to this instrument (2x Kick left set
+        # after switching to Guitar) isn't shown
+        mods = [mod] if mod in chdata.modifier_choices(inst) else []
+        return Part(inst, cfg.get("fixed_difficulty", ""), 100, mods)
     if state.last is not None:
         p = state.last.player(cfg.get("profile_name", ""))
         if p:

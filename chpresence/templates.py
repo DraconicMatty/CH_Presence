@@ -78,8 +78,8 @@ _SEP = re.compile(r"[ \t]*[·•|,;+&\-–—][ \t·•|,;+&\-–—]*")
 _EDGES = re.compile(r"^[\s·•|,;]+|[\s·•|,;]+$")
 _SPACES = re.compile(r"[ \t]{2,}")
 # "1 songs played" -> "1 song played": counts come from fields, words from the
-# template, so fix the one plural the presets and defaults produce.
-_ONE_SONGS = re.compile(r"(?<![\d,.])1 songs\b")
+# template, so fix the plurals the presets and defaults produce (any case).
+_ONE_SONGS = re.compile(r"(?<![\d,.])1 (?:songs|plays|times)\b", re.IGNORECASE)
 
 
 def _parse(text: str) -> list:
@@ -190,7 +190,7 @@ def render(template: str, ctx: dict[str, str], url: bool = False) -> str:
     out = _emit(_parse(template), ctx, url)
     if not url:
         out = _SPACES.sub(" ", out)
-        out = _ONE_SONGS.sub("1 song", out)
+        out = _ONE_SONGS.sub(lambda m: m.group(0)[:-1], out)
         out = _EDGES.sub("", out)
     return out.strip()
 

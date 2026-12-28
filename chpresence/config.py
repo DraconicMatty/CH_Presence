@@ -22,9 +22,10 @@ SETTINGS_NAME = f"{APP_ID}_settings.json"
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
 # optional groups, " · " lists) in the templates module docstring.
-SETTINGS_VERSION = 3
+SETTINGS_VERSION = 4
 
-PART = "[{difficulty} · {instrument}[ · {modifiers}]]"      # Expert · Pro Drums · 2x Kick
+PART = "[{difficulty} · {instrument} · {modifiers}]"        # Expert · Pro Drums · 2x Kick
+_PART_V3 = "[{difficulty} · {instrument}[ · {modifiers}]]"   # same output, before lists
 
 DEFAULTS: dict = {
     "settings_version": SETTINGS_VERSION,
@@ -37,7 +38,7 @@ DEFAULTS: dict = {
     # the details line (the song) or the state line (the artist).
     "status_display": "name",
     # Text defaults: the set the project owner settled on after testing on a
-    # real Discord profile. Each is the first preset of its line (presets.py).
+    # real Discord profile (v4). Each is the first preset of its line (presets.py).
     "song": {
         "details": "{song}",
         "state": PART,
@@ -46,7 +47,7 @@ DEFAULTS: dict = {
     },
     "menu": {
         "enabled": True,
-        "details": "Choosing Song[ (Previous: {last_song})]",
+        "details": "Choosing Song[ ({session_songs} Plays This Session)]",
         "state": PART,
         "large_text": "[{session_songs} songs played this session]",
         "show_elapsed": True,
@@ -56,7 +57,7 @@ DEFAULTS: dict = {
         "enabled": True,
         "seconds": 60,
         "details": "{song}",
-        "state": "Results: {accuracy}[ ({difficulty} · {instrument}[ · {modifiers}])]",
+        "state": "Result: [{accuracy} ({difficulty} · {instrument} · {modifiers})]",
         "small_text": "[{accuracy}][ · {stars}]",
     },
     "show_progress": True,          # start+end timestamps (progress bar / time left)
@@ -88,22 +89,33 @@ DEFAULTS: dict = {
     "part_source": "last",
     "fixed_instrument": "ProDrums",
     "fixed_difficulty": "Expert",
-    "fixed_double_kick": False,     # adds "2x Kick" to a fixed drums part
+    "fixed_modifier": "",           # one modifier for the fixed part, e.g. "DoubleKick" ("" = none)
     "profile_name": "",             # whose scorestats entry to follow; "" = first local human
     "ch_data_dir": "",              # override; "" = auto-detect
     "last_ch_exe": "",              # remembered so setup checks work while CH is closed
     "start_hidden": True,           # launch to the tray without opening the window
     "paused": False,
-    # Test mode: last choices (Status page). length = full | 60 | 30 (seconds).
-    # The preview cards use this song too. The default has album art online
+    # Test mode: last choices (Status page). length = full | 60 | 30 (seconds);
+    # modifier = one of chdata.modifier_choices(instrument) or "". The preview
+    # cards use this song and part too. The default song has album art online
     # (ExileLord's "Coalescence & Segmentation" has none to show).
     "test": {
-        "song": "Troopers of the Stars",
+        "song": "Embrace",
         "instrument": "ProDrums",
         "difficulty": "Expert",
-        "double_kick": True,
+        "modifier": "",
         "length": "full",
     },
+}
+
+# v3 -> v4: the owner's revised defaults. Old DEFAULT text moves; text the
+# user typed stays. The old PART is also an old preset, same output.
+_V4_UPGRADES: dict[str, dict[str, str]] = {
+    "song.state": {_PART_V3: PART},
+    "menu.state": {_PART_V3: PART},
+    "menu.details": {"Choosing Song[ (Previous: {last_song})]": DEFAULTS["menu"]["details"]},
+    "results.state": {"Results: {accuracy}[ ({difficulty} · {instrument}[ · {modifiers}])]":
+                      DEFAULTS["results"]["state"]},
 }
 
 # v2 -> v3: text that was a DEFAULT (or an undotted preset) in v2 moves to its
@@ -200,6 +212,19 @@ class Config:
                 new = table.get(self.get(key))
                 if new is not None:
                     self.set(key, new)
+        if version < 4:
+            for key, table in _V4_UPGRADES.items():
+                new = table.get(self.get(key))
+                if new is not None:
+                    self.set(key, new)
+            # The drums-only "2x Kick" ticks became a modifier choice per part.
+            if self.data.pop("fixed_double_kick", False):
+                self.data["fixed_modifier"] = "DoubleKick"
+            test = self.data.get("test")
+            if isinstance(test, dict) and "double_kick" in test:
+                kick = test.pop("double_kick")
+                if kick and test.get("instrument") in ("Drums", "ProDrums"):
+                    test["modifier"] = "DoubleKick"
         self.data["settings_version"] = SETTINGS_VERSION
 
     def save(self) -> None:

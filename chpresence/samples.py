@@ -116,25 +116,32 @@ def builtin_song(title: str) -> SongInfo:
 
 # ------------------------------------------------------------------ preview
 
-def _result(song: SongInfo, score: int = 412_880) -> ScoreStats:
+SAMPLE_PART = ("ProDrums", "Expert", ["DoubleKick"])
+
+
+def _result(song: SongInfo, part: tuple[str, str, list[str]], score: int = 412_880) -> ScoreStats:
+    instrument, difficulty, modifiers = part
     return ScoreStats(
         song=song.song, artist=song.artist, charter=song.charter,
         speed=100, mode="Quickplay", timestamp="sample",
-        players=[PlayerResult(instrument="ProDrums", difficulty="Expert", profile="Player 1",
+        players=[PlayerResult(instrument=instrument, difficulty=difficulty, profile="Player 1",
                               score=score, stars=6, notes_hit=3881, total_notes=4026,
-                              max_streak=731, fc=False, modifiers=["DoubleKick"])],
+                              max_streak=731, fc=False, modifiers=list(modifiers))],
     )
 
 
 def sample(phase: str, now: float, art_url: str = "", library: int = 0,
            source_icon_url: str = "", source_name: str = "Clone Hero",
-           song: SongInfo | None = None) -> tuple[TrackerState, Extras]:
+           song: SongInfo | None = None,
+           part: tuple[str, str, list[str]] | None = None) -> tuple[TrackerState, Extras]:
+    """Preview state for a phase. `part` = (instrument, difficulty, modifiers)
+    the sample player played; the settings window passes Test mode's part."""
     song = song or SAMPLE_SONG
     proc = CHProcess(0, "", now - 3725)            # a 1:02:05 session
     ex = Extras(art_url=art_url, source_name=source_name, source_icon_url=source_icon_url,
                 library_size=library or 2_500, best_score=SAMPLE_PREV_BEST, best_accuracy=93,
                 best_stars=5, plays=4, prev_best_score=SAMPLE_PREV_BEST)
-    r = _result(song)
+    r = _result(song, part or SAMPLE_PART)
     if phase == "results":
         return TrackerState(phase="results", proc=proc, song=song, song_started=now - song.length_ms / 1000 - 5,
                             result=r, result_time=now - 5, last=r, session_songs=6), ex
@@ -153,6 +160,7 @@ TEST_LENGTHS: list[tuple[str, str, int | None]] = [   # (key, label, length ms o
     ("30", "30 seconds", 30_000),
 ]
 TEST_MENU_SECONDS = 8.0          # browsing before the song starts
+TEST_SESSION_SONGS = 5           # songs "already played" when a test starts
 
 
 def _player(instrument: str, difficulty: str, modifiers: list[str], score: int, hit: int,
@@ -184,7 +192,9 @@ class TestRun:
 
     def __post_init__(self) -> None:
         self.tracker = Tracker(results_seconds=self.results_secs)
-        self.tracker.prime(self.t0 - 60, self.previous)
+        # Clone Hero "open for 30 minutes" (step()'s fake process, pid 0) with
+        # a few songs played, so session counts show while browsing.
+        self.tracker.prime(self.t0 - 60, self.previous, session=(0, TEST_SESSION_SONGS))
 
     @classmethod
     def create(cls, title: str, instrument: str, difficulty: str, modifiers: list[str],

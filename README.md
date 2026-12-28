@@ -131,12 +131,14 @@ paused the whole icon goes greyscale, with a pause badge.
 
 To try your card without Clone Hero (on another PC, or before you start
 playing), open **Status → Test mode**, pick one of the songs that ship with
-Clone Hero, a part and a length (full song, 1 minute or 30 seconds), and press
-**Start test**. Your Discord profile then shows a few seconds of browsing, the
-song with its progress, and a 100% full-combo result, exactly as a real run
-would. It switches itself off at the end (or press **Stop test**, also in the
-tray menu). Edit the Card page while it runs to see changes on Discord within a
-few seconds. The preview cards use the same song.
+Clone Hero, a part (any instrument and difficulty, plus one of Clone Hero's
+modifiers for it, e.g. 2x Kick on drums or All Strums on guitar) and a length
+(full song, 1 minute or 30 seconds), and press **Start test**. Your Discord
+profile then shows a few seconds of browsing, the song with its progress, and a
+100% full-combo result, exactly as a real run would. It switches itself off at
+the end (or press **Stop test**, also in the tray menu). Edit the Card page
+while it runs to see changes on Discord within a few seconds. The preview cards
+use the same song and part.
 
 23 of the 28 built-in songs show their official album cover (also when you play
 them for real). Five have no published cover to link to and show the Clone Hero
@@ -209,7 +211,8 @@ you play, so:
 
 - **Instrument, difficulty and modifiers during a song** come from your
   previous song (the default) or a fixed choice such as Pro Drums, Expert
-  (add 2x Kick if you play it), set on the Clone Hero page. "Previous song"
+  (plus a modifier you always play with, e.g. 2x Kick), set on the Clone Hero
+  page. "Previous song"
   carries over between sessions, since Clone Hero keeps its last result; only
   on a fresh Clone Hero install is there nothing to show yet, and the line is
   left out. The results card always shows the real values.
@@ -217,7 +220,7 @@ you play, so:
   results card, and your saved best is shown during the song.
 - **Pausing** isn't reported, so the song timer keeps running while paused.
 - **The song list's sort and section** aren't saved anywhere, so browsing shows
-  "Choosing Song" with your previous song, your part and session stats.
+  "Choosing Song" with your part and session stats (or your previous song).
 
 Clone Hero 1.1 has its own small Discord integration; if it's active too,
 Discord may show both activities.

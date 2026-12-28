@@ -86,8 +86,8 @@ def main() -> int:
         eng.start()
         t0 = time.monotonic()
 
-        a = wait_activity(mock, lambda a: a and a.get("details") == "Choosing Song (Previous: Older Song)",
-                          what="menu")
+        a = wait_activity(mock, lambda a: a and a.get("details") == "Choosing Song",
+                          what="menu (nothing played this session yet)")
         print(f"[{time.monotonic()-t0:5.1f}s] menu     ", json.dumps(a, ensure_ascii=False))
         assert eng.data_dir == pdata, (eng.data_dir, pdata)
         assert a["state"] == "Hard · Drums · 2x Kick", a["state"]
@@ -118,11 +118,11 @@ def main() -> int:
         a = wait_activity(mock, lambda a: a and "95%" in (a.get("state") or ""), what="results")
         print(f"[{time.monotonic()-t0:5.1f}s] results  ", json.dumps(a, ensure_ascii=False))
         assert "timestamps" not in a
-        assert a["state"] == "Results: 95% (Expert · Pro Drums · 2x Kick)", a["state"]
+        assert a["state"] == "Result: 95% (Expert · Pro Drums · 2x Kick)", a["state"]
         assert a["assets"]["small_text"] == "95% · ★★★★★", a["assets"]
 
         open(cur_path, "w").close()         # CH empties the file when you leave the song
-        a = wait_activity(mock, lambda a: a and a.get("details") == "Choosing Song (Previous: Champion of Death)",
+        a = wait_activity(mock, lambda a: a and a.get("details") == "Choosing Song (1 Play This Session)",
                           timeout=20, what="back to menu after results")
         print(f"[{time.monotonic()-t0:5.1f}s] menu     ", json.dumps(a, ensure_ascii=False))
         assert a["state"] == "Expert · Pro Drums · 2x Kick", a["state"]
@@ -153,7 +153,7 @@ def main() -> int:
         assert a["assets"]["large_image"] == samples.BUILTIN_ART["Revenge"], "built-in cover, no lookup"
         print(f"[{time.monotonic()-t0:5.1f}s] test     song:", a["state"])
         a = wait_activity(mock, lambda a: a and "100%" in (a.get("state") or ""), what="test: results")
-        assert a["state"] == "Results: 100% (Expert · Pro Drums · 2x Kick)", a["state"]
+        assert a["state"] == "Result: 100% (Expert · Pro Drums · 2x Kick)", a["state"]
         print(f"[{time.monotonic()-t0:5.1f}s] test     results:", a["state"])
         wait_activity(mock, lambda a: a is None, timeout=30, what="test ends by itself")
         assert eng.test is None

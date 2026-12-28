@@ -1,20 +1,25 @@
 """Settings: one human-readable JSON file that travels with the app.
 
-Settings live in a plain JSON file next to the executable (portable,
-easy to back up or hand-edit) rather than the registry. If that folder isn't
-writable (e.g. the exe was dropped in Program Files) we fall back to
-%APPDATA%\\CHPresence so saving never silently fails.
+Settings live in a plain JSON file next to the executable (portable, easy to
+back up or hand-edit) rather than the registry. If that folder isn't writable
+(e.g. the exe was dropped in Program Files) we fall back to the user's config
+folder so saving never silently fails.
 
 Defaults are deep-merged under whatever is on disk, so a setting added in a
 later version just appears with its default. Only a CHANGED default needs a
 migration: bump SETTINGS_VERSION and move values that still equal the old
 default (see _migrate). Text the user typed is never rewritten.
+
+The file is hand-editable, so loading trusts nothing: a value of the wrong
+type or outside its choices falls back to the default, and a file that can't
+be read at all is kept as "<name>.bad" before defaults are saved over it.
 """
 from __future__ import annotations
 
 import copy
 import json
 import os
+import shutil
 import sys
 import tempfile
 
@@ -29,15 +34,14 @@ SETTINGS_VERSION = 6
 DEFAULTS: dict = {
     "settings_version": SETTINGS_VERSION,
     "discord_client_id": "",
-    # playing | listening | watching | competing. "Playing Clone Hero" shows a
-    # timer (time left in the song); "listening" reproduces the YouTube-Music
-    # style card, which is the type Discord draws a progress bar for.
+    # playing | listening. "Playing Clone Hero" shows a timer (time left in
+    # the song); "listening" is the type Discord draws a progress bar for.
     "activity_type": "playing",
     # What your member-list status line names: the app ("Playing Clone Hero"),
     # the details line (the song) or the state line.
     "status_display": "name",
-    # Text defaults: the set the project owner settled on after testing on a
-    # real Discord profile. Each is the first preset of its line (presets.py).
+    # Text defaults, settled on after testing on a real Discord profile. Each
+    # is the first preset of its line (presets.py).
     "song": {
         "details": "{song} – {artist}",
         "state": PART,
@@ -68,7 +72,7 @@ DEFAULTS: dict = {
     # source = the song's source-game/pack icon; clonehero; custom; none
     "large_image": "album",
     "custom_image_url": "",
-    # instrument = badge from the icon pack you upload to your Discord app;
+    # instrument = one of the badges you upload to your Discord application;
     # source = the song's source-game icon (no upload needed); none
     "small_image": "instrument",
     "use_art_assets": True,
@@ -111,7 +115,7 @@ DEFAULTS: dict = {
 
 _PART_V3 = "[{difficulty} · {instrument}[ · {modifiers}]]"   # same output as PART, before lists
 
-# v2 -> v3: dotted "Difficulty · Instrument" and the owner's first tested set.
+# v2 -> v3: dotted "Difficulty · Instrument" and the first tested set of defaults.
 _V3_UPGRADES: dict[str, dict[str, str]] = {
     "song.details": {"{song}[ · {difficulty} {instrument}]": "{song}[ · {difficulty} · {instrument}]"},
     "song.state": {"{artist}[ · {difficulty} {instrument}]": _PART_V3,
@@ -128,7 +132,7 @@ _V3_UPGRADES: dict[str, dict[str, str]] = {
     "results.small_text": {"[{instrument} · {difficulty}][ · {score} pts]": "[{accuracy}][ · {stars}]"},
 }
 
-# v3 -> v4: the owner's revised defaults.
+# v3 -> v4: revised defaults.
 _V4_UPGRADES: dict[str, dict[str, str]] = {
     "song.state": {_PART_V3: PART},
     "menu.state": {_PART_V3: PART},
@@ -163,7 +167,7 @@ _V5_UPGRADES: dict[str, dict[str, str]] = dict.fromkeys(
     ("song.large_text", "results.state", "results.small_text", "menu.details", "menu.state", "menu.large_text"),
     _TITLE_CASE_V5)
 
-# v5 -> v6: the owner's third set of defaults.
+# v5 -> v6: "Song – Artist" top lines and the Last Played hover.
 _V6_UPGRADES: dict[str, dict[str, str]] = {
     "song.details": {"{song}": "{song} – {artist}"},
     "results.details": {"{song}": "{song} – {artist}"},
@@ -192,7 +196,8 @@ def state_dir() -> str:
     here = app_dir()
     if _writable(here):
         return here
-    base = os.environ.get("APPDATA") or os.path.expanduser("~/.config")
+    base = (os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME")
+            or os.path.expanduser("~/.config"))
     folder = os.path.join(base, APP_ID)
     os.makedirs(folder, exist_ok=True)
     return folder
@@ -222,13 +227,33 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
+# Settings with a fixed set of values, and numbers with a range (the same
+# ones the settings window offers). A hand-edit outside them falls back to the
+# default or the nearest limit, so the window and the card can't disagree.
+_CHOICES: dict[str, tuple[str, ...]] = {
+    "activity_type": ("playing", "listening"),
+    "status_display": ("name", "details", "state"),
+    "large_image": ("album", "source", "clonehero", "custom", "none"),
+    "small_image": ("instrument", "source", "none"),
+    "part_source": ("last", "fixed", "hide"),
+}
+_RANGES: dict[str, tuple[int, int]] = {"live_refresh_seconds": (5, 120), "results.seconds": (5, 600)}
+
+
+def _default(dotted: str):
+    node = DEFAULTS
+    for part in dotted.split("."):
+        node = node[part]
+    return node
+
+
 class Config:
     """Dict-backed settings with dotted-path access ("song.details")."""
 
     def __init__(self, path: str | None = None):
         self.path = path or os.path.join(state_dir(), SETTINGS_NAME)
         self.data = copy.deepcopy(DEFAULTS)
-        self.load_error = ""
+        self.load_error = ""        # set when the file existed but couldn't be read
         self.load()
 
     def load(self) -> None:
@@ -237,21 +262,46 @@ class Config:
         try:
             with open(self.path, encoding="utf-8-sig") as f:
                 on_disk = json.load(f)
+            if not isinstance(on_disk, dict):
+                raise ValueError("it isn't a settings file")
         except (OSError, ValueError) as exc:
-            # Keep defaults but DON'T overwrite the user's file on the next
-            # save until they change something, so a typo isn't destroyed.
-            self.load_error = f"Couldn't read {os.path.basename(self.path)}: {exc}"
-            return
-        if not isinstance(on_disk, dict):
+            # Defaults are in use and the next save replaces the file, so keep
+            # a copy first: one typo shouldn't cost someone their settings.
+            name = os.path.basename(self.path)
+            kept = self._keep_unreadable()
+            self.load_error = f"{name} couldn't be read, so default settings are in use.\n\n{exc}"
+            if kept:
+                self.load_error += f"\n\nThe old file was kept as {os.path.basename(kept)}."
             return
         self.data = _merge(DEFAULTS, on_disk)
-        self._migrate(on_disk.get("settings_version", 1))
-        # "buttons" is a list, so _merge replaced it wholesale; pad it back to
-        # two rows if the file had fewer.
-        buttons = [b for b in self.data.get("buttons") or [] if isinstance(b, dict)]
-        while len(buttons) < 2:
-            buttons.append(copy.deepcopy(DEFAULTS["buttons"][len(buttons)]))
-        self.data["buttons"] = buttons[:2]
+        version = on_disk.get("settings_version", 1)
+        self._migrate(version if isinstance(version, int) and not isinstance(version, bool) else 1)
+        self._sanitize()
+
+    def _keep_unreadable(self) -> str:
+        bad = self.path + ".bad"
+        try:
+            shutil.copy2(self.path, bad)
+            return bad
+        except OSError:
+            return ""
+
+    def _sanitize(self) -> None:
+        """Bring hand-edited values back inside what the app offers."""
+        for key, allowed in _CHOICES.items():
+            if self.get(key) not in allowed:
+                self.set(key, _default(key))
+        for key, (low, high) in _RANGES.items():
+            self.set(key, int(min(max(self.get(key), low), high)))
+        # "buttons" is a list, so _merge took it wholesale: check each entry
+        # and pad back to two rows.
+        buttons = []
+        for row, default in enumerate(DEFAULTS["buttons"]):
+            saved = self.data["buttons"][row] if row < len(self.data["buttons"]) else {}
+            saved = saved if isinstance(saved, dict) else {}
+            buttons.append({field: saved[field] if _same_kind(value, saved.get(field)) else value
+                            for field, value in default.items()})
+        self.data["buttons"] = buttons
 
     def _migrate(self, version: int) -> None:
         """Move OLD DEFAULTS to new ones; values the user chose stay put."""

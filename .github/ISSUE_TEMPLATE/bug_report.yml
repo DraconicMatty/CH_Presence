@@ -14,7 +14,7 @@ body:
     id: reproduce
     attributes:
       label: Steps to Reproduce
-      description: A screenshot of the Status page helps.
+      description: A screenshot of the Status page helps. Hide your Discord name and folder paths.
     validations:
       required: true
   - type: input
@@ -41,5 +41,5 @@ body:
     id: logs
     attributes:
       label: Log Output
-      description: From General → Open Log. Check it before pasting.
+      description: From General → Open Log. Remove names and folder paths first.
       render: shell

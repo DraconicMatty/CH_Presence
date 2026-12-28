@@ -72,8 +72,9 @@ MODIFIER_NAMES = {
     "nofretghosting": "No Ghosting", "gamepadmode": "Gamepad Mode",
 }
 DIFFICULTIES = ["Expert", "Hard", "Medium", "Easy"]
-# Parts you can pick for a fixed part or Test Mode. Vocals is in CH's enum but
-# isn't playable in Clone Hero, so it isn't offered.
+# Parts you can pick for a fixed part or Test Mode. Left out of CH's enum:
+# Vocals (not playable in Clone Hero) and the 6-fret rhythm and co-op parts
+# (rare; a real result with one still shows by name).
 INSTRUMENT_CHOICES = ["ProDrums", "Drums", "Guitar", "Bass", "Rhythm", "GuitarCoop",
                       "Keys", "SixFret", "SixFretBass"]
 DRUM_INSTRUMENTS = ("Drums", "ProDrums")
@@ -276,7 +277,11 @@ def write_settings_ini(path: str, updates: dict[str, dict[str, str]]) -> None:
     if not os.path.exists(backup):
         with open(backup, "wb") as f:
             f.write(raw)
-    text = raw.decode("utf-8-sig", "replace")
+    # surrogateescape: bytes that aren't UTF-8 (an ANSI path in a line we
+    # don't touch) go back out exactly as they came in.
+    text = raw.decode("utf-8", "surrogateescape")
+    bom = "\ufeff" if text.startswith("\ufeff") else ""
+    text = text[len(bom):]
     newline = "\r\n" if "\r\n" in text else "\n"
     pending = {s.lower(): {k.lower(): v for k, v in kv.items()} for s, kv in updates.items()}
     lines = text.splitlines()
@@ -313,7 +318,7 @@ def write_settings_ini(path: str, updates: dict[str, dict[str, str]]) -> None:
             out += ["", f"[{sec}]"] + [f"{k} = {v}" for k, v in kv.items()]
     tmp = path + ".tmp"
     with open(tmp, "wb") as f:
-        f.write((newline.join(out) + newline).encode("utf-8"))
+        f.write((bom + newline.join(out) + newline).encode("utf-8", "surrogateescape"))
     os.replace(tmp, path)
 
 
@@ -393,15 +398,6 @@ class SongInfo:
 
     def key(self) -> tuple[str, str, str]:
         return (self.song.lower(), self.artist.lower(), self.charter.lower())
-
-    def folder(self) -> str:
-        """Song folder on disk (the .sng/.srb file itself for packed songs)."""
-        if not self.path:
-            return ""
-        low = self.path.lower()
-        if low.endswith((".sng", ".srb")):
-            return self.path
-        return os.path.dirname(self.path)
 
 
 def _clean_year(y: str) -> str:
@@ -500,7 +496,8 @@ class ScoreStats:
 
 
 def parse_scorestats(path: str) -> ScoreStats | None:
-    """None if missing or mid-write (CH may be writing it as we poll)."""
+    """None if missing or mid-write (CH may be writing it as we poll). Values
+    of the wrong type are read as empty rather than raising."""
     try:
         with open(path, "rb") as f:
             raw = json.loads(f.read().decode("utf-8-sig"))
@@ -512,26 +509,32 @@ def parse_scorestats(path: str) -> ScoreStats | None:
     def _int(v, default=0):
         try:
             return int(v)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):      # OverflowError: JSON "Infinity"
             return default
 
+    def _text(v) -> str:
+        return strip_markup(v) if isinstance(v, str) else ""
+
+    def _list(v) -> list:
+        return v if isinstance(v, list) else []
+
     out = ScoreStats(
-        song=strip_markup(raw.get("song_name")),
-        artist=strip_markup(raw.get("artist_name")),
-        charter=strip_markup(raw.get("charter_name")),
+        song=_text(raw.get("song_name")),
+        artist=_text(raw.get("artist_name")),
+        charter=_text(raw.get("charter_name")),
         checksum=str(raw.get("checksum") or ""),
         speed=_int(raw.get("playback_speed"), 100) or 100,
         mode=str(raw.get("game_mode") or ""),
         timestamp=str(raw.get("score_timestamp") or ""),
         band_score=_int(raw.get("band_score")),
     )
-    for p in raw.get("players") or []:
+    for p in _list(raw.get("players")):
         if not isinstance(p, dict):
             continue
         out.players.append(PlayerResult(
             instrument=str(p.get("instrument") or ""),
             difficulty=str(p.get("difficulty") or ""),
-            profile=strip_markup(p.get("profile_name")),
+            profile=_text(p.get("profile_name")),
             score=_int(p.get("score")),
             stars=_int(p.get("stars")),
             notes_hit=_int(p.get("notes_hit")),
@@ -540,6 +543,6 @@ def parse_scorestats(path: str) -> ScoreStats | None:
             fc=bool(p.get("is_fc")),
             is_bot=bool(p.get("is_bot")),
             remote=bool(p.get("remote_network_player")),
-            modifiers=[str(m) for m in (p.get("modifiers") or []) if m],
+            modifiers=[str(m) for m in _list(p.get("modifiers")) if m],
         ))
     return out

@@ -1,55 +1,58 @@
 ================================================================================
-CH PRESENCE - DEVELOPER NOTES
+CH Presence: Developer Notes
 ================================================================================
 
-Read this first. README.md is the user-facing document; this file is the
-engineering briefing for whoever picks the project up next.
+README.md is for users. This file is the engineering reference: how the app
+is put together, and the facts about Clone Hero and Discord it relies on.
 
 
 --------------------------------------------------------------------------------
-1. WHAT THIS IS
+1. What This Is
 --------------------------------------------------------------------------------
 
 A system-tray app (Python + PySide6 / Qt 6) that turns what Clone Hero is doing
 into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
-local IPC socket. Do not rewrite it in another stack.
+local IPC socket.
 
-State at v0.1.5: everything below is implemented and tested on Windows against
+State at v0.1.6: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
-checked on a real Discord client through Test Mode. Real gameplay can't be run
-in the dev VM (no audio device, so Clone Hero's song scene can't start), so
-reports from real sessions are the true test.
+checked on a real Discord client through Test Mode. A real Clone Hero session
+hasn't been automated, so reports from real play are the true test.
 
 
 --------------------------------------------------------------------------------
-2. HOW TO RUN AND TEST
+2. How to Run and Test
 --------------------------------------------------------------------------------
 
     pip install -r requirements.txt
     python run.py --show
 
-    python tools/test_core.py   pure-Python: parsing, templates, tracker,
-                                payloads, fixture round-trips; real-data checks
-                                run when a CH install path is given as argv[1]
-    python tools/test_ipc.py    PresenceWorker vs tools/mock_discord.py
-    python tools/e2e.py         ping.exe copied as "Clone Hero.exe" + mock
-                                Discord + the real Engine, scripted file writes
+    python tools/test_core.py   pure Python, runs on any OS: parsing,
+                                templates, tracker, payloads, settings,
+                                fixture round-trips. Give a Clone Hero
+                                install folder to also check its real files
+    python tools/test_ipc.py    PresenceWorker against the mock Discord pipe
+    python tools/e2e.py         a fake Clone Hero + the mock Discord + the
+                                real Engine, with scripted file writes
     python tools/test_ui.py     drives the real window and tray with clicks
-                                and typing (tools/ui/part*.py, ~350 checks,
+                                and typing (tools/ui/part*.py, ~360 checks,
                                 ~5 min): every page, control and preset,
                                 Test Mode, reconnects. Screenshots of each
                                 step go to %CHP_UI_SHOTS% or a temp folder
-    python tools/shot.py out/   screenshots of the settings window
     python tools/readme_shots.py  regenerates images/ (all staged/generated)
+    python tools/make_icon.py   rewrites the exe's .ico after an icon change
     python -m ruff check .      lint; must stay clean (settings in ruff.toml)
 
-On Windows dev boxes Python may not be on PATH (winget install lands in
-%LOCALAPPDATA%\Programs\Python\Python312). git may be MinGit, also off PATH.
+All but test_core.py are Windows only, and need Discord closed: the mock takes
+Discord's pipe name. tools/staging.py holds what they share (the fake Clone
+Hero, the sandbox for files the app writes, generated artwork);
+tools/fixtures.py writes Clone Hero's binary files; tools/mock_discord.py is
+the pipe.
 
 
 --------------------------------------------------------------------------------
-3. ARCHITECTURE
+3. Architecture
 --------------------------------------------------------------------------------
 
     run.py                    entry point -> chpresence.app.main
@@ -58,6 +61,7 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
                               settings.ini read/write, currentsong.txt parser
                               (regex built from the user's export format),
                               scorestats.json parser, instrument/mod names
+      markup.py               strips Clone Hero's rich-text tags from names
       songcache.py            songcache.bin reader + SongIndex lookup
       scoredata.py            scoredata.bin reader, ScoreBook (+ id learning),
                               Sources (sources.txt / icons.json)
@@ -79,16 +83,18 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
                               (thread: reconnect, rate limit, coalescing)
       artwork.py              iTunes -> Deezer cover lookup, JSON cache
       config.py               JSON settings next to the exe, deep-merged
-                              defaults, atomic save
+                              defaults, migrations, atomic save. Loading
+                              trusts nothing: wrong types and unknown choices
+                              fall back, an unreadable file is kept as .bad
       engine.py               Qt glue: 1 s QTimer poll, thread-pool loads,
                               signals; owns Tracker + PresenceWorker
-      icons.py                QPainter art: app icon (a rounded tile + five gem
+      icons.py                QPainter art: app icon (a dark tile + five gem
                               colours as a ring; tray state dot; PAUSED turns
                               the whole icon greyscale + a grey pause badge),
                               instrument badges
       licenses.py             third-party license table, the MIT text and the
                               AI disclosure shown on the About page
-      samples.py              preview sample data + Test mode (TestRun: a
+      samples.py              preview sample data + Test Mode (TestRun: a
                               scripted browsing -> built-in song -> 100% FC
                               session fed through its own Tracker; Engine
                               swaps it in for real CH polling while active).
@@ -106,13 +112,14 @@ On Windows dev boxes Python may not be on PATH (winget install lands in
       ui/preview.py           painted Discord card fed the real payload
       ui/theme.py             palette + stylesheet + generated arrow glyphs
 
-The core (everything above engine.py) imports no Qt. Keep it that way: it's
-what makes tools/test_core.py run anywhere, including CI.
+Only engine.py, icons.py, app.py and ui/ import Qt. Keep the rest Qt-free:
+it's what makes tools/test_core.py run anywhere, including CI.
 
 UI updates: Engine.changed is the one signal the tray and window listen to.
 _publish() emits it when the Discord activity changes; _announce_state() emits
 it for everything else the UI shows (pause, Clone Hero's folder, export
-settings, the process). A new piece of engine state shown in the UI must be
+settings, the process, Test Mode). A new piece of engine state shown in the
+UI must be
 added to _announce_state's tuple, or the UI goes stale whenever nothing is
 being shared.
 
@@ -124,7 +131,7 @@ PeekNamedPipe for non-blocking checks. Don't add a reader thread.
 
 
 --------------------------------------------------------------------------------
-4. CLONE HERO FACTS - VERIFIED, DON'T "FIX"
+4. Clone Hero Facts (Verified: Don't "Fix")
 --------------------------------------------------------------------------------
 
 Verified by running Clone Hero v1.1.0.6085 (standalone) and by parsing real
@@ -179,7 +186,7 @@ CH is closed is safe. Editing while CH runs gets overwritten.
 
 
 --------------------------------------------------------------------------------
-5. DISCORD FACTS
+5. Discord Facts
 --------------------------------------------------------------------------------
 
   - IPC: \\.\pipe\discord-ipc-0..9 (Windows) or $XDG_RUNTIME_DIR etc.
@@ -198,7 +205,7 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     Line dropdown and the preview cards show what each choice reads
     (ui/preview.status_line).
   - Buttons are only visible to OTHER users.
-  - Card layout, verified against the user's screenshots of the real client
+  - Card layout, verified against screenshots of the real client
     (ui/preview.py mirrors it): a Playing card's header is just "Playing";
     the APP NAME is the bold first line beside the art, then details, state
     (each one line, ellipsised), then a green timer: hourglass + time left
@@ -213,7 +220,7 @@ CH is closed is safe. Editing while CH runs gets overwritten.
 
 
 --------------------------------------------------------------------------------
-6. CONVENTIONS
+6. Conventions
 --------------------------------------------------------------------------------
 
   - Settings: JSON only (config.py). No registry, no QSettings. When a
@@ -221,24 +228,25 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     equal the OLD default or an old preset (config._migrate and its upgrade
     tables); never rewrite text the user typed. Each card line's default must
     be its first preset.
-  - Interface text: Title Case for headings, buttons, labels, menu items and
-    preset text; sentence case for explanations. Brevity is an owner's
-    request made twice: an explanation is one short sentence, or left out when
-    the control speaks for itself. Pages have no subtitles. The same goes for
-    README.md and the other GitHub docs. The AI disclosure lives in
+  - Interface text: Title Case for headings, buttons, labels, menu items,
+    dropdown choices and preset text; sentence case for explanations. Keep it
+    brief: an explanation is one short sentence, or left out when the control
+    speaks for itself. Pages have no subtitles. One name per thing ("Your
+    Part", "Song Library", "Badges", "Clone Hero's Folder"). The same brevity
+    goes for README.md and the other docs. The AI disclosure lives in
     licenses.AI_DISCLOSURE and README.md; keep the two in step.
   - Not drum-specific: modifiers come from chdata.modifier_choices(instrument)
-    (drums vs guitar lists from the CH manual) for the fixed part and Test
-    mode; previews follow Test mode's song AND part.
-  - The text defaults are the project owner's own tested choices:
+    (drums vs guitar lists from the Clone Hero manual) for the fixed part and
+    Test Mode; previews follow Test Mode's song AND part.
+  - The text defaults were chosen by testing on a real Discord profile:
     "Song – Artist" top lines, "Choosing Song (N Plays This Session)",
     "[{difficulty} · {instrument} · {modifiers}]" part lines, "Result: 96.4%
     (…)", a "Last Played: …" hover while browsing (presets.LAST_PLAYED), Test
-    song "Embrace" on Pro Drums with 2x Kick (from the owner's own settings
-    file). part_source defaults to "last" (owner's call:
-    a fixed Pro Drums part would mislead guitarists).
-  - Version: bump chpresence.__version__ and the README badge with every
-    change (owner's request).
+    Mode song "Embrace" on Pro Drums with 2x Kick. part_source defaults to
+    "last": a fixed Pro Drums part would mislead guitarists.
+  - Version: every change bumps it, in chpresence.__version__, the README
+    badge and the "State at" line above; then regenerate the screenshots
+    (they show the version).
   - Clone Hero files are read-only except settings.ini via the explicit
     buttons (backup first, CH must be closed).
   - Artwork is drawn in code (icons.py). No emoji/font glyphs, no image files
@@ -250,9 +258,12 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     project (clonehero/sources) shows no license, and clonehero.net has only
     the game's EULA, which doesn't mention the logo or third-party tools. So
     there is no written permission and nothing found that prohibits it. The
-    owner chose to keep it and say so in the README's Icons section. Keep it
-    that way: never commit those icons, and keep README screenshots on
-    generated art (tools/readme_shots.py patches the image loader).
+    decision was to keep linking and say so in the README's Icons section.
+    Keep it that way: never commit those icons, and keep README screenshots
+    on generated art (tools/staging.use_generated_art).
+  - Tests and tools never touch the real thing: tools/staging.sandbox()
+    redirects the settings, caches and Startup shortcut, and lookups are
+    stubbed. A new tool that launches the app must use it.
   - Never put a real person's Discord or Clone Hero profile name in the UI,
     samples, tests, docs or screenshots. Generic stand-ins: "Your Name",
     "Player 1", "Test User".
@@ -260,35 +271,42 @@ CH is closed is safe. Editing while CH runs gets overwritten.
 
 
 --------------------------------------------------------------------------------
-7. CROSS-PLATFORM STATUS
+7. Cross-Platform Status
 --------------------------------------------------------------------------------
 
 Windows is the only verified platform. macOS/Linux are written for but
 untested on real hardware:
   - Discord IPC: unix socket paths incl. flatpak/snap (discord_ipc._ipc_paths).
+    The socket's "anything to read?" check uses select(); a unit test covers
+    it on every OS.
   - CH process names: "Clone Hero", "clonehero", "Clone Hero.x86_64" (guesses
     for non-Windows builds).
   - CH data folder: exe-relative PlayerData, Documents/Clone Hero, ~/.clonehero;
     Unity data dir on macOS checks both com.srylain.CloneHero and
     "srylain Inc_/Clone Hero". Manual "Choose..." is the fallback.
-  - No tray (GNOME without AppIndicator): window minimises instead of hiding.
+  - No tray (GNOME without AppIndicator): closing the window quits the app.
+  - macOS tray: a click opens the menu, so only a double-click opens Settings.
   - Fonts: platform UI font (no hard-coded Segoe UI); Bahnschrift headings
     fall back. macOS app still shows a Dock icon (LSUIElement not set: editing
     Info.plist after PyInstaller needs an ad-hoc re-sign).
-  - CI (release.yml) runs tools/test_core.py on all three OSes before building.
+  - Builds: build.sh makes a one-file .app on macOS, which PyInstaller 7
+    will refuse; the build scripts pin PyInstaller 6 until that is moved to a
+    folder bundle. The macOS build has no icon of its own yet.
+  - release.yml lints and runs tools/test_core.py on all three OSes, builds
+    each, and publishes only if all three succeed.
 
 
 --------------------------------------------------------------------------------
-8. OPEN WORK, ROUGHLY IN PRIORITY ORDER
+8. Open Work, Roughly in Priority Order
 --------------------------------------------------------------------------------
 
-1. Verify against a real Discord client + real Clone Hero session; adjust the
-   preview if Discord's Playing-with-end rendering differs. Test mode
-   (Status page) exercises the real Discord path without Clone Hero.
+1. Verify with a real Clone Hero session (Test Mode already exercises the
+   real Discord path without Clone Hero).
 2. Pause detection (idea: watch Clone Hero's audio session peak meter via
    Windows Core Audio; silence for >1.5 s mid-song = paused). Ship behind a
    setting.
 3. Verify macOS / Linux: data-folder discovery, tray behaviour, IPC socket
-   paths, a no-dock-icon option on macOS.
+   paths, a no-dock-icon option on macOS, a folder-bundle macOS build with an
+   .icns icon.
 4. Live score would need reading game memory; out of scope unless Clone Hero
    adds an export for it.

@@ -6,7 +6,7 @@ from harness import Stage, check, click, eq, note, pump, section, shot, summary,
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QFormLayout, QLineEdit, QToolButton, QToolTip
+from PySide6.QtWidgets import QApplication, QCheckBox, QFormLayout, QLineEdit, QSpinBox, QToolButton, QToolTip
 
 from chpresence import presence, presets, samples, templates
 
@@ -48,22 +48,22 @@ try:
     check(listening.property("selected") and not win.type_cards["playing"].property("selected"), "selection highlight moves")
     check(win.status_combo.itemText(0).startswith("App Name: “Listening to Clone Hero"), "Status Line labels follow",
           win.status_combo.itemText(0))
-    eq(win.status_lines["song"].text(), "Status: Listening to Clone Hero", "status under the sample card")
+    eq(win.status_lines["song"].text(), "Status Line: Listening to Clone Hero", "status under the sample card")
     shot(win, "20_card_listening")
     click(win.type_cards["playing"].radio, QPoint(8, 8))
     eq(cfg.get("activity_type"), "playing", "clicking the Playing radio selects it")
 
     # ------------------------------------------------------------------
     section("status line")
-    want = {0: (None, "Status: Playing Clone Hero"), 1: (2, "Status: Playing Embrace – APG"),
-            2: (1, "Status: Playing Expert · Pro Drums · 2x Kick")}
+    want = {0: (None, "Status Line: Playing Clone Hero"), 1: (2, "Status Line: Playing Embrace – APG"),
+            2: (1, "Status Line: Playing Expert · Pro Drums · 2x Kick")}
     for index, (kind, text) in want.items():
         win.status_combo.setCurrentIndex(index)
         pump(0.1)
         eq(act(win, "song").get("status_display_type"), kind, f"choice {index}: status_display_type")
         eq(win.status_lines["song"].text(), text, f"choice {index}: sample status text")
-    eq(win.status_lines["menu"].text(), "Status: Playing Expert · Pro Drums · 2x Kick", "browsing sample status")
-    eq(win.status_lines["results"].text(), "Status: Playing Result: 96.4% (Expert · Pro Drums · 2x Kick)", "results sample status")
+    eq(win.status_lines["menu"].text(), "Status Line: Playing Expert · Pro Drums · 2x Kick", "browsing sample status")
+    eq(win.status_lines["results"].text(), "Status Line: Playing Result: 96.4% (Expert · Pro Drums · 2x Kick)", "results sample status")
     win.status_combo.setCurrentIndex(0)
 
     # ------------------------------------------------------------------
@@ -86,8 +86,11 @@ try:
         elif kind == "custom":
             eq(large, presence.CH_ICON_URL, "Custom with no URL: falls back to the Clone Hero icon")
             type_into(url_row, "https://example.com/cover.png")
+            eq(act(win, "song")["assets"]["large_image"], presence.CH_ICON_URL, "Custom: a URL isn't used mid-typing")
+            pump(0.8)
             eq(act(win, "song")["assets"]["large_image"], "https://example.com/cover.png", "Custom: typed URL is used")
             type_into(url_row, "not a url")
+            pump(0.8)
             eq(act(win, "song")["assets"]["large_image"], presence.CH_ICON_URL, "Custom: junk falls back")
             shot(win, "21_card_custom_image")
         else:
@@ -264,11 +267,16 @@ try:
     pump(0.1)
     eq(cfg.get("results.enabled"), False, "Show Results After a Song saves")
     eq(eng.tracker.results_seconds, 0.0, "results are skipped when off")
+    keep = [s for s in win.findChildren(QSpinBox) if s.maximum() == 600][0]
+    check(not keep.isEnabled() and not win.preset_combo("results.details").isEnabled(),
+          "the rest of the tab greys out while results are off")
+    eq(win.cards["results"].empty_text, "Results aren't shared.", "the sample card says so")
     note(f"results sample card with results off: activity={'present' if act(win, 'results') else 'none'}")
     shot(win, "28_results_off")
     show_results.setChecked(True)
+    check(keep.isEnabled() and win.preset_combo("results.details").isEnabled(), "and comes back when switched on")
     win.show_phase("menu")
-    browsing = box(win, "Show Activity While Browsing")
+    browsing = box(win, "Show Card While Browsing")
     browsing.setChecked(False)
     pump(0.1)
     eq(act(win, "menu"), None, "browsing off: no card")

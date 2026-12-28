@@ -65,11 +65,7 @@ class LicensesDialog(QDialog):
         root.setSpacing(14)
         heading = QLabel("Open-Source Licenses")
         heading.setObjectName("PageTitle")
-        intro = QLabel(f"{APP_NAME} and the components bundled with it.")
-        intro.setObjectName("PageSub")
-        intro.setWordWrap(True)
         root.addWidget(heading)
-        root.addWidget(intro)
 
         body = QHBoxLayout()
         body.setSpacing(16)

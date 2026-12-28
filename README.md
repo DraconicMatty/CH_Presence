@@ -4,8 +4,8 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.5-success)](#)
-[![Python](https://img.shields.io/badge/python-≥3.10-informational)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.6-success)](#)
+[![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
 [![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
@@ -41,7 +41,7 @@ Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you de
 | ![Open-Source Licenses dialog](images/licenses.png) | ![Tray menu](images/tray_menu.png) |
 
 <div align="center">
-<img src="images/icon_pack.png" width="520" alt="Ten round instrument badges">
+<img src="images/badges.png" width="520" alt="Ten round instrument badges">
 </div>
 
 ---
@@ -52,9 +52,12 @@ Get the build for your platform from
 [Releases](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/releases).
 Python isn't needed.
 
-The builds aren't code-signed, so Windows SmartScreen may warn on first run:
-click **More info → Run anyway**. On macOS, right-click the app and choose
-**Open**.
+The builds aren't code-signed:
+
+- **Windows:** SmartScreen may warn on first run. Click **More info → Run anyway**.
+- **macOS** (Apple silicon): open the app once, then allow it under
+  **System Settings → Privacy & Security → Open Anyway**.
+- **Linux:** run `chmod +x` on the file first.
 
 Windows is the tested platform. macOS and Linux builds are untested.
 
@@ -80,7 +83,7 @@ Windows is the tested platform. macOS and Linux builds are untested.
 
 Right-click the tray icon for **Settings**, **Pause Sharing** and **Quit**.
 
-For instrument badges, press **Save Icon Pack…** on the Discord page and upload
+For instrument badges, click **Save Badges…** on the Discord page and upload
 the images under **Rich Presence → Art Assets** in the Developer Portal.
 
 ---
@@ -125,10 +128,11 @@ experimental option on the Discord page shows covers from your song folders.
 
 ## Privacy
 
-- Clone Hero's files are only read. `settings.ini` changes only when you press
-  a button, and is backed up first.
-- Album art lookups send the artist and song title to iTunes and Deezer.
-- Settings are stored in `CHPresence_settings.json`, next to the app.
+- Clone Hero's files are only read. `settings.ini` changes only when you click
+  a button, and the original is backed up.
+- Album art lookups send the artist, song title and album to iTunes and Deezer.
+- Settings are stored in `CHPresence_settings.json`, next to the app when that
+  folder can be written to.
 
 ---
 
@@ -140,16 +144,10 @@ python run.py --show          # run from source (Python 3.10+)
 
 build.bat                     # Windows      ->  dist\chpresence.exe
 bash build.sh                 # macOS, Linux ->  dist/
-
-python tools/test_core.py     # tests
-python tools/test_ipc.py      # Discord protocol (Windows)
-python tools/e2e.py           # end to end (Windows)
-python tools/test_ui.py       # the settings window and tray (Windows)
-python -m ruff check .        # lint
 ```
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) and
-[`DEVELOPER_NOTES.txt`](DEVELOPER_NOTES.txt) for conventions and architecture.
+Tests and conventions are in [`CONTRIBUTING.md`](CONTRIBUTING.md); the
+architecture is in [`DEVELOPER_NOTES.txt`](DEVELOPER_NOTES.txt).
 
 ---
 
@@ -168,22 +166,23 @@ with full texts in [`LICENSES/`](LICENSES) and in the app under
 
 | Component | License |
 |---|---|
-| Qt 6 / Qt for Python (PySide6, Shiboken6) | [LGPL-3.0](LICENSES/LGPL-3.0.txt) ([GPL-3.0](LICENSES/GPL-3.0.txt)) |
+| Qt 6 / Qt for Python (PySide6, Shiboken6) | [LGPL-3.0-only](LICENSES/LGPL-3.0.txt) ([GPL-3.0](LICENSES/GPL-3.0.txt)) |
 | Python, incl. OpenSSL and libffi | [PSF-2.0](LICENSES/Python.txt) |
 | psutil | [BSD-3-Clause](LICENSES/psutil.txt) |
-| PyInstaller bootloader | [GPL-2.0 with Bootloader Exception](LICENSES/PyInstaller.txt) |
+| PyInstaller bootloader | [GPL-2.0-or-later with Bootloader Exception](LICENSES/PyInstaller.txt) |
 
 Qt is used unmodified and loaded as separate libraries, so you can rebuild the
 app against your own Qt.
 [Qt source](https://download.qt.io/official_releases/QtForPython/) ·
 [Licenses used in Qt](https://doc.qt.io/qt-6/licenses-used-in-qt.html)
 
-### Icons
+### Icons and Album Covers
 
 The Clone Hero icon and source icons on the card are loaded from Clone Hero's
-servers at run time. They belong to their owners, and none are included in
-this repository or the builds. As of December 2026 we found no Clone Hero
-terms that prohibit this. Rights holders who want something changed can
+servers at run time, and album covers from Apple's and Deezer's. They belong
+to their owners, and none are included in this repository or the builds. As
+of December 2026 we found no Clone Hero terms that prohibit linking to its
+icons. Rights holders who want something changed can
 [open an issue](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/issues).
 
 Not affiliated with or endorsed by Clone Hero or Discord.

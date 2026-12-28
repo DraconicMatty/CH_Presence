@@ -26,8 +26,9 @@ try:
     pump(0.3)
     eq(win.row_discord.detail.text(), "Add your Application ID.", "status row: Discord")
     eq(win.row_discord.button.text(), "Set Up", "status row: Set Up button")
-    check(win.row_ch.detail.text().startswith("Not found"), "status row: Clone Hero not found", win.row_ch.detail.text())
+    eq(win.row_ch.detail.text(), "Start Clone Hero or choose its folder.", "status row: Clone Hero not found")
     eq(win.row_export.detail.text(), "Waiting for Clone Hero's folder.", "status row: export waits for the folder")
+    eq(win.btn_enhanced.toolTip(), "", "no \"close Clone Hero\" tooltip when it isn't the reason")
     shot(win, "02_first_run_status")
     click(win.row_discord.button)
     eq(win._pages[win.nav.currentRow()], "Discord", "Set Up jumps to the Discord page")
@@ -149,7 +150,7 @@ try:
     check(not win.btn_enhanced.isEnabled(), "export buttons disabled while Clone Hero runs")
     check("Close Clone Hero" in win.btn_enhanced.toolTip(), "tooltip says why", win.btn_enhanced.toolTip())
     st.messages.clear()
-    err = eng.apply_ch_export(True, chdata.ENHANCED_EXPORT_FORMAT)
+    err = eng.apply_ch_export(chdata.ENHANCED_EXPORT_FORMAT)
     check("Close Clone Hero" in err, "engine refuses to edit settings.ini while Clone Hero runs", err)
     shot(win, "08_ch_running_page")
 
@@ -175,7 +176,7 @@ try:
     win.show_page("Status")
     pump(0.3)
     eq(win.row_now.detail.text(), "Playing Saurian King by Shadow of Intent.", "status: playing")
-    eq(tray.act_now.text(), "♪ Saurian King — Shadow of Intent", "tray: song")
+    eq(tray.act_now.text(), "Saurian King – Shadow of Intent", "tray: song")
     eq(tray._icon_state, "song", "tray icon: in a song")
     shot(win, "09_song_status")
 
@@ -211,7 +212,7 @@ try:
     eq(a["assets"].get("small_text"), "96.2% · ★★★★★★", "small image hover")
     pump(0.6)
     eq(win.row_now.detail.text(), "Results for Saurian King.", "status: results")
-    eq(tray.act_now.text(), "★ Results: Saurian King", "tray: results")
+    eq(tray.act_now.text(), "Results: Saurian King", "tray: results")
     shot(win, "11_results_status")
 
     section("back to browsing, then a replay")
@@ -230,6 +231,27 @@ try:
     shot(win, "12_replay_status")
 
     # ------------------------------------------------------------------
+    section("browsing switched off")
+    st.leave_song()
+    st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song"), 20)
+    browsing = [b for b in win.findChildren(QCheckBox) if b.text() == "Show Card While Browsing"][0]
+    browsing.setChecked(False)
+    ok = wait(lambda: st.last_activity() is None, 8)
+    check(ok, "nothing is sent while browsing")
+    pump(0.3)
+    eq(win.row_now.detail.text(), "Browsing isn't shared.", "Now Sharing says so instead of \"Browsing songs.\"")
+    browsing.setChecked(True)
+    st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song"), 8)
+
+    section("a song with \"&\" in its name")
+    st.play(1)
+    st.sent(lambda a: a and a.get("details", "").startswith("Coalescence & Segmentation"), 12)
+    pump(0.5)
+    eq(tray.act_now.text(), "Coalescence && Segmentation – ExileLord", "tray menu text doubles the & so it shows")
+    check("Coalescence & Segmentation – ExileLord" in tray.tray.toolTip(), "the tooltip keeps a single &", tray.tray.toolTip())
+    st.play(0)
+    st.sent(lambda a: a and a.get("details", "").startswith("Saurian King"), 12)
+
     section("tray menu")
     names = [a.text() for a in tray.menu.actions() if not a.isSeparator() and a.isVisible()]
     eq(names[2:], ["Pause Sharing", "Settings…", "Quit"], "menu items")
@@ -259,6 +281,18 @@ try:
     tray.show_settings("About")
     pump(0.2)
     eq(win._pages[win.nav.currentRow()], "About", "show_settings(page) selects the page")
+
+    section("closing the window when there is no tray")
+    from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+    real_available, real_quit = QSystemTrayIcon.isSystemTrayAvailable, QApplication.quit
+    quits = []
+    QSystemTrayIcon.isSystemTrayAvailable = staticmethod(lambda: False)
+    QApplication.quit = staticmethod(lambda: quits.append(1))
+    win.close()
+    check(quits, "closing the window quits the app (there is nowhere else to quit from)")
+    QSystemTrayIcon.isSystemTrayAvailable, QApplication.quit = real_available, real_quit
+    tray.show_settings()
+    pump(0.3)
 
     section("Clone Hero closes")
     st.stop_ch()

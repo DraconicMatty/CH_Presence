@@ -12,8 +12,8 @@ not in a public issue.
   than `settings.ini`, or a crafted song or data file the app mishandles.
 - **Discord IPC.** The local pipe and socket client.
 - **Network.** Album art lookups, preview images and the webhook upload:
-  anything that sends more than an artist and song title, or exposes the
-  webhook URL.
+  anything that sends more than an artist, song title and album, or exposes
+  the webhook URL.
 - **Text injection.** Song metadata shown on a Discord profile.
 
 Report problems in Qt, Python, psutil, Discord or the operating system to

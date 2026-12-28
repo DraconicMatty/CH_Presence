@@ -1,10 +1,10 @@
 """Core tests: parsing, templates, phase tracking, activity payloads.
 
-    python tools/test_core.py [path-to-a-CH-install]
+    python tools/test_core.py [path-to-a-Clone-Hero-install]
 
-Real-data checks run only when a CH install is given/found (they read the
-install's songcache/scoredata/scorestats); everything else uses fixtures.
-No Qt, no Discord needed.
+Everything runs from fixtures; no Qt, Discord or Clone Hero needed. Give the
+folder of a standalone Clone Hero install to also check its real songcache,
+scoredata and scorestats files.
 """
 from __future__ import annotations
 
@@ -18,11 +18,10 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from chpresence import chdata, presence, scoredata, songcache, templates  # noqa: E402
-from chpresence.chdata import CHProcess, PlayerResult, ScoreStats, SongInfo  # noqa: E402
+from chpresence import chdata, presence, scoredata, songcache, templates
+from chpresence.chdata import CHProcess, PlayerResult, ScoreStats, SongInfo
 
-CH_INSTALL = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
-    os.path.dirname(ROOT), "Clone Hero")
+CH_INSTALL = sys.argv[1] if len(sys.argv) > 1 else ""
 
 PASSED, FAILED = [], []
 
@@ -53,7 +52,7 @@ def export_default_format():
 
 @test
 def export_probe_format_captured_from_ch():
-    # Verbatim output CH 1.1 wrote for this format during the VM run.
+    # Verbatim output Clone Hero 1.1 wrote for this format.
     fmt = "S[%s]A[%a]B[%b]C[%c]F[%f]G[%g]L[%l]P[%p]V[%v]X[%x]Y[%y]%nLINE2"
     text = ("S[Saurian King]A[Shadow of Intent]B[Elegy]C[Clone Hero Charting Team]"
             "F[c:\\games\\clone hero_data\\streamingassets\\songs\\saurian king.srb]"
@@ -66,7 +65,6 @@ def export_probe_format_captured_from_ch():
     eq(s.length_ms, 326368)
     eq(s.playlist, "Clone Hero")
     assert s.path.endswith("saurian king.srb"), s.path
-    eq(s.folder(), s.path)      # packed song: the file is the "folder"
 
 
 @test
@@ -79,7 +77,7 @@ def export_enhanced_crlf_markup_and_legacy_year():
     eq(s.charter, "Charter")
     eq(s.year, "2008")
     eq(s.length_ms, 240000)
-    eq(s.folder(), r"c:\songs\band - song")
+    eq(s.path, r"c:\songs\band - song\notes.mid")
 
 
 @test
@@ -230,9 +228,6 @@ def tracker_new_song_ends_results():
 
 # ------------------------------------------------------------------ activity
 
-BASE_CFG = None
-
-
 def cfg(**over):
     import copy
 
@@ -263,7 +258,7 @@ def activity_song_card():
     assert "buttons" not in act
     eq(presence.build_activity(cfg(), st, ex, now=2462.0)["state"], "Expert · Pro Drums · 2x Kick",
        "default part source: whatever was played last")
-    # fixed Pro Drums / Expert: 2x Kick only when ticked, and the line stays
+    # fixed Pro Drums / Expert: 2x Kick only when chosen, and the line stays
     eq(presence.build_activity(cfg(part_source="fixed"), st, ex, now=2462.0)["state"], "Expert · Pro Drums")
     eq(presence.build_activity(cfg(part_source="fixed", fixed_modifier="DoubleKick"), st, ex, now=2462.0)["state"],
        "Expert · Pro Drums · 2x Kick")
@@ -359,7 +354,7 @@ def part_sources():
                                  fixed_difficulty="Medium"), st).instrument, "Bass")
     eq(presence.resolve_part(cfg(part_source="hide"), st).instrument, "")
     fixed = dict(part_source="fixed", fixed_instrument="ProDrums")
-    eq(presence.resolve_part(cfg(**fixed), st).modifiers, [], "fixed: no modifiers unless ticked")
+    eq(presence.resolve_part(cfg(**fixed), st).modifiers, [], "fixed: no modifier unless one is chosen")
     eq(presence.resolve_part(cfg(**fixed, fixed_modifier="DoubleKick"), st).modifiers, ["DoubleKick"])
     eq(presence.resolve_part(cfg(**dict(fixed, fixed_instrument="Bass"), fixed_modifier="DoubleKick"), st).modifiers,
        [], "2x Kick only applies to drums")
@@ -447,7 +442,7 @@ def tracker_results_disabled():
     s = SongInfo(song="A", artist="X", charter="Y")
     tr.update(10, proc, s, 9.0, None, lambda: None)
     tr.update(200, proc, None, 9.0, 199.0, lambda: _stats(song="A", ts="r"))
-    eq(tr.s.phase, "menu", "'Show results after a song' off means no results phase")
+    eq(tr.s.phase, "menu", "Show Results After a Song off means no results phase")
     eq(tr.s.last.timestamp, "r", "but the result still updates history")
 
 
@@ -597,9 +592,9 @@ def template_typos_render_sensibly_and_are_reported():
 
 
 @test
-def owner_sample_settings_render_in_both_part_modes():
-    """The owner's own tested lines (one with a typo) must show the part with a
-    fixed part too, where there are never modifiers unless 2x Kick is ticked."""
+def part_lines_render_in_both_part_modes():
+    """Part lines (one with a typo) must show the part with a fixed part too,
+    where there is no modifier unless one is chosen."""
     from chpresence import samples
     lines = {"song.state": "[{difficulty} · {instrument}}{ · {modifiers}]",
              "menu.state": "[{difficulty} · {instrument} · {modifiers}]",
@@ -643,7 +638,7 @@ def previews_follow_the_test_part():
 
 
 @test
-def config_v4_owner_defaults_and_modifier_choice():
+def config_v4_defaults_and_modifier_choice():
     from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
     d = tempfile.mkdtemp()
     try:
@@ -725,9 +720,10 @@ def config_survives_wrong_types():
         eq(c.get("menu.enabled"), True, "a number where a switch belongs: default")
         eq(c.get("menu.details"), DEFAULTS["menu"]["details"], "a number where text belongs: default")
         eq(c.get("show_progress"), False, "right-typed values still load")
-        eq(c.get("results.seconds"), 12.5, "a decimal where a whole number belongs is fine")
+        eq(c.get("results.seconds"), 12, "a decimal where a whole number belongs is rounded down")
         eq(c.get("someday"), {"new": True}, "unknown keys are kept")
-        eq([b.get("label") for b in c.get("buttons")], ["A", ""], "junk buttons dropped, padded back to two")
+        eq([b.get("label") for b in c.get("buttons")], ["Find on YouTube", "A"],
+           "a junk button row gets its default; a good one is kept")
         st = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0))
         assert presence.build_activity(c.data, st, now=2000.0), "and the card still builds"
     finally:
@@ -735,7 +731,7 @@ def config_survives_wrong_types():
 
 
 @test
-def config_v6_owner_defaults():
+def config_v6_defaults():
     from chpresence import presets
     from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
     d = tempfile.mkdtemp()
@@ -769,7 +765,9 @@ def builtin_song_covers():
        samples.builtin_art("DragonForce", "Troopers of the Stars"), "case-insensitive")
     eq(samples.builtin_art("Some Band", "Revenge"), "", "same title, different artist: no cover")
     eq(samples.builtin_art("ExileLord", "Coalescence & Segmentation"), "", "no cover exists for this one")
-    assert samples.SAMPLE_SONG.song in samples.BUILTIN_ART, "the default preview song has a cover"
+    assert samples.SAMPLE_SONG.song in samples.BUILTIN_ART, "the fallback sample song has a cover"
+    from chpresence.config import DEFAULTS
+    assert DEFAULTS["test"]["song"] in samples.BUILTIN_ART, "so does the default Test Mode song"
 
 
 @test
@@ -832,6 +830,181 @@ def local_album_art_and_webhook_upload():
         shutil.rmtree(d)
 
 
+# ------------------------------------------------------------------ robustness
+
+@test
+def unix_socket_poll_does_not_block():
+    """The macOS/Linux connection check must answer at once: with a timeout on
+    the socket, a non-blocking recv would wait the timeout out."""
+    import socket
+    import time
+
+    from chpresence import discord_ipc
+    ours, theirs = socket.socketpair()
+    try:
+        ours.settimeout(3.0)
+        conn = object.__new__(discord_ipc._UnixSocket)
+        conn.s = ours
+        t0 = time.monotonic()
+        eq(conn.available(), 0, "nothing to read")
+        assert time.monotonic() - t0 < 0.5, "available() waited instead of answering"
+        theirs.sendall(b"x")
+        time.sleep(0.05)
+        eq(conn.available(), 1, "data waiting")
+        eq(ours.recv(1), b"x", "peeked, not consumed")
+        theirs.close()
+        time.sleep(0.05)
+        try:
+            conn.available()
+            raise AssertionError("a closed socket must raise")
+        except ConnectionError:
+            pass
+    finally:
+        ours.close()
+    assert discord_ipc.valid_client_id("123456789012345678")
+    assert not discord_ipc.valid_client_id("１２３４５６７８９０１２３４５６７８"), "full-width digits aren't an ID"
+    assert not discord_ipc.valid_client_id("12345")
+
+
+@test
+def unreadable_settings_file_is_kept():
+    from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "s.json")
+        broken = '{"discord_client_id": "123456789012345678",}'
+        for content in (broken, "[]"):
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(content)
+            if os.path.exists(p + ".bad"):
+                os.remove(p + ".bad")
+            c = Config(p)
+            assert c.load_error and "s.json.bad" in c.load_error, c.load_error
+            eq(c.get("song.details"), DEFAULTS["song"]["details"], "defaults are used")
+            c.save()                                    # what Quit does
+            eq(chdata.read_text(p + ".bad"), content, "the unreadable file survives the next save")
+        for version in ("6", None, True, 2.5):
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump({"settings_version": version, "paused": True}, f)
+            c = Config(p)
+            eq((c.load_error, c.get("paused"), c.get("settings_version")), ("", True, SETTINGS_VERSION),
+               f"settings_version {version!r} loads")
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def settings_outside_their_choices_fall_back():
+    from chpresence.config import Config
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "s.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 6, "large_image": "Album", "activity_type": "watching",
+                       "part_source": "", "small_image": "source", "live_refresh_seconds": 1,
+                       "results": {"seconds": 9999},
+                       "buttons": [{"enabled": "yes", "label": 5, "url": "https://example.com"}]}, f)
+        c = Config(p)
+        eq(c.get("large_image"), "album", "an unknown choice becomes the default")
+        eq(c.get("activity_type"), "playing")
+        eq(c.get("part_source"), "last")
+        eq(c.get("small_image"), "source", "a valid choice is kept")
+        eq(c.get("live_refresh_seconds"), 5, "below the range: the lowest allowed")
+        eq(c.get("results.seconds"), 600, "above the range: the highest allowed")
+        eq(c.get("buttons")[0], {"enabled": False, "label": "Find on YouTube", "url": "https://example.com"},
+           "each button field is checked on its own")
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def damaged_data_files_degrade():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import fixtures
+
+    from chpresence import artwork, localart
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "songcache.bin")
+        fixtures.write_songcache(p, [dict(song=f"Song {i}", artist="Band", album="LP", genre="Rock", year="1999",
+                                          charter="Someone", playlist="Set", length_ms=180_000, icon="x")
+                                     for i in range(40)])
+        with open(p, "rb") as f:
+            whole = f.read()
+        eq(len(songcache.parse(p)), 40)
+        for cut in (40, len(whole) // 3, len(whole) - 10):      # in the tables, mid-records, in the last checksum
+            with open(p, "wb") as f:
+                f.write(whole[:cut])
+            got = songcache.parse(p)                            # must not raise
+            assert len(got) < 40 and all(len(e.checksum) == 32 for e in got), (cut, len(got))
+
+        s = os.path.join(d, "scorestats.json")
+        for content in ('{"players": 5}', '{"song_name": 5, "players": [{"modifiers": "DoubleKick", "score": 1e999}]}'):
+            with open(s, "w", encoding="utf-8") as f:
+                f.write(content)
+            st = chdata.parse_scorestats(s)
+            assert st is not None and st.song == "", content
+            assert all(pl.modifiers == [] and pl.score == 0 for pl in st.players), content
+
+        for name, cls in (("art.json", artwork.ArtworkFinder), ("hook.json", localart.WebhookArt)):
+            c = os.path.join(d, name)
+            with open(c, "w", encoding="utf-8") as f:
+                f.write('["not", "a", "cache"]')
+            cls(c)                                              # must not raise
+        eq(artwork.ArtworkFinder(os.path.join(d, "art.json")).cached("Band", "Song"), (False, None))
+        eq(localart.WebhookArt(os.path.join(d, "hook.json")).cached(p), None)
+
+        ini = os.path.join(d, "settings.ini")
+        with open(ini, "wb") as f:
+            f.write(b"[game]\r\npath = caf\xe9\r\n[streamer]\r\nsong_export = 0\r\n")
+        chdata.write_settings_ini(ini, {"streamer": {"song_export": "1"}})
+        with open(ini, "rb") as f:
+            eq(f.read(), b"[game]\r\npath = caf\xe9\r\n[streamer]\r\nsong_export = 1\r\n",
+               "bytes that aren't UTF-8 pass through untouched")
+        book = scoredata.ScoreBook({}, {"guitar": "x", "bass": 3, 7: 1, "keys": True})
+        eq(book.ids.get("bass"), 3, "learned ids of the wrong type are ignored")
+        assert "guitar" not in book.ids and "keys" not in book.ids
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def text_edge_cases():
+    from chpresence import artwork
+    from chpresence.markup import strip_markup
+    eq(strip_markup("Cut&copy"), "Cut&copy", "a bare entity name is just text")
+    eq(strip_markup("Rock &amp; Roll &#39;n&#x27; <b>Soul</b>"), "Rock & Roll 'n' Soul")
+    r = templates.render
+    eq(r("{song}[ · {plays} Times]", {"song": "Level 1 Times Square", "plays": "3"}), "Level 1 Times Square · 3 Times",
+       "a 1 inside a title isn't a count")
+    eq(r("Browsing [{library} ]Songs", {"library": "1"}), "Browsing 1 Song", "a count of 1, across a group")
+    eq(r("[{plays} plays]", {"plays": "1"}), "1 play")
+    eq(r("[{plays} plays]", {"plays": "11"}), "11 plays")
+    eq(presence.fmt_pct(99.96), "99.9%", "never rounded up to 100%")
+    eq(presence.fmt_pct(100.0), "100%")
+    eq(presence.fmt_pct(96.398), "96.4%")
+    eq(presence.fmt_pct(98.0), "98%")
+    assert artwork._norm("ヨルシカ") and artwork._norm("Кино"), "names without Latin letters keep an identity"
+    assert artwork.ArtworkFinder.key("ヨルシカ", "春泥棒") != artwork.ArtworkFinder.key("Кино", "Группа крови")
+    eq(artwork._score("ヨルシカ", "春泥棒", "ヨルシカ", "春泥棒"), 1.0)
+    eq(artwork._score("X", "Los Angeles", "X Ambassadors", "Renegades"), 0.0, "a longer name's other song isn't theirs")
+    eq(artwork._score("Muse", "Hysteria", "Muse", "Uprising"), 0.3, "the same artist's other song still is")
+    eq(artwork._score("Beyoncé", "Halo", "Beyonce", "Halo"), 1.0, "accents don't matter")
+
+
+@test
+def results_off_never_flashes():
+    tr = presence.Tracker(results_seconds=0)
+    proc = CHProcess(1, "", 1000.0)
+    tr.prime(None, None)
+    song = SongInfo(song="A", artist="B")
+    tr.update(1010.0, proc, song, 1005.0, None, lambda: None)
+    # the result file's time is a moment AHEAD of "now" (clock sampled before the scan)
+    tr.update(1100.0, proc, song, 1005.0, 1100.4, lambda: _stats(song="A"))
+    eq(tr.s.phase, "song", "no results phase with results off")
+    eq(tr.s.session_songs, 1, "the song still counts")
+
+
 # ------------------------------------------------------------------ fixtures (run anywhere)
 
 @test
@@ -881,20 +1054,20 @@ def _real(path):
 def real_songcache_and_scores_join():
     cache = _real(os.path.join("GameData", "songcache.bin"))
     if not cache:
-        print("        (skipped: no CH install at", CH_INSTALL, ")")
+        print("        (skipped: no Clone Hero install given)")
         return
     entries = songcache.parse(cache)
-    assert len(entries) > 1000, len(entries)
+    assert entries, "the song cache parsed"
+    assert all(e.song and len(e.checksum) == 32 for e in entries), "every song has a title and a checksum"
     idx = songcache.SongIndex(entries)
-    hit = idx.find("Champion of Death", "$uicideboy$", "tomato")
-    eq((hit.album, hit.year, hit.length_ms), ("Radical $uicide", "2016", 118114))
-    assert len(hit.checksum) == 32
+    first = entries[0]
+    assert idx.find(first.song, first.artist, first.charter, first.path) is not None
     sd = _real(os.path.join("GameData", "scoredata.bin"))
     if sd:
         scores = scoredata.parse(sd)
         assert scores, "scoredata parsed"
         joined = sum(1 for e in entries if e.checksum in scores)
-        assert joined > 100, f"only {joined} cache checksums found in scoredata"
+        assert joined, "no saved score matches a song in the cache"
         print(f"        songcache {len(entries):,} songs; scoredata {len(scores):,}; joined {joined:,}")
 
 

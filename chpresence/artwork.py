@@ -10,7 +10,7 @@ up in a public catalogue and hand Discord that cover URL:
 Matches are scored on artist + title so a common title by a different artist
 isn't used. Results, including misses, are cached on disk so each song is
 looked up once (misses are retried after a week). Only artist / title / album
-are ever sent, and only when album art is set to "online".
+are ever sent, and only while the big image is set to Album Art.
 """
 from __future__ import annotations
 
@@ -24,9 +24,11 @@ import unicodedata
 import urllib.parse
 import urllib.request
 
+from . import APP_ID, APP_TAGLINE, __version__
+
 log = logging.getLogger(__name__)
 
-USER_AGENT = "CHPresence/1.0 (Discord Rich Presence for Clone Hero)"
+USER_AGENT = f"{APP_ID}/{__version__} ({APP_TAGLINE})"
 TIMEOUT = 6.0
 MISS_TTL = 7 * 24 * 3600
 
@@ -37,10 +39,16 @@ _FEAT = re.compile(r"\s+(feat\.?|ft\.?|featuring)\s+.*$", re.I)
 
 
 def _norm(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
-    s = s.lower().replace("&", "and")
-    s = re.sub(r"^the\s+", "", s)
-    return re.sub(r"[^a-z0-9]+", "", s)
+    """For comparing names: accents, case, punctuation and a leading "The"
+    don't count. Names with no Latin letters at all ("ヨルシカ", "Кино") are
+    compared as written instead of folding to nothing."""
+    folded = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
+    folded = folded.lower().replace("&", "and")
+    folded = re.sub(r"^the\s+", "", folded)
+    folded = re.sub(r"[^a-z0-9]+", "", folded)
+    if folded:
+        return folded
+    return "".join(c for c in unicodedata.normalize("NFKC", s or "").casefold() if c.isalnum())
 
 
 def _clean_title(t: str) -> str:
@@ -58,14 +66,15 @@ def _score(want_artist: str, want_title: str, got_artist: str, got_title: str) -
     ga, gt = _norm(got_artist), _norm(_clean_title(got_title))
     if not a or not ga:
         return 0.0
-    artist_ok = a == ga or a in ga or ga in a
-    if not artist_ok:
+    if not (a == ga or a in ga or ga in a):
         return 0.0
     if t and gt and (t == gt):
         return 1.0
     if t and gt and (t in gt or gt in t):
         return 0.8
-    return 0.3                    # right artist, other track: still their art
+    # Right artist, other track: still their art. Only for an exact artist
+    # match, or "X" would borrow a cover from "X Ambassadors".
+    return 0.3 if a == ga else 0.0
 
 
 def _itunes(artist: str, title: str, album: str) -> str | None:
@@ -91,9 +100,11 @@ def _itunes(artist: str, title: str, album: str) -> str | None:
     return None
 
 
-def _deezer(artist: str, title: str, album: str) -> str | None:
+def _deezer(artist: str, title: str, _album: str) -> str | None:
     q = urllib.parse.urlencode({"q": f'artist:"{artist}" track:"{_clean_title(title)}"', "limit": 10})
     data = _get_json(f"https://api.deezer.com/search?{q}")
+    if "error" in data:           # e.g. a quota error, sent with HTTP 200: not a miss
+        raise RuntimeError(str(data["error"])[:200])
     best, best_score = None, 0.0
     for r in data.get("data") or []:
         sc = _score(artist, title, (r.get("artist") or {}).get("name", ""), r.get("title", ""))
@@ -112,9 +123,11 @@ class ArtworkFinder:
         self._cache: dict[str, dict] = {}
         try:
             with open(cache_path, encoding="utf-8") as f:
-                self._cache = json.load(f)
+                loaded = json.load(f)
         except (OSError, ValueError):
-            self._cache = {}
+            loaded = None
+        if isinstance(loaded, dict):
+            self._cache = {k: v for k, v in loaded.items() if isinstance(v, dict)}
 
     @staticmethod
     def key(artist: str, title: str) -> str:

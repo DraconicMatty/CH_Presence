@@ -12,9 +12,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from mock_discord import MockDiscord  # noqa: E402
+from staging import start_mock_discord
 
-from chpresence import discord_ipc  # noqa: E402
+from chpresence import discord_ipc
 
 
 def wait_for(pred, timeout=10.0):
@@ -27,9 +27,7 @@ def wait_for(pred, timeout=10.0):
 
 
 def main() -> int:
-    mock = MockDiscord()
-    mock.start()
-    mock.ready.wait(5)
+    mock = start_mock_discord()
     statuses = []
     w = discord_ipc.PresenceWorker(on_status=statuses.append)
     w.start()

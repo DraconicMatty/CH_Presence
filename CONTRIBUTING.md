@@ -3,7 +3,8 @@
 ## Issues
 
 Use the issue templates. Include your OS, Clone Hero version and the relevant
-lines of `CHPresence.log` (**General → Open Log**).
+lines of `CHPresence.log` (**General → Open Log**), with names and folder
+paths removed.
 
 ## Pull Requests
 
@@ -11,12 +12,14 @@ One logical change per pull request, against `main`. Say how you tested it.
 
 ```bash
 pip install -r requirements.txt ruff
-python tools/test_core.py     # core tests
+python tools/test_core.py     # core tests (any OS)
 python tools/test_ipc.py      # Discord protocol (Windows)
 python tools/e2e.py           # end to end (Windows)
-python tools/test_ui.py       # the settings window and tray (Windows)
+python tools/test_ui.py       # the settings window and tray (Windows, 5 minutes)
 python -m ruff check .        # lint
 ```
+
+Close Discord before the Windows tests: they stand in for it.
 
 Changes to Clone Hero file parsing need a fixture and an assertion in
 `tools/test_core.py`. Changes to the interface need a check in `tools/ui/`.

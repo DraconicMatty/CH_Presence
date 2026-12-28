@@ -6,7 +6,7 @@ scoredata.bin layout:
         16-byte checksum, u8 record count, u24 play count (per SONG),
         records x 16 bytes:
             u16 instrument, u8 difficulty (0 Easy .. 3 Expert),
-            u16 accuracy % (whole number, shown as-is),
+            u16 accuracy % (whole number, capped at 100),
             u16 playback speed %, u8 stars, u32 reserved, u32 score
 
 The checksum is the same one songcache.bin and scorestats.json carry, so the
@@ -22,6 +22,7 @@ Note: CH doesn't save No-Fail runs to scoredata.bin, so those never become a
 """
 from __future__ import annotations
 
+import json
 import os
 import struct
 from dataclasses import dataclass
@@ -49,7 +50,8 @@ class SongScores:
 
 def parse(path: str) -> dict[str, SongScores]:
     """{checksum_hex_lower: SongScores}; {} if the layout isn't what we know
-    (records must tile the file exactly, or nothing is trusted)."""
+    (the records must end at the end of the file, give or take a few bytes of
+    padding, or nothing is trusted)."""
     with open(path, "rb") as f:
         data = f.read()
     if len(data) < 8:
@@ -107,7 +109,9 @@ class ScoreBook:
     def __init__(self, scores: dict[str, SongScores], learned: dict[str, int] | None = None):
         self.scores = scores
         self.ids = dict(DEFAULT_INSTRUMENT_IDS)
-        self.ids.update({k.lower(): int(v) for k, v in (learned or {}).items()})
+        for name, value in (learned or {}).items():       # from the settings file: trust nothing
+            if isinstance(name, str) and isinstance(value, int) and not isinstance(value, bool):
+                self.ids[name.lower()] = value
 
     def song(self, checksum: str) -> SongScores | None:
         return self.scores.get((checksum or "").lower())
@@ -167,13 +171,12 @@ class Sources:
         except OSError:
             pass
         try:
-            import json
             with open(os.path.join(unity_dir, "icons.json"), "rb") as f:
                 for item in json.loads(f.read().decode("utf-8", "replace")):
                     name = str(item.get("name") or "")
                     if name:
                         self.files[os.path.splitext(name)[0].lower()] = name
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, TypeError):
             pass
 
     def name(self, icon: str) -> str:

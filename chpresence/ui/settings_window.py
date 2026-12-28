@@ -14,10 +14,12 @@ import os
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -76,6 +78,7 @@ from .widgets import (
 
 DEV_PORTAL = "https://discord.com/developers/applications"
 MODIFIER_TIP = "One of Clone Hero's song modifiers for this instrument"
+TYPING_PAUSE_MS = 600           # a typed ID or URL is applied once typing stops this long
 
 # (label, phase) for the Card page's text tabs and the preview captions.
 PHASES = (("In a Song", "song"), ("Results Screen", "results"), ("Browsing", "menu"))
@@ -91,8 +94,8 @@ def _steps(items: list[str]) -> QLabel:
     return label
 
 
-def _form() -> QFormLayout:
-    form = QFormLayout()
+def _form(parent: QWidget | None = None) -> QFormLayout:
+    form = QFormLayout(parent)
     form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
     form.setHorizontalSpacing(14)
     form.setVerticalSpacing(10)
@@ -109,8 +112,8 @@ def _button_row(*buttons: QWidget) -> QHBoxLayout:
     return row
 
 
-def _count(n: int, noun: str = "song") -> str:
-    return f"{n:,} {noun}{'' if n == 1 else 's'}"
+def _count(n: int) -> str:
+    return f"{n:,} song{'' if n == 1 else 's'}"
 
 
 class SettingsWindow(QWidget):
@@ -121,11 +124,14 @@ class SettingsWindow(QWidget):
         self.setObjectName("Root")
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icons.app_icon())
-        self.setMinimumSize(1280, 620)       # narrower than this clips the pages behind the preview
-        screen = self.screen().availableGeometry()      # don't open larger than the screen
+        # Narrower than 1280 hides part of a page behind the preview (the pages
+        # then scroll sideways), but never ask for more than the screen has.
+        screen = self.screen().availableGeometry()
+        self.setMinimumSize(min(1280, screen.width()), min(620, screen.height()))
         self.resize(min(1380, screen.width() - 40), min(920, screen.height() - 60))
         self._building = True           # suppresses saves while widgets are created
         self._preset_rows: dict[str, tuple[QComboBox, QLineEdit, QLabel, QLabel]] = {}
+        self._typing: list[tuple[QTimer, Callable[[], None]]] = []     # text boxes waiting for a pause
 
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -195,7 +201,7 @@ class SettingsWindow(QWidget):
         self.phase_group.button(index).setChecked(True)
         self.phase_stack.setCurrentIndex(index)
 
-    def _page(self, title: str, subtitle: str = "") -> tuple[QWidget, QVBoxLayout]:
+    def _page(self, title: str) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.setContentsMargins(32, 24, 32, 32)
@@ -203,11 +209,6 @@ class SettingsWindow(QWidget):
         heading = QLabel(title)
         heading.setObjectName("PageTitle")
         lay.addWidget(heading)
-        if subtitle:
-            sub = QLabel(subtitle)
-            sub.setObjectName("PageSub")
-            sub.setWordWrap(True)
-            lay.addWidget(sub)
         lay.addSpacing(8)
         return page, lay
 
@@ -229,11 +230,41 @@ class SettingsWindow(QWidget):
         except OSError as exc:
             QMessageBox.warning(self, APP_NAME, f"Couldn't save your settings.\n\n{exc}")
 
-    def _line(self, key: str, placeholder: str = "") -> QLineEdit:
+    def _line(self, key: str, placeholder: str = "", wait_for_pause: bool = False) -> QLineEdit:
+        """A text box bound to a setting. With wait_for_pause the setting only
+        changes once typing stops (or the box loses focus), so a half-typed ID
+        or URL is never sent anywhere."""
         edit = QLineEdit(str(self.cfg.get(key, "") or ""))
         edit.setPlaceholderText(placeholder)
-        edit.textChanged.connect(lambda value, k=key: self._set(k, value))
+        if not wait_for_pause:
+            edit.textChanged.connect(lambda value, k=key: self._set(k, value))
+            return edit
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.setInterval(TYPING_PAUSE_MS)
+
+        def apply() -> None:
+            timer.stop()
+            self._set(key, edit.text().strip())
+
+        timer.timeout.connect(apply)
+        edit.textChanged.connect(lambda _text: timer.start())
+        edit.editingFinished.connect(apply)
+        self._typing.append((timer, apply))
         return edit
+
+    def _choices(self, items: list[tuple[str, str]], current, min_chars: int = 0) -> QComboBox:
+        """A dropdown of (label, value) with `current` selected (the first
+        choice if it isn't one of them)."""
+        combo = NoWheelComboBox()
+        if min_chars:
+            # Let long labels elide instead of forcing the page wider.
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(min_chars)
+        for label, value in items:
+            combo.addItem(label, value)
+        combo.setCurrentIndex(max(0, combo.findData(current)))
+        return combo
 
     def _check(self, key: str, text: str) -> QCheckBox:
         box = QCheckBox(text)
@@ -242,13 +273,8 @@ class SettingsWindow(QWidget):
         return box
 
     def _combo(self, key: str, items: list[tuple[str, str]], min_chars: int = 12) -> QComboBox:
-        combo = NoWheelComboBox()
-        # Let long item labels elide instead of forcing the page wider.
-        combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        combo.setMinimumContentsLength(min_chars)
-        for label, value in items:
-            combo.addItem(label, value)
-        combo.setCurrentIndex(max(0, combo.findData(self.cfg.get(key))))
+        """A dropdown bound to a setting."""
+        combo = self._choices(items, self.cfg.get(key), min_chars)
         combo.currentIndexChanged.connect(lambda _i, k=key, c=combo: self._set(k, c.currentData()))
         return combo
 
@@ -269,7 +295,7 @@ class SettingsWindow(QWidget):
         self.row_ch.button.clicked.connect(self._choose_ch_folder)
         self.row_export = StatusRow("Export Current Song")
         self.row_export.button.clicked.connect(self._enable_export)
-        self.row_cache = StatusRow("Song Details")
+        self.row_cache = StatusRow("Song Library")
         self.row_scores = StatusRow("Saved Scores")
         self.row_now = StatusRow("Now Sharing")
         self.row_now.button.clicked.connect(self._toggle_pause)
@@ -291,32 +317,21 @@ class SettingsWindow(QWidget):
         title = QLabel("Test Mode")
         title.setObjectName("CardTitle")
         lay.addWidget(title)
-        lay.addWidget(hint("Runs a built-in song on your Discord card. Clone Hero isn't needed."))
+        lay.addWidget(hint("Plays a built-in song on your Discord card without Clone Hero."))
 
         saved = self.cfg.get("test") or {}
-        self.test_song = NoWheelComboBox()
-        self.test_song.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.test_song.setMinimumContentsLength(16)
+        songs = []
         for song in samples.BUILTIN_SONGS:
-            note = "" if song.song in samples.BUILTIN_ART else "  ·  No Album Art"
-            length = presence.fmt_length(song.length_ms)
-            self.test_song.addItem(f"{song.song} · {song.artist} ({length}){note}", song.song)
-        self.test_song.setCurrentIndex(max(0, self.test_song.findData(saved.get("song"))))
-        self.test_inst = NoWheelComboBox()
-        for instrument in chdata.INSTRUMENT_CHOICES:
-            self.test_inst.addItem(chdata.instrument_name(instrument), instrument)
-        self.test_inst.setCurrentIndex(max(0, self.test_inst.findData(saved.get("instrument"))))
-        self.test_diff = NoWheelComboBox()
-        for difficulty in chdata.DIFFICULTIES:
-            self.test_diff.addItem(difficulty, difficulty)
-        self.test_diff.setCurrentIndex(max(0, self.test_diff.findData(saved.get("difficulty"))))
+            note = "" if song.song in samples.BUILTIN_ART else " · No Album Art"
+            songs.append((f"{song.song} · {song.artist} ({presence.fmt_length(song.length_ms)}){note}", song.song))
+        self.test_song = self._choices(songs, saved.get("song"), min_chars=16)
+        self.test_inst = self._choices(self._instrument_choices(), saved.get("instrument"))
+        self.test_diff = self._choices([(d, d) for d in chdata.DIFFICULTIES], saved.get("difficulty"))
         self.test_mod = NoWheelComboBox()
         self.test_mod.setToolTip(MODIFIER_TIP)
         fill_modifiers(self.test_mod, self.test_inst.currentData(), saved.get("modifier", ""))
-        self.test_len = NoWheelComboBox()
-        for key, label, _ms in samples.TEST_LENGTHS:
-            self.test_len.addItem(label, key)
-        self.test_len.setCurrentIndex(max(0, self.test_len.findData(saved.get("length", "60"))))
+        self.test_len = self._choices([(label, key) for key, label, _ms in samples.TEST_LENGTHS],
+                                      saved.get("length"))
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
@@ -354,6 +369,10 @@ class SettingsWindow(QWidget):
         self._test_timer.timeout.connect(self._update_test_ui)
         return box
 
+    @staticmethod
+    def _instrument_choices() -> list[tuple[str, str]]:
+        return [(chdata.instrument_name(i), i) for i in chdata.INSTRUMENT_CHOICES]
+
     def _test_inputs(self) -> tuple[QComboBox, ...]:
         return self.test_song, self.test_inst, self.test_diff, self.test_mod, self.test_len
 
@@ -373,9 +392,10 @@ class SettingsWindow(QWidget):
             engine.start_test(self.test_song.currentData(), self.test_inst.currentData(),
                               self.test_diff.currentData(), [modifier] if modifier else [],
                               self.test_len.currentData())
-        self._update_test_ui()
 
     def _update_test_ui(self) -> None:
+        """The Test Mode card and the Now Sharing row. While a test runs this
+        is called twice a second, so the countdowns tick."""
         engine = self.engine
         running = engine.test is not None
         self.test_btn.setText("Stop Test" if running else "Start Test")
@@ -386,11 +406,9 @@ class SettingsWindow(QWidget):
             self._test_timer.stop()
             return
         label = engine.test.label(time.time())
-        if engine.discord.get("state") == "connected":
-            self.test_status.setText(label)
-        else:
-            self.test_status.setText(f"{label}  ·  Discord isn't connected.")
-        self.row_now.detail.setText(f"Test Mode: {label}.")       # ticks along with the run
+        connected = engine.discord.get("state") == "connected"
+        self.test_status.setText(label if connected else f"{label}  ·  Discord isn't connected")
+        self._refresh_sharing_row()
         if not self._test_timer.isActive():
             self._test_timer.start()
 
@@ -426,7 +444,7 @@ class SettingsWindow(QWidget):
         lay.addWidget(self.phase_stack)
 
         lay.addWidget(section("Buttons"))
-        lay.addWidget(hint("Links under your card. Only other people see them."))
+        lay.addWidget(hint("Links under your card that only other people see."))
         lay.addLayout(self._link_buttons_grid())
         lay.addStretch(1)
         return page
@@ -465,7 +483,7 @@ class SettingsWindow(QWidget):
             ("None", "none"),
         ])
         form.addRow("Big Image", large)
-        custom_url = self._line("custom_image_url", "https://… (PNG, JPG or GIF)")
+        custom_url = self._line("custom_image_url", "https://… (PNG, JPG or GIF)", wait_for_pause=True)
         form.addRow("Image URL", custom_url)
         form.addRow("Small Image", self._combo("small_image", [
             ("Instrument Badge", "instrument"),
@@ -474,7 +492,7 @@ class SettingsWindow(QWidget):
         ]))
         form.addRow("", self._check("show_progress", "Show Song Progress"))
         refresh = self._spin("live_refresh_seconds", 5, 120, " Seconds")
-        refresh.setToolTip("How often {time} and {progress} update")
+        refresh.setToolTip("How often fields like {time} update")
         form.addRow("Live Refresh", refresh)
 
         def sync_custom_url() -> None:      # the URL only matters for "Custom Image"
@@ -486,16 +504,17 @@ class SettingsWindow(QWidget):
     def _phase_form(self, phase: str) -> QWidget:
         box = QFrame()
         box.setObjectName("Card")
-        form = QFormLayout(box)
+        form = _form(box)
         form.setContentsMargins(18, 16, 18, 16)
-        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        form.setHorizontalSpacing(14)
         form.setVerticalSpacing(12)
+        switch = None                   # the phase's own on/off box, if it has one
         if phase == "results":
-            form.addRow("", self._check("results.enabled", "Show Results After a Song"))
+            switch = self._check("results.enabled", "Show Results After a Song")
+            form.addRow("", switch)
             form.addRow("Keep Results", self._spin("results.seconds", 5, 600, " Seconds"))
         if phase == "menu":
-            form.addRow("", self._check("menu.enabled", "Show Activity While Browsing"))
+            switch = self._check("menu.enabled", "Show Card While Browsing")
+            form.addRow("", switch)
             form.addRow("", self._check("menu.show_elapsed", "Show Session Timer"))
             form.addRow("", self._check("menu.show_logo", "Show Clone Hero Icon"))
         self._preset_row(form, "Top Line", f"{phase}.details")
@@ -504,19 +523,29 @@ class SettingsWindow(QWidget):
             self._preset_row(form, "Big Image Hover", f"{phase}.large_text")
         if phase in ("song", "results"):
             self._preset_row(form, "Small Image Hover", f"{phase}.small_text")
+        if switch is not None:
+            self._gate_rows(form, switch)
         return box
+
+    @staticmethod
+    def _gate_rows(form: QFormLayout, switch: QCheckBox) -> None:
+        """Grey out the rest of a phase's settings while its switch is off."""
+        def apply(on: bool) -> None:
+            for row in range(form.rowCount()):
+                for role in (QFormLayout.LabelRole, QFormLayout.FieldRole):
+                    item = form.itemAt(row, role)
+                    widget = item.widget() if item else None
+                    if widget is not None and widget is not switch:
+                        widget.setEnabled(on)
+        switch.toggled.connect(apply)
+        apply(switch.isChecked())
 
     def _preset_row(self, form: QFormLayout, label: str, key: str) -> None:
         """One line of the card: nine ready-made choices plus "Custom…", which
         reveals the template editor (pre-filled, so a preset can be tweaked)."""
         choices = presets.PRESETS[key]
         current = self.cfg.get(key, "") or ""
-        combo = NoWheelComboBox()
-        combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        combo.setMinimumContentsLength(18)
-        for text, template in choices:
-            combo.addItem(text, template)
-        combo.addItem(presets.CUSTOM, None)
+        combo = self._choices([*choices, (presets.CUSTOM, None)], None, min_chars=18)
 
         edit = QLineEdit(current)
         edit.setPlaceholderText("Text, {fields} and [optional parts]")
@@ -556,14 +585,9 @@ class SettingsWindow(QWidget):
             else:
                 editor.show()
                 edit.setFocus()
-            self._update_examples()
-
-        def on_text(text: str) -> None:
-            self._set(key, text)
-            self._update_examples()
 
         combo.currentIndexChanged.connect(on_choice)
-        edit.textChanged.connect(on_text)
+        edit.textChanged.connect(lambda text: self._set(key, text))
         self._preset_rows[key] = (combo, edit, example, warning)
         form.addRow(label, box)
 
@@ -571,18 +595,11 @@ class SettingsWindow(QWidget):
         """The dropdown for a card line, e.g. "song.state"."""
         return self._preset_rows[key][0]
 
-    def _update_examples(self) -> None:
-        """The "Shows: …" line under each card line, rendered with the sample song."""
-        if not self._preset_rows:
-            return
-        now = time.time()
-        settings = dict(self.cfg.data, paused=False)
-        library = self.engine.index.count if self.engine.index else 0
-        contexts = {}
-        for _label, phase in PHASES:
-            state, extras = samples.sample(phase, now, library=library, song=self._sample_song(),
-                                           part=self._sample_part())
-            contexts[phase] = presence.build_context(settings, state, extras, now)
+    def _update_examples(self, settings: dict, states: dict, now: float) -> None:
+        """The "Shows: …" line under each card line, rendered with the sample
+        states (see _sample_states)."""
+        contexts = {phase: presence.build_context(settings, state, extras, now)
+                    for phase, (state, extras) in states.items()}
         for key, (_combo, _edit, example, warning) in self._preset_rows.items():
             template = self.cfg.get(key, "") or ""
             text = render(template, contexts[key.split(".")[0]])
@@ -640,7 +657,7 @@ class SettingsWindow(QWidget):
     def _clone_hero_page(self) -> QWidget:
         page, lay = self._page("Clone Hero")
 
-        lay.addWidget(section("Data Folder"))
+        lay.addWidget(section("Clone Hero's Folder"))
         self.ch_dir_label = QLabel()
         self.ch_dir_label.setObjectName("Dim")
         self.ch_dir_label.setWordWrap(True)
@@ -648,7 +665,7 @@ class SettingsWindow(QWidget):
         choose = QPushButton("Choose…")
         choose.clicked.connect(self._choose_ch_folder)
         detect = QPushButton("Auto-Detect")
-        detect.clicked.connect(lambda: self._set_ch_dir(""))
+        detect.clicked.connect(lambda: self._set("ch_data_dir", ""))
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addWidget(self.ch_dir_label, 1)
@@ -669,11 +686,10 @@ class SettingsWindow(QWidget):
         self.btn_default_fmt = QPushButton("Restore Default Format")
         self.btn_default_fmt.clicked.connect(lambda: self._set_format(chdata.DEFAULT_EXPORT_FORMAT))
         lay.addLayout(_button_row(self.btn_export_on, self.btn_enhanced, self.btn_default_fmt))
-        lay.addWidget(hint("Needed to detect songs. Enhanced adds album, year and length. "
-                           "Close Clone Hero before changing it."))
+        lay.addWidget(hint("Needed to detect songs; Enhanced adds album, year and length."))
 
-        lay.addWidget(section("Instrument and Difficulty"))
-        lay.addWidget(hint("Clone Hero reports your part when a song ends. Until then, show:"))
+        lay.addWidget(section("Your Part"))
+        lay.addWidget(hint("Until Clone Hero reports your part at the end of a song, show:"))
         lay.addLayout(self._part_source_rows())
 
         lay.addWidget(section("Local Multiplayer"))
@@ -690,15 +706,14 @@ class SettingsWindow(QWidget):
         last = QRadioButton("The Part I Played Last")
         fixed = QRadioButton("Always:")
         hide = QRadioButton("Nothing")
-        self.part_group = QButtonGroup(self)
-        for index, (radio, value) in enumerate(((last, "last"), (fixed, "fixed"), (hide, "hide"))):
-            self.part_group.addButton(radio, index)
+        group = QButtonGroup(self)          # the three sit in different rows
+        for radio, value in ((last, "last"), (fixed, "fixed"), (hide, "hide")):
+            group.addButton(radio)
             radio.setChecked(self.cfg.get("part_source") == value)
             radio.toggled.connect(lambda on, v=value: on and self._set("part_source", v))
 
-        instruments = [(chdata.instrument_name(i), i) for i in chdata.INSTRUMENT_CHOICES]
         # Three dropdowns share the row: size each to its longest choice.
-        instrument = self._combo("fixed_instrument", instruments, min_chars=9)
+        instrument = self._combo("fixed_instrument", self._instrument_choices(), min_chars=9)
         difficulty = self._combo("fixed_difficulty", [(d, d) for d in chdata.DIFFICULTIES], min_chars=5)
         modifier = NoWheelComboBox()
         modifier.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -738,58 +753,59 @@ class SettingsWindow(QWidget):
             "Token: those let others act as your application."))
         lay.addSpacing(4)
         form = _form()
-        self.client_id = QLineEdit(str(self.cfg.get("discord_client_id", "") or ""))
-        self.client_id.setPlaceholderText("e.g. 1234567890123456789")
-        # Applied once typing pauses, so Discord never sees a half-typed ID.
-        self._id_timer = QTimer(self)
-        self._id_timer.setSingleShot(True)
-        self._id_timer.setInterval(600)
-        self._id_timer.timeout.connect(self._apply_client_id)
-        self.client_id.textChanged.connect(lambda _text: self._id_timer.start())
-        self.client_id.editingFinished.connect(self._apply_client_id)
+        # Waits for a pause in typing, so Discord never sees a half-typed ID.
+        self.client_id = self._line("discord_client_id", "e.g. 1234567890123456789", wait_for_pause=True)
         form.addRow("Application ID", self.client_id)
         lay.addLayout(form)
         self.discord_label = QLabel()
         self.discord_label.setObjectName("Dim")
         self.discord_label.setWordWrap(True)
         lay.addWidget(self.discord_label)
+        self._application_section(lay)
+        self._badges_section(lay)
+        self._local_art_section(lay)
+        lay.addStretch(1)
+        return page
 
+    def _application_section(self, lay: QVBoxLayout) -> None:
         lay.addWidget(section("1. Create Your Discord Application"))
         lay.addWidget(_steps([
             f"Open the {link(DEV_PORTAL, 'Discord Developer Portal')}.",
             "Click <b>New Application</b> and name it <b>Clone Hero</b>.",
             "Copy the <b>Application ID</b> and paste it above.",
-            "In Discord, turn on <b>User Settings → Activity Privacy → Share my activity</b>.",
+            "In Discord, turn on activity sharing under <b>User Settings → Activity Privacy</b>.",
         ]))
         portal = QPushButton("Open Developer Portal")
         portal.setObjectName("Primary")
         portal.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(DEV_PORTAL)))
         lay.addLayout(_button_row(portal))
 
+    def _badges_section(self, lay: QVBoxLayout) -> None:
         lay.addWidget(section("2. Instrument Badges (Optional)"))
         lay.addWidget(_steps([
-            "Click <b>Save Icon Pack…</b> below.",
+            "Click <b>Save Badges…</b> below.",
             "In the Developer Portal, open <b>Rich Presence → Art Assets</b>.",
             "Click <b>Add Image(s)</b> and add all ten. Keep their names.",
             "Click <b>Save Changes</b>. Images can take 15 minutes to appear.",
         ]))
-        pack = QPushButton("Save Icon Pack…")
-        pack.clicked.connect(self._save_icon_pack)
-        lay.addLayout(_button_row(pack))
+        save = QPushButton("Save Badges…")
+        save.clicked.connect(self._save_badges)
+        lay.addLayout(_button_row(save))
         lay.addWidget(self._check("use_art_assets", "Show Instrument Badges"))
 
+    def _local_art_section(self, lay: QVBoxLayout) -> None:
         lay.addWidget(section("3. Local Album Art (Experimental)"))
         lay.addWidget(hint("Posts each song's cover to a private channel you own, so Discord can show it."))
         lay.addWidget(_steps([
             "In a server you own, open a channel's settings: <b>Integrations → Webhooks → New Webhook</b>.",
             "Click <b>Copy Webhook URL</b> and paste it below.",
-            "Tick <b>Use Local Album Art</b>, then press <b>Send Test Image</b>.",
+            "Tick <b>Use Local Album Art</b>, then click <b>Send Test Image</b>.",
         ]))
         self.webhook = QLineEdit((self.cfg.get("local_art") or {}).get("webhook_url", ""))
         self.webhook.setPlaceholderText("https://discord.com/api/webhooks/…")
         self.webhook.setEchoMode(QLineEdit.Password)            # it's a secret
         self.webhook.textChanged.connect(self._on_webhook_edited)
-        reveal = QCheckBox("Show")
+        reveal = QCheckBox("Show URL")
         reveal.toggled.connect(
             lambda on: self.webhook.setEchoMode(QLineEdit.Normal if on else QLineEdit.Password))
         url_row = QHBoxLayout()
@@ -809,12 +825,6 @@ class SettingsWindow(QWidget):
         lay.addWidget(self.webhook_status)
         self.engine.webhookTested.connect(self._on_webhook_tested)
         self._update_webhook_ui()
-        lay.addStretch(1)
-        return page
-
-    def _apply_client_id(self) -> None:
-        self._id_timer.stop()
-        self._set("discord_client_id", self.client_id.text().strip())
 
     def _on_webhook_edited(self, text: str) -> None:
         self._set("local_art.webhook_url", text.strip())
@@ -841,8 +851,8 @@ class SettingsWindow(QWidget):
         if url:
             self.webhook_status.setText(f"<span style='color:{C['ok']}'>Test image posted.</span>")
         else:
-            self.webhook_status.setText(f"<span style='color:{C['bad']}'>Couldn't post.</span> "
-                                        "Check the URL and your connection.")
+            self.webhook_status.setText(f"<span style='color:{C['bad']}'>Couldn't post;</span> "
+                                        "check the URL and your connection.")
 
     # ---------------------------------------------------------------- General
     def _general_page(self) -> QWidget:
@@ -858,6 +868,8 @@ class SettingsWindow(QWidget):
         open_window.toggled.connect(lambda on: self._set("start_hidden", not on))
         lay.addWidget(self.autostart)
         lay.addWidget(open_window)
+
+        lay.addWidget(section("Sharing"))
         self.pause_box = self._check("paused", "Pause Sharing")
         lay.addWidget(self.pause_box)
 
@@ -868,7 +880,7 @@ class SettingsWindow(QWidget):
         log_file.clicked.connect(lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(os.path.join(state_dir(), "CHPresence.log"))))
         lay.addLayout(_button_row(folder, log_file))
-        lay.addWidget(hint(self.cfg.path))
+        lay.addWidget(hint(html.escape(self.cfg.path)))
         lay.addStretch(1)
         return page
 
@@ -902,7 +914,7 @@ class SettingsWindow(QWidget):
         repo.setToolTip(REPO_URL)
         repo.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(REPO_URL)))
         third_party = QPushButton("Open-Source Licenses…")
-        third_party.clicked.connect(lambda: LicensesDialog(self).exec())
+        third_party.clicked.connect(self._show_licenses)
         lay.addLayout(_button_row(repo, third_party))
 
         lay.addWidget(section("License"))
@@ -921,13 +933,19 @@ class SettingsWindow(QWidget):
         lay.addWidget(hint(licenses.AI_DISCLOSURE))
 
         lay.addWidget(section("Privacy"))
-        lay.addWidget(hint("Clone Hero's files are only read; settings.ini changes only when you press a "
-                           "button. Album art lookups send the artist and song title to iTunes and Deezer."))
+        lay.addWidget(hint("Clone Hero's files are only read; settings.ini changes only when you click a "
+                           "button. Album art lookups send the artist, song title and album to iTunes and "
+                           "Deezer."))
 
         lay.addWidget(section("Trademarks"))
         lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero or Discord."))
         lay.addStretch(1)
         return page
+
+    def _show_licenses(self) -> None:
+        dialog = LicensesDialog(self)
+        dialog.setAttribute(Qt.WA_DeleteOnClose)        # a fresh dialog each time; don't keep the old ones
+        dialog.exec()
 
     # ---------------------------------------------------------------- preview
     def _preview_pane(self) -> QWidget:
@@ -976,34 +994,40 @@ class SettingsWindow(QWidget):
         if not hasattr(self, "cards"):          # still building the window
             return
         engine = self.engine
+        # "Live on Discord" means it: the card shows only what Discord has.
         live = self.cards["live"]
         live.empty_text = self._live_empty_text()
-        live.set_activity(engine.activity)
+        live.set_activity(engine.activity if engine.discord.get("state") == "connected" else None)
         now = time.time()
-        song = self._sample_song()
-        art = ""
-        if self.cfg.get("large_image") == "album":
-            art = engine.lookup_art(song.artist, song.song, song.album) or ""
         settings = dict(self.cfg.data, paused=False)
-        library = engine.index.count if engine.index else 0
-        source_icon = engine.sources.icon_url("ch") or presence.CH_ICON_URL
-        for _label, phase in PHASES:
-            state, extras = samples.sample(phase, now, art_url=art, library=library,
-                                           source_icon_url=source_icon, song=song, part=self._sample_part())
+        states = self._sample_states(now)
+        for phase, (state, extras) in states.items():
             card = self.cards[phase]
             card.empty_text = {"menu": "Browsing isn't shared.",
-                               "results": "Results aren't shown."}.get(phase, "Nothing to show.")
+                               "results": "Results aren't shared."}.get(phase, "Nothing to show.")
             activity = presence.build_activity(settings, state, extras, now)
             if phase == "results" and not self.cfg.get("results.enabled", True):
                 activity = None                 # the engine skips the results phase entirely
             card.set_activity(activity)
-            card.updateGeometry()
             line = status_line(activity)
-            self.status_lines[phase].setText(f"Status: {line}" if line else "")
+            self.status_lines[phase].setText(f"Status Line: {line}" if line else "")
             if phase == "song":
                 self._relabel_status_combo(activity)
-        live.updateGeometry()
-        self._update_examples()
+        self._update_examples(settings, states, now)
+
+    def _sample_states(self, now: float) -> dict[str, tuple[presence.TrackerState, presence.Extras]]:
+        """A sample (state, extras) for each phase, built from the song and
+        part picked for Test Mode."""
+        engine = self.engine
+        song = self._sample_song()
+        art = ""
+        if self.cfg.get("large_image") == "album":
+            art = engine.lookup_art(song.artist, song.song, song.album) or ""
+        library = engine.index.count if engine.index else 0
+        source_icon = engine.sources.icon_url("ch") or presence.CH_ICON_URL
+        return {phase: samples.sample(phase, now, art_url=art, library=library, source_icon_url=source_icon,
+                                      song=song, part=self._sample_part())
+                for _label, phase in PHASES}
 
     def _sample_song(self) -> chdata.SongInfo:
         """The previews and "Shows:" examples use the song picked for Test Mode."""
@@ -1017,18 +1041,29 @@ class SettingsWindow(QWidget):
                 [modifier] if modifier in chdata.modifier_choices(instrument) else [])
 
     def _live_empty_text(self) -> str:
-        if self.cfg.get("paused"):
-            return "Sharing is paused."
-        if not self.cfg.get("discord_client_id"):
+        """Why the live card is empty, most pressing reason first."""
+        engine = self.engine
+        discord = engine.discord.get("state")
+        if discord == "no_client_id":
             return "Add your Application ID to start sharing."
-        if self.engine.proc is None:
+        if discord == "error":
+            return "Check your Application ID."
+        if discord != "connected":
+            return "Waiting for Discord…"
+        if engine.test is None and self.cfg.get("paused"):
+            return "Sharing is paused."
+        if engine.test is None and engine.proc is None:
             return "Clone Hero isn't running."
         return "Nothing is shared right now."
 
     # ---------------------------------------------------------------- status refresh
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        self._refresh_status()
+        self._refresh_status()          # also restarts the Test Mode countdown if a test is running
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._test_timer.stop()         # no work while living in the tray
 
     def _on_engine_changed(self) -> None:
         if self.isVisible():                # no work while living in the tray
@@ -1049,17 +1084,20 @@ class SettingsWindow(QWidget):
         message = discord.get("message", "")
         if state == "connected":
             detail = f"Connected as {discord.get('user') or 'you'}."
-            self.row_discord.set(C["ok"], f"{detail}\n{message}" if message else detail)
+            # a message here means Discord turned the last update down
+            self.row_discord.set(C["warn"] if message else C["ok"], f"{detail}\n{message}" if message else detail)
         elif state == "no_client_id":
             typed = str(self.cfg.get("discord_client_id") or "").strip()
             detail = "An Application ID is 17 to 20 digits." if typed else "Add your Application ID."
             self.row_discord.set(C["warn"], detail, "Set Up")
         elif state == "error":
-            reason = f" ({message})" if message else ""
-            self.row_discord.set(C["bad"], f"Check your Application ID.{reason}", "Fix")
+            # "Invalid Client ID" is Discord's name for the same thing: no need to repeat it.
+            known = not message or message == "Invalid Client ID"
+            detail = "Check your Application ID." if known else f"Check your Application ID: {message}"
+            self.row_discord.set(C["bad"], detail, "Fix")
         else:
             self.row_discord.set(C["faint"], "Waiting for Discord…")
-        colour = {"connected": C["ok"], "error": C["bad"]}.get(state, C["dim"])
+        colour = {"connected": C["warn"] if message else C["ok"], "error": C["bad"]}.get(state, C["dim"])
         text = html.escape(self.row_discord.detail.text()).replace("\n", "<br>")
         self.discord_label.setText(f"<span style='color:{colour}'>{text}</span>")
 
@@ -1071,7 +1109,7 @@ class SettingsWindow(QWidget):
                             f"{'Running' if running else 'Not running'}  ·  {engine.data_dir}", "Change…")
             self.ch_dir_label.setText(engine.data_dir)
         else:
-            not_found = "Not found. Start Clone Hero, or choose its folder."
+            not_found = "Start Clone Hero or choose its folder."
             self.row_ch.set(C["warn"], not_found, "Choose…")
             self.ch_dir_label.setText(not_found)
 
@@ -1079,7 +1117,7 @@ class SettingsWindow(QWidget):
         engine = self.engine
         export = engine.export
         can_edit = engine.can_edit_ch_settings()
-        busy_tip = "" if can_edit else "Close Clone Hero first, or turn it on in its Streamer Settings"
+        running = engine.proc is not None           # Clone Hero would undo an edit made while it runs
         if not export.found:
             waiting = "Waiting for Clone Hero's folder."
             self.row_export.set(C["faint"], waiting)
@@ -1088,17 +1126,19 @@ class SettingsWindow(QWidget):
             kind = ("enhanced" if export.fmt == chdata.ENHANCED_EXPORT_FORMAT
                     else "default" if export.fmt == chdata.DEFAULT_EXPORT_FORMAT else "custom")
             self.row_export.set(C["ok"], f"On ({kind} format).")
-            self.export_label.setText(f"On ({kind} format): <code>{export.fmt}</code>")
+            custom = f": <code>{html.escape(export.fmt)}</code>" if kind == "custom" else "."
+            self.export_label.setText(f"On ({kind} format){custom}")
         else:
             consequence = "Songs can't be detected."
-            self.row_export.set(C["bad"], f"Off. {consequence}", "Turn On", busy_tip, can_edit)
+            turn_on_tip = "Close Clone Hero first, or turn it on in its Streamer Settings" if running else ""
+            self.row_export.set(C["bad"], f"Off. {consequence}", "Turn On", turn_on_tip, can_edit)
             self.export_label.setText(f"<b>Off.</b> {consequence}")
         editable = can_edit and export.found
         self.btn_export_on.setEnabled(editable and not export.enabled)
         self.btn_enhanced.setEnabled(editable and export.fmt != chdata.ENHANCED_EXPORT_FORMAT)
         self.btn_default_fmt.setEnabled(editable and export.fmt != chdata.DEFAULT_EXPORT_FORMAT)
         for button in (self.btn_export_on, self.btn_enhanced, self.btn_default_fmt):
-            button.setToolTip(busy_tip)
+            button.setToolTip("Close Clone Hero first" if running else "")
 
     def _refresh_data_rows(self) -> None:
         engine = self.engine
@@ -1122,12 +1162,14 @@ class SettingsWindow(QWidget):
             self.pause_box.blockSignals(False)
         if engine.test is not None:
             self.row_now.set(C["accent"], f"Test Mode: {engine.test.label(time.time())}.", "Stop Test")
-        elif self.cfg.get("paused"):
+        elif paused:
             self.row_now.set(C["warn"], "Sharing is paused.", "Resume")
         elif state.phase == "song" and state.song:
             self.row_now.set(C["ok"], f"Playing {state.song.song} by {state.song.artist}.", "Pause")
         elif state.phase == "results" and state.result:
             self.row_now.set(C["ok"], f"Results for {state.result.song}.", "Pause")
+        elif state.phase == "menu" and not self.cfg.get("menu.enabled", True):
+            self.row_now.set(C["faint"], "Browsing isn't shared.", "Pause")
         elif state.phase == "menu":
             self.row_now.set(C["accent"], "Browsing songs.", "Pause")
         else:
@@ -1139,15 +1181,14 @@ class SettingsWindow(QWidget):
             self.engine.stop_test()
             return
         self.engine.set_paused(not self.cfg.get("paused"))
-        self.refresh_preview()
 
     def _enable_export(self) -> None:
         self._set_format(None)
 
     def _set_format(self, fmt: str | None) -> None:
-        error = self.engine.apply_ch_export(True, fmt)
+        error = self.engine.apply_ch_export(fmt)
         if error:
-            QMessageBox.information(self, APP_NAME, error)
+            QMessageBox.warning(self, APP_NAME, error)
 
     def _choose_ch_folder(self) -> None:
         start = self.engine.data_dir or os.path.expanduser("~")
@@ -1156,24 +1197,25 @@ class SettingsWindow(QWidget):
             return
         for candidate in (os.path.join(folder, "PlayerData"), folder, os.path.join(folder, "Clone Hero")):
             if os.path.isfile(os.path.join(candidate, "settings.ini")):
-                self._set_ch_dir(candidate)
+                self._set("ch_data_dir", candidate)
                 return
-        QMessageBox.information(self, APP_NAME, "No settings.ini in that folder.\n\n"
-                                                "Choose Clone Hero's install or data folder.")
+        QMessageBox.information(self, APP_NAME, "That folder has no settings.ini.\n\n"
+                                                "Start Clone Hero once and its folder is found automatically.")
 
-    def _set_ch_dir(self, path: str) -> None:
-        if self.cfg.set("ch_data_dir", path):
-            self._changed()
-
-    def _save_icon_pack(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Save the Icon Pack To…",
-                                                  os.path.expanduser("~/Desktop"))
+    def _save_badges(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "Save Badges To…", os.path.expanduser("~/Desktop"))
         if not folder:
             return
-        target = os.path.join(folder, "CH Presence Icon Pack")
-        files = icons.save_badges(target)
+        target = os.path.join(folder, f"{APP_NAME} Badges")
+        try:
+            saved = icons.save_badges(target)
+        except OSError:
+            saved = []
+        if len(saved) < len(icons.ASSET_KEYS):
+            QMessageBox.warning(self, APP_NAME, f"Couldn't save the badges to:\n{target}")
+            return
         QDesktopServices.openUrl(QUrl.fromLocalFile(target))
-        QMessageBox.information(self, APP_NAME, f"Saved {len(files)} images to:\n{target}")
+        QMessageBox.information(self, APP_NAME, f"Saved {len(saved)} images to:\n{target}")
 
     def _toggle_autostart(self, on: bool) -> None:
         error = autostart.set_enabled(on)
@@ -1185,16 +1227,17 @@ class SettingsWindow(QWidget):
 
     # ---------------------------------------------------------------- window
     def closeEvent(self, event) -> None:
-        # Closing the window keeps the app running in the tray. With no tray
-        # (e.g. GNOME without the AppIndicator extension) hiding would strand
-        # the app invisibly, so minimise instead.
-        if self._id_timer.isActive():
-            self._apply_client_id()
+        for timer, apply in self._typing:       # text still waiting for a pause in typing
+            if timer.isActive():
+                apply()
         if self._save_timer.isActive():
             self._save_timer.stop()
             self._save()
-        event.ignore()
         if QSystemTrayIcon.isSystemTrayAvailable():
+            event.ignore()                      # closing keeps the app running in the tray
             self.hide()
         else:
-            self.showMinimized()
+            # No tray (e.g. GNOME without the AppIndicator extension): the
+            # window is the whole app, so closing it quits.
+            event.accept()
+            QApplication.quit()

@@ -21,11 +21,13 @@ import time
 import urllib.request
 import uuid
 
+from . import APP_ID, APP_NAME, __version__
+
 log = logging.getLogger(__name__)
 
 ART_NAMES = ("album.png", "album.jpg", "album.jpeg")
 REUSE_SECONDS = 20 * 3600
-MAX_BYTES = 8 * 1024 * 1024
+MAX_BYTES = 8 * 1024 * 1024          # under Discord's smallest upload limit
 WEBHOOK_RE = re.compile(r"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d+/[\w-]+/?$")
 
 
@@ -67,11 +69,14 @@ class WebhookArt:
     def __init__(self, cache_path: str):
         self.cache_path = cache_path
         self._lock = threading.Lock()
+        self._cache: dict[str, dict] = {}
         try:
             with open(cache_path, encoding="utf-8") as f:
-                self._cache: dict[str, dict] = json.load(f)
+                loaded = json.load(f)
         except (OSError, ValueError):
-            self._cache = {}
+            loaded = None
+        if isinstance(loaded, dict):
+            self._cache = {k: v for k, v in loaded.items() if isinstance(v, dict)}
 
     @staticmethod
     def _key(path: str) -> str:
@@ -108,13 +113,13 @@ class WebhookArt:
         ext = os.path.splitext(path)[1].lower()
         ctype = "image/png" if ext == ".png" else "image/jpeg"
         # flags 4096 = SUPPRESS_NOTIFICATIONS: no ping for each new song.
-        payload = json.dumps({"content": "", "username": "CH Presence", "flags": 4096})
+        payload = json.dumps({"content": "", "username": APP_NAME, "flags": 4096})
         body, content_type = _multipart({"payload_json": payload},
                                         {"files[0]": (f"cover{ext}", data, ctype)})
-        url = webhook_url.strip().rstrip("/")
-        req = urllib.request.Request(url + ("&" if "?" in url else "?") + "wait=true", data=body,
+        # wait=true makes Discord answer with the message, which has the image's URL.
+        req = urllib.request.Request(webhook_url.strip().rstrip("/") + "?wait=true", data=body,
                                      headers={"Content-Type": content_type,
-                                              "User-Agent": "CHPresence/1.0"}, method="POST")
+                                              "User-Agent": f"{APP_ID}/{__version__}"}, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 msg = json.loads(resp.read().decode("utf-8", "replace"))

@@ -16,16 +16,18 @@ What is and isn't live (CH writes nothing else to disk during play):
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from . import chdata
 from .chdata import CHProcess, ScoreStats, SongInfo
+from .scoredata import ICON_BASE
 from .templates import KNOWN_FIELDS, render
 
-ACTIVITY_TYPES = {"playing": 0, "listening": 2, "watching": 3, "competing": 5}
+ACTIVITY_TYPES = {"playing": 0, "listening": 2}       # the two the Card page offers
 STATUS_DISPLAY = {"name": 0, "state": 1, "details": 2}
 
-CH_ICON_URL = "https://sources.clonehero.net/icons/ch.png"
+CH_ICON_URL = ICON_BASE + "ch.png"
 # Fields whose value changes as time passes; templates using them get
 # re-sent periodically (see engine / config "live_refresh_seconds").
 LIVE_FIELDS = {"elapsed", "remaining", "time", "progress", "session_time"}
@@ -46,7 +48,6 @@ class TrackerState:
     result_time: float = 0.0
     last: ScoreStats | None = None     # most recent scorestats, ever
     session_songs: int = 0             # songs finished since CH started
-    revision: int = 0                  # bumps whenever anything visible changes
 
 
 class Tracker:
@@ -66,8 +67,8 @@ class Tracker:
 
     def prime(self, stats_mtime: float | None, stats: ScoreStats | None,
               session: tuple[int, int] | None = None) -> None:
-        """At startup: remember the existing scorestats as history (for
-        "remember last instrument" and {last_song}) without showing it as a
+        """At startup: remember the existing scorestats as history (for the
+        part you played last and {last_song}) without showing it as a
         fresh result. `session` = (pid, songs already finished) picks up a
         session part-way through (Test Mode's pretend session)."""
         self._stats_seen = stats_mtime
@@ -84,7 +85,8 @@ class Tracker:
 
     def update(self, now: float, proc: CHProcess | None,
                current: SongInfo | None, current_mtime: float | None,
-               stats_mtime: float | None, load_stats) -> bool:
+               stats_mtime: float | None, load_stats: Callable[[], ScoreStats | None]) -> bool:
+        """Fold in one observation; True if anything the card shows changed."""
         s = self.s
         before = self._sig()
         s.proc = proc
@@ -123,17 +125,14 @@ class Tracker:
 
             showing_result = (
                 s.result is not None
+                and self.results_seconds > 0          # off means off, even if the file's time is ahead
                 and now - s.result_time < self.results_seconds
                 and (s.song is None or s.song_started <= s.result_time + 0.5)
             )
             if not showing_result:
                 s.result = None
             s.phase = "results" if showing_result else ("song" if s.song is not None else "menu")
-        after = self._sig()
-        if after != before:
-            s.revision += 1
-            return True
-        return False
+        return self._sig() != before
 
 
 # --------------------------------------------------------------------------
@@ -143,7 +142,7 @@ class Tracker:
 @dataclass
 class Extras:
     """Things the engine looks up that the tracker doesn't know about."""
-    art_url: str = ""              # online album cover for the displayed song
+    art_url: str = ""              # cover for the displayed song (looked up online, or local art)
     source_name: str = ""          # "Rock Band 3 DLC"
     source_icon_url: str = ""      # https://sources.clonehero.net/icons/rb3dlc.png
     best_score: int = 0            # saved best for this song + part (0 = none)
@@ -164,8 +163,12 @@ def fmt_length(ms: float) -> str:
 
 
 def fmt_pct(v: float | None) -> str:
+    """One decimal, without ".0". Never rounds up to 100%: 4,025 of 4,026
+    notes is 99.9%, since "100%" would claim a note that was missed."""
     if v is None:
         return ""
+    if 99.95 <= v < 100:
+        return "99.9%"
     return f"{v:.1f}%".replace(".0%", "%")
 
 
@@ -321,7 +324,7 @@ def _clip(text: str, limit: int = 128) -> str:
     if len(text) > limit:
         text = text[: limit - 1].rstrip() + "…"
     if len(text) < 2:
-        text += "​"               # pad 1-char values (a song called "X")
+        text += "\u200b"               # pad 1-char values (a song called "X")
     return text
 
 

@@ -18,18 +18,23 @@ import copy
 import json
 import logging
 import os
+import select
 import socket
 import struct
 import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 
 log = logging.getLogger(__name__)
 
 OP_HANDSHAKE, OP_FRAME, OP_CLOSE, OP_PING, OP_PONG = 0, 1, 2, 3, 4
 # Discord allows 5 activity updates per 20 s; one per 4 s can never exceed it.
 MIN_SEND_INTERVAL = 4.0
+# A refused Application ID won't start working by itself: retry slowly. (A
+# changed ID retries at once.)
+REFUSED_RETRY_SECONDS = 30.0
 
 
 class IPCError(Exception):
@@ -94,11 +99,12 @@ class _UnixSocket:
         self.s.connect(path)
 
     def available(self) -> int:
-        try:
-            data = self.s.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
-        except BlockingIOError:
+        # select, not a non-blocking recv: the socket has a timeout, and Python
+        # would wait that timeout out before reporting "nothing to read".
+        readable, _, _ = select.select([self.s], [], [], 0)
+        if not readable:
             return 0
-        if not data:
+        if not self.s.recv(1, socket.MSG_PEEK):
             raise ConnectionError("Discord closed the socket")
         return 1
 
@@ -233,7 +239,7 @@ class DiscordIPC:
 def valid_client_id(client_id: str) -> bool:
     """Whether this could be a Discord Application ID: a snowflake, 17 to 20
     digits."""
-    return client_id.isdigit() and 17 <= len(client_id) <= 20
+    return client_id.isascii() and client_id.isdigit() and 17 <= len(client_id) <= 20
 
 
 def user_label(user: dict) -> str:
@@ -251,7 +257,7 @@ class PresenceWorker(threading.Thread):
     desired activity (intermediate states are coalesced), and reports status
     through `on_status(dict)` — called from this thread."""
 
-    def __init__(self, on_status=None):
+    def __init__(self, on_status: Callable[[dict], None] | None = None):
         super().__init__(name="discord-ipc", daemon=True)
         self._cond = threading.Condition()
         self._client_id = ""
@@ -277,11 +283,6 @@ class PresenceWorker(threading.Thread):
                 self._desired = copy.deepcopy(activity)
                 self._rev += 1
                 self._cond.notify()
-
-    def reconnect_now(self) -> None:
-        with self._cond:
-            self._kick = True
-            self._cond.notify()
 
     def stop(self, clear: bool = True, timeout: float = 2.0) -> None:
         with self._cond:
@@ -333,16 +334,16 @@ class PresenceWorker(threading.Thread):
                 except IPCError as exc:
                     log.warning("Discord refused the handshake: %s", exc)
                     self._report(state="error", message=str(exc))
-                    next_try = now + 30
+                    next_try = now + REFUSED_RETRY_SECONDS
                     continue
-                except (OSError, TimeoutError, struct.error) as exc:
+                except Exception as exc:      # not running, or not answering sensibly
                     log.debug("Discord not reachable: %s", exc)
                     self._report(state="waiting")
                     next_try = now + backoff
                     backoff = min(backoff * 1.5, 15.0)
                     continue
                 ipc, backoff, sent_rev = cand, 2.0, -1
-                log.info("Connected to Discord as %s", user_label(user))
+                log.info("Connected to Discord")      # no name: logs get pasted into issues
                 self._report(state="connected", user=user_label(user))
             try:
                 if sent_rev != rev:
@@ -357,7 +358,7 @@ class PresenceWorker(threading.Thread):
                             log.warning("Discord rejected the activity: %s", exc)
                             self._report(state="connected", user=user_label(ipc.user),
                                          message=f"Discord rejected the update: {exc}")
-                        sent_rev, last_send = rev, now
+                        sent_rev, last_send = rev, time.monotonic()
                     else:
                         wait_for = remaining     # wake exactly when allowed
                 else:
@@ -367,6 +368,12 @@ class PresenceWorker(threading.Thread):
                 ipc.close()
                 ipc = None
                 next_try = now + 2.0
+                self._report(state="waiting")
+            except Exception:     # a bug mustn't end the thread with "connected" still showing
+                log.exception("Discord worker error")
+                ipc.close()
+                ipc = None
+                next_try = now + 5.0
                 self._report(state="waiting")
         if ipc is not None:
             try:

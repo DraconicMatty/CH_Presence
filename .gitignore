@@ -16,11 +16,11 @@ dist/
 # --- App runtime / personal data (never commit) ---
 CHPresence_settings.json
 CHPresence_settings.json.tmp
+CHPresence_settings.json.bad
 CHPresence.log*
 artwork_cache.json
 artwork_cache.json.tmp
 webhook_art_cache.json*
-webhook_test_cache.json*
 image_cache/
 
 # Clone Hero data files (scores, caches, profiles) — personal
@@ -31,11 +31,10 @@ profiles.ini
 settings.ini
 *.chpresence.bak
 
-# --- Reference material that isn't ours to publish ---
-# (personal Discord screenshots; third-party overlay code with no license)
-example_*.png
-currentsong.html
-songWatcher.js
+# --- Local reference files ---
+/example_*.png
+/currentsong.html
+/songWatcher.js
 
 # --- Dev / editor / OS cruft ---
 Thumbs.db

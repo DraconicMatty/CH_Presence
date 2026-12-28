@@ -6,14 +6,17 @@
                    artist when the difficulty isn't known, with no dangling
                    separator. Groups nest: "[{song}[ ({year})]]".
 
-Lists: fields with only a separator between them (" · ", " - ", ", ", " | ",
-" + ", " & ") form a list. An empty item is left out along with its
-separator, and for its group a list only counts as empty when EVERY item is.
-So "[{difficulty} · {instrument} · {modifiers}]" reads "Expert · Pro Drums"
-when there are no modifiers (always the case with a fixed part) instead of
-the whole line vanishing. Not separators: a plain space ("{difficulty}
+Lists: fields with only a separator between them form a list. Separators are
+· • | , ; + & and the dashes - – —, with spaces around them or not. An empty
+item is left out along with its separator, and for its group a list only
+counts as empty when EVERY item is. So "[{difficulty} · {instrument} ·
+{modifiers}]" reads "Expert · Pro Drums" when there are no modifiers instead
+of the whole line vanishing. Not separators: a plain space ("{difficulty}
 {instrument}" is one phrase), "/" and ":" ("{elapsed} / {length}" needs both
-halves). A separator left dangling at either end of the line is trimmed.
+halves). A · • | , or ; left dangling at either end of the line is trimmed.
+
+A count of exactly 1 makes the word after it singular ("1 Song Played"). Only
+a field's own value counts, never a "1" inside a song title.
 
 Forgiving output, strict feedback: a stray "{" or "}" is left out of the text,
 a bracket without a partner is kept as plain text, and an unknown field name
@@ -46,11 +49,11 @@ FIELDS: list[tuple[str, str, str]] = [
     ("Your Part", "modifiers", "Modifiers, e.g. 2x Kick"),
     ("Your Part", "speed", "Speed if Not 100%, e.g. 75%"),
     ("Your Part", "profile", "Profile Name"),
-    ("Previous Best", "best_accuracy", "Best %, e.g. 97%"),
+    ("Previous Best", "best_accuracy", "Best Accuracy, e.g. 97%"),
     ("Previous Best", "best_score", "Best Score, e.g. 412,880"),
     ("Previous Best", "best_stars", "Best Stars, e.g. ★★★★★"),
     ("Previous Best", "plays", "Times Played"),
-    ("Results", "accuracy", "Notes Hit %, e.g. 98.2%"),
+    ("Results", "accuracy", "Accuracy, e.g. 98.2%"),
     ("Results", "score", "Score, e.g. 436,120"),
     ("Results", "stars", "Stars, e.g. ★★★★★"),
     ("Results", "stars_n", "Stars as a Number"),
@@ -60,10 +63,10 @@ FIELDS: list[tuple[str, str, str]] = [
     ("Results", "notes", "Notes Hit / Total, e.g. 992/1,029"),
     ("Results", "streak", "Best Streak"),
     ("Results", "mode", "Game Mode, e.g. Quickplay"),
-    ("Session", "last_song", "Previous Song"),
-    ("Session", "last_artist", "Previous Artist"),
-    ("Session", "last_accuracy", "Previous Notes Hit %"),
-    ("Session", "last_score", "Previous Score"),
+    ("Session", "last_song", "Last Played Song"),
+    ("Session", "last_artist", "Last Played Artist"),
+    ("Session", "last_accuracy", "Last Played Accuracy"),
+    ("Session", "last_score", "Last Played Score"),
     ("Session", "session_songs", "Songs Played This Session"),
     ("Session", "session_time", "Session Time"),
     ("Session", "library", "Library Size, e.g. 15,213"),
@@ -77,9 +80,11 @@ _FIELD = re.compile(r"\{(\w+)\}")
 _SEP = re.compile(r"[ \t]*[·•|,;+&\-–—][ \t·•|,;+&\-–—]*")
 _EDGES = re.compile(r"^[\s·•|,;]+|[\s·•|,;]+$")
 _SPACES = re.compile(r"[ \t]{2,}")
-# "1 songs played" -> "1 song played": counts come from fields, words from the
-# template, so fix the plurals the presets and defaults produce (any case).
-_ONE_SONGS = re.compile(r"(?<![\d,.])1 (?:songs|plays|times)\b", re.IGNORECASE)
+# "1 Songs Played" -> "1 Song Played". A field whose value is exactly "1" is
+# followed by this mark while the line is put together, so the fix can't touch
+# a "1" that is part of a value (a song called "Level 1 Times Square").
+_ONE_MARK = "\x00"
+_ONE_COUNT = re.compile(_ONE_MARK + r" (?:songs|plays|times)\b", re.IGNORECASE)
 
 
 def _parse(text: str) -> list:
@@ -166,7 +171,7 @@ def _render_text(text: str, ctx: dict[str, str], url: bool) -> str:
                 continue
             if prev is not None:
                 out.append(parts[2 * prev + 2])     # the separator after the last item shown
-            out.append(val)
+            out.append(val + _ONE_MARK if val == "1" and not url else val)
             prev = k
         out.append(parts[2 * run[-1] + 2])          # the text after the list
     return "".join(out)
@@ -190,7 +195,7 @@ def render(template: str, ctx: dict[str, str], url: bool = False) -> str:
     out = _emit(_parse(template), ctx, url)
     if not url:
         out = _SPACES.sub(" ", out)
-        out = _ONE_SONGS.sub(lambda m: m.group(0)[:-1], out)
+        out = _ONE_COUNT.sub(lambda m: m.group(0)[:-1], out).replace(_ONE_MARK, "")
         out = _EDGES.sub("", out)
     return out.strip()
 

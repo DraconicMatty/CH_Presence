@@ -7,12 +7,15 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 import plistlib
 import subprocess
 import sys
 
 from . import APP_ID, APP_NAME, APP_TAGLINE
+
+log = logging.getLogger(__name__)
 
 LABEL = "com.chpresence.app"
 
@@ -75,7 +78,7 @@ def set_enabled(on: bool) -> str:
                 os.remove(path)
             return ""
         except OSError as exc:
-            return str(exc)
+            return f"Couldn't remove the login item: {exc}"
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if sys.platform == "win32":
@@ -98,6 +101,8 @@ def set_enabled(on: bool) -> str:
 def _write_lnk(path: str) -> str:
     cmd = _command()
     target, args = cmd[0], subprocess.list2cmdline(cmd[1:])
+    # Start in the app's folder: the exe's own, or run.py's when run from source.
+    started_from = cmd[1] if len(cmd) > 2 else target
     # WScript.Shell is the stock way to write a .lnk; values go through
     # environment variables so no path ever needs shell quoting.
     script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:CHP_LNK);"
@@ -105,11 +110,12 @@ def _write_lnk(path: str) -> str:
               "$s.WorkingDirectory=$env:CHP_CWD;$s.IconLocation=$env:CHP_TARGET;"
               "$s.Description=$env:CHP_DESC;$s.Save()")
     env = dict(os.environ, CHP_LNK=path, CHP_TARGET=target, CHP_ARGS=args, CHP_DESC=APP_TAGLINE,
-               CHP_CWD=os.path.dirname(os.path.abspath(cmd[-2] if len(cmd) > 2 else target)))
+               CHP_CWD=os.path.dirname(os.path.abspath(started_from)))
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                        env=env, check=True, capture_output=True, timeout=20,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError) as exc:
-        return f"Couldn't create the Startup shortcut: {exc}"
+        log.warning("couldn't create the Startup shortcut: %s", exc)
+        return "Couldn't create the Startup shortcut."
     return "" if os.path.exists(path) else "Couldn't create the Startup shortcut."

@@ -9,7 +9,7 @@ from harness import Stage, check, click, eq, note, pump, section, shot, summary,
 from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QCheckBox, QFormLayout, QLabel, QPushButton, QRadioButton
 
-from chpresence import autostart, chdata, localart, presence, samples
+from chpresence import REPO_URL, __version__, autostart, chdata, localart, presence, samples
 from chpresence.config import Config
 from chpresence.ui.licenses_dialog import LicensesDialog
 
@@ -240,18 +240,27 @@ try:
     st.dialog_dir = target
     st.opened.clear()
     st.messages.clear()
-    click(button(win, "Save Icon Pack…"))
-    saved = sorted(os.listdir(os.path.join(target, "CH Presence Icon Pack")))
+    click(button(win, "Save Badges…"))
+    saved = sorted(os.listdir(os.path.join(target, "CH Presence Badges")))
     eq(len(saved), 10, "ten badge images saved")
     eq(saved, sorted(f"{k}.png" for k in set(chdata.INSTRUMENT_ICONS.values())), "named for the keys the app sends")
-    check(st.opened and "CH%20Presence%20Icon%20Pack" in st.opened[-1].replace(" ", "%20"), "the folder is opened", str(st.opened))
+    check(st.opened and "CH%20Presence%20Badges" in st.opened[-1].replace(" ", "%20"), "the folder is opened", str(st.opened))
     check(st.messages and "Saved 10 images" in st.messages[-1][1], "confirmation message", str(st.messages))
     from PySide6.QtGui import QImage
-    img = QImage(os.path.join(target, "CH Presence Icon Pack", "prodrums.png"))
+    img = QImage(os.path.join(target, "CH Presence Badges", "prodrums.png"))
     eq((img.width(), img.height()), (512, 512), "badges are 512 x 512")
     st.dialog_dir = ""
-    click(button(win, "Save Icon Pack…"))
+    click(button(win, "Save Badges…"))
     check(True, "cancelling the folder dialog does nothing")
+    blocker = os.path.join(st.tmp, "not_a_folder")
+    with open(blocker, "w") as f:
+        f.write("x")
+    st.dialog_dir = blocker                 # a file where a folder is needed: saving must fail
+    st.messages.clear()
+    click(button(win, "Save Badges…"))
+    check(st.messages and st.messages[-1][0] == "warning" and "Couldn't save" in st.messages[-1][1],
+          "a folder that can't be written to is reported, not counted as saved", str(st.messages))
+    st.dialog_dir = ""
     badges = box(win, "Show Instrument Badges")
     win.show_page("Card")
     badges.setChecked(False)
@@ -265,7 +274,7 @@ try:
 
     section("Discord page: local album art webhook")
     eq(win.webhook.echoMode().name, "Password", "URL is masked")
-    show = box(win, "Show")
+    show = box(win, "Show URL")
     show.setChecked(True)
     eq(win.webhook.echoMode().name, "Normal", "Show reveals it")
     show.setChecked(False)
@@ -349,9 +358,9 @@ try:
     pump(0.3)
     st.opened.clear()
     click(button(win, "View on GitHub"))
-    eq(st.opened, ["https://github.com/DraconicMatty/CH_Discord_Rich_Presence"], "View on GitHub")
+    eq(st.opened, [REPO_URL], "View on GitHub")
     texts = " ".join(w.text() for w in win.findChildren(QLabel))
-    check("Version 0.1." in texts, "version shown")
+    check(f"Version {__version__}" in texts, "version shown")
     check("MIT License" in texts and "Copyright (c)" in texts, "MIT license text and copyright shown")
     check("made with AI coding assistance" in texts, "AI disclosure shown")
     shot(win, "48_about")
@@ -398,7 +407,5 @@ try:
     eq(again.get("results.seconds"), 60, "results time")
     check(again.get("settings_version") == cfg.get("settings_version"), "settings version")
 finally:
-    if os.path.exists(autostart.entry_path()):
-        os.remove(autostart.entry_path())
     st.close()
 raise SystemExit(summary())

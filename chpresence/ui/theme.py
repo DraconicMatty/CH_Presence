@@ -1,6 +1,6 @@
-"""Design tokens and the stylesheet. The palette: a dim
-living-room dark, star-power cyan as the one accent, and gem colours only
-where they mean something (status)."""
+"""Design tokens and the stylesheet. The palette: a dim living-room dark,
+star-power cyan as the one accent, and gem colours only where they mean
+something (status)."""
 from __future__ import annotations
 
 import os
@@ -61,7 +61,7 @@ def palette() -> QPalette:
 # Windows, San Francisco on macOS, the desktop's font on Linux).
 STYLE = f"""
 QWidget {{ font-size: 13px; color: {C['text']}; }}
-QMainWindow, QDialog, #Root {{ background: {C['bg']}; }}
+QDialog, #Root {{ background: {C['bg']}; }}
 QToolTip {{ background: {C['raised']}; color: {C['text']}; border: 1px solid {C['line_strong']}; padding: 6px; }}
 
 /* navigation column */
@@ -76,7 +76,6 @@ QToolTip {{ background: {C['raised']}; color: {C['text']}; border: 1px solid {C[
 
 /* text roles */
 #PageTitle {{ font-family: "{FONT_DISPLAY}"; font-size: 22px; font-weight: 600; }}
-#PageSub {{ color: {C['dim']}; }}
 #Section {{ font-family: "{FONT_DISPLAY}"; font-size: 14px; font-weight: 600; color: {C['accent']};
     padding-top: 14px; }}
 #DialogHeading {{ font-family: "{FONT_DISPLAY}"; font-size: 16px; font-weight: 600; }}
@@ -84,6 +83,7 @@ QToolTip {{ background: {C['raised']}; color: {C['text']}; border: 1px solid {C[
 #CardTitle {{ font-weight: 600; }}
 #Hint {{ color: {C['faint']}; font-size: 12px; }}
 #Dim {{ color: {C['dim']}; }}
+QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled, QToolButton:disabled {{ color: {C['faint']}; }}
 #Warn {{ color: {C['warn']}; font-size: 12px; }}
 #Pill {{ background: {C['raised']}; border: 1px solid {C['line_strong']}; border-radius: 9px;
     padding: 2px 10px; color: {C['dim']}; font-size: 11px; font-weight: 600; }}

@@ -2,7 +2,7 @@
 
 If it's running (in the tray), it's active: your Clone Hero activity goes to
 the Discord client. Right-click the tray icon for Settings / Pause / Quit;
-double-click opens Settings. Launching a second copy just opens the first
+clicking it opens Settings. Launching a second copy just opens the first
 one's Settings window.
 """
 from __future__ import annotations
@@ -53,7 +53,7 @@ class TrayApp:
         self.tray = QSystemTrayIcon(icons.app_icon("off"))
         self.tray.setToolTip(APP_NAME)
         menu = QMenu()
-        self.act_status = QAction("Starting…", menu)
+        self.act_status = QAction("", menu)
         self.act_status.setEnabled(False)
         self.act_now = QAction("", menu)
         self.act_now.setEnabled(False)
@@ -80,20 +80,25 @@ class TrayApp:
         self.tray.activated.connect(self._on_activated)
         self.tray.show()
         self._icon_state = None
+        self._closed = False
+        app.aboutToQuit.connect(self._close_down)      # however the app ends, Discord is cleared
 
         self.engine.changed.connect(self._refresh)
         self.engine.start()
         self._refresh()
 
         if self.cfg.load_error:
-            log.warning(self.cfg.load_error)
+            log.warning(self.cfg.load_error.replace("\n", " "))
+            QMessageBox.warning(None, APP_NAME, self.cfg.load_error)
         first_run = not self.cfg.get("discord_client_id")
         show_window = "--show" in argv or ("--tray" not in argv and not self.cfg.get("start_hidden", True))
         if show_window or first_run or not QSystemTrayIcon.isSystemTrayAvailable():
             self.show_settings("Discord" if first_run else None)
 
     def _on_activated(self, reason) -> None:
-        if reason in (QSystemTrayIcon.DoubleClick, QSystemTrayIcon.Trigger):
+        # On macOS a click opens the menu, and Qt reports it as Trigger too.
+        if reason == QSystemTrayIcon.DoubleClick or (reason == QSystemTrayIcon.Trigger
+                                                      and sys.platform != "darwin"):
             self.show_settings()
 
     def show_settings(self, page: str | None = None) -> None:
@@ -124,8 +129,10 @@ class TrayApp:
             self.act_pause.blockSignals(False)
         status = self._discord_text(discord)
         sharing = self._sharing_text(state, paused, testing)
-        self.act_status.setText(status)
-        self.act_now.setText(sharing)
+        # In menu text "&" marks a shortcut key; names like "Coalescence &
+        # Segmentation" need it doubled to show.
+        self.act_status.setText(status.replace("&", "&&"))
+        self.act_now.setText(sharing.replace("&", "&&"))
         self.tray.setToolTip(f"{APP_NAME}\n{status}\n{sharing}"[:127])     # Windows' tooltip limit
 
         icon_state = self._icon_state_for(discord, state.phase, paused)
@@ -147,11 +154,11 @@ class TrayApp:
         if paused:
             return "Sharing Paused"
         if state.phase == "song" and state.song:
-            text = f"{state.song.song} — {state.song.artist}"
-            return f"Test Mode: {text}" if testing else f"♪ {text}"
+            text = f"{state.song.song} – {state.song.artist}"
+            return f"Test Mode: {text}" if testing else text
         if state.phase == "results" and state.result:
             text = f"Results: {state.result.song}"
-            return f"Test Mode: {text}" if testing else f"★ {text}"
+            return f"Test Mode: {text}" if testing else text
         text = "Clone Hero: Browsing Songs" if state.phase == "menu" else "Clone Hero Isn't Running"
         return f"Test Mode: {text}" if testing else text
 
@@ -170,13 +177,21 @@ class TrayApp:
         return "off"
 
     def quit(self) -> None:
+        self._close_down()
+        self.app.quit()
+
+    def _close_down(self) -> None:
+        """Clear the Discord activity and save. Runs once, whether the app
+        ends from the tray's Quit, the window (no tray) or the system."""
+        if self._closed:
+            return
+        self._closed = True
         self.tray.hide()
         self.engine.shutdown()          # clears your Discord activity
         try:
             self.cfg.save()
         except OSError:
-            pass
-        self.app.quit()
+            log.exception("couldn't save settings")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -223,6 +238,6 @@ def main(argv: list[str] | None = None) -> int:
         c = server.nextPendingConnection()
         if c is not None:
             c.readyRead.connect(lambda: (c.readAll(), tray.show_settings()))
+            c.disconnected.connect(c.deleteLater)
     server.newConnection.connect(_on_new_connection)
-    app.aboutToQuit.connect(lambda: tray.engine.timer.stop())
     return app.exec()

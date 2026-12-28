@@ -2,8 +2,7 @@
 
 Why: with CH's default export format, currentsong.txt only gives song / artist
 / charter. The cache CH already built has album, year, genre, length and the
-song's folder, which the YouTube-Music-style card needs (length drives the
-progress bar).
+song's folder. Length drives the song timer and the progress bar.
 
 Layout (CH 1.1, cache version 20260219; verified against a 15,213-song cache:
 every record parsed and the walk ended exactly at EOF, and fields matched each
@@ -20,8 +19,9 @@ length + UTF-8):
         u32 song length ms; 8 timestamp; 16 checksum
 
 The walk self-checks: if a record doesn't end where the next path begins we
-stop and keep what parsed, so a future format change degrades to "no metadata"
-rather than wrong metadata.
+stop and keep what parsed, and a file that is cut short (Clone Hero is still
+writing it) or laid out differently gives an empty list. A future format
+change therefore degrades to "no metadata" rather than wrong metadata.
 """
 from __future__ import annotations
 
@@ -67,31 +67,35 @@ def _read_str(data: bytes, p: int) -> tuple[bytes, int]:
     return data[p:end], end
 
 
-def parse(path: str) -> list[CacheEntry]:
-    with open(path, "rb") as f:
-        data = f.read()
-    if len(data) < 32:
-        return []
+def _read_tables(data: bytes) -> tuple[list[list[str]], int, int]:
+    """The string tables, the song count and where the first record starts."""
     p = 20
     tables: list[list[str]] = []
-    total = 0
     for _ in range(32):                       # table count safety cap
         s, _end = _read_str(data, p + 4)
         if _ABS.match(s):                     # [u32 song count][first path]
-            total = struct.unpack_from("<I", data, p)[0]
-            p += 4
-            break
+            return tables, struct.unpack_from("<I", data, p)[0], p + 4
         p += 1                                # table tag
         (count,) = struct.unpack_from("<I", data, p)
         p += 4
         if count > 5_000_000:
-            return []
+            raise ValueError("absurd table size")
         items = []
         for _ in range(count):
             raw, p = _read_str(data, p)
             items.append(raw.decode("utf-8", "replace"))
         tables.append(items)
-    else:
+    raise ValueError("no song records found")
+
+
+def parse(path: str) -> list[CacheEntry]:
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < 32:
+        return []
+    try:
+        tables, total, p = _read_tables(data)
+    except (ValueError, struct.error, IndexError):
         return []
     if len(tables) < 7:
         return []
@@ -114,6 +118,8 @@ def parse(path: str) -> list[CacheEntry]:
             q += 4 + 5
             (length,) = struct.unpack_from("<I", data, q)
             q += 4 + 8 + 16
+            if q > len(data):                 # cut off inside the last record
+                break
             checksum = data[q - 16:q].hex()
             if r + 1 < total:
                 nxt, _ = _read_str(data, q)
@@ -154,7 +160,7 @@ class SongIndex:
             k = (_norm(e.song), _norm(e.artist))
             # Ambiguous pairs (two charts of one song) map to None: a charter
             # mismatch shouldn't silently pick the wrong chart's length.
-            self._pair[k] = None if k in self._pair and self._pair[k] is not e else e
+            self._pair[k] = None if k in self._pair else e
             self._path[e.path.replace("\\", "/").lower()] = e
 
     @classmethod

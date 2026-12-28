@@ -11,7 +11,7 @@
   its own copies inside encrypted .srb files, so these are the releases'
   covers on the Deezer / Apple Music CDNs (public URLs Discord can show),
   each checked by hand against its album. Five songs have no release on
-  either catalogue and use the Clone Hero icon.
+  either catalogue; they end up with the Clone Hero icon.
 """
 from __future__ import annotations
 
@@ -87,8 +87,9 @@ BUILTIN_ART: dict[str, str] = {
     "Troopers of the Stars": _DZ.format("3d09b648f790825d01b291074868af46"),
 }
 
+# The fallback when a song isn't named; the settings preview passes Test Mode's.
 SAMPLE_SONG = next(s for s in BUILTIN_SONGS if s.song == "Troopers of the Stars")
-SAMPLE_ELAPSED = 462            # 7:42 in (capped at 40% of shorter songs)
+SAMPLE_ELAPSED = 462            # seconds into the sample song, at most 40% of its length
 SAMPLE_PREV_BEST = 388_120
 
 
@@ -119,13 +120,13 @@ def builtin_song(title: str) -> SongInfo:
 SAMPLE_PART = ("ProDrums", "Expert", ["DoubleKick"])
 
 
-def _result(song: SongInfo, part: tuple[str, str, list[str]], score: int = 412_880) -> ScoreStats:
+def _result(song: SongInfo, part: tuple[str, str, list[str]]) -> ScoreStats:
     instrument, difficulty, modifiers = part
     return ScoreStats(
         song=song.song, artist=song.artist, charter=song.charter,
         speed=100, mode="Quickplay", timestamp="sample",
         players=[PlayerResult(instrument=instrument, difficulty=difficulty, profile="Player 1",
-                              score=score, stars=6, notes_hit=3881, total_notes=4026,
+                              score=412_880, stars=6, notes_hit=3881, total_notes=4026,
                               max_streak=731, fc=False, modifiers=list(modifiers))],
     )
 

@@ -2,16 +2,30 @@
 # Builds a standalone chpresence binary for the current OS.
 #   macOS  -> dist/chpresence.app
 #   Linux  -> dist/chpresence
-# Windows uses build.bat (chpresence.spec) instead. Mirrors that spec's excludes.
+# Windows uses build.bat (chpresence.spec) instead. The excluded modules below
+# are the spec's: keep the two in step.
 set -euo pipefail
 
 PY="${PYTHON:-python3}"
 
 echo "Installing build dependencies..."
 "$PY" -m pip install --upgrade pip
-"$PY" -m pip install -r requirements.txt pyinstaller
+# PyInstaller 7 stops building one-file .app bundles; stay on 6 until the
+# macOS build is moved to a folder bundle.
+"$PY" -m pip install -r requirements.txt "pyinstaller>=6,<7"
 
 OS="$(uname -s)"
+
+EXCLUDES=(
+    tkinter unittest pydoc_data
+    PySide6.QtQml PySide6.QtQuick PySide6.QtQuickWidgets PySide6.QtWebEngineCore
+    PySide6.QtWebEngineWidgets PySide6.QtWebChannel PySide6.QtMultimedia
+    PySide6.QtMultimediaWidgets PySide6.QtCharts PySide6.QtDataVisualization
+    PySide6.Qt3DCore PySide6.Qt3DRender PySide6.QtPdf PySide6.QtPdfWidgets
+    PySide6.QtSql PySide6.QtTest PySide6.QtOpenGL PySide6.QtOpenGLWidgets
+    PySide6.QtSvg PySide6.QtSvgWidgets PySide6.QtBluetooth PySide6.QtPositioning
+    PySide6.QtSerialPort PySide6.QtDesigner PySide6.QtHelp PySide6.QtUiTools
+)
 
 ARGS=(
     --name chpresence
@@ -22,18 +36,10 @@ ARGS=(
     --collect-submodules chpresence
     --add-data "LICENSE:."
     --add-data "LICENSES:LICENSES"
-    --exclude-module PySide6.QtWebEngineCore
-    --exclude-module PySide6.QtWebEngineWidgets
-    --exclude-module PySide6.Qt3DCore
-    --exclude-module PySide6.QtMultimedia
-    --exclude-module PySide6.QtQuick
-    --exclude-module PySide6.QtQml
-    --exclude-module PySide6.QtCharts
-    --exclude-module PySide6.QtDataVisualization
-    --exclude-module PySide6.QtPdf
-    --exclude-module PySide6.QtSql
-    --exclude-module tkinter
 )
+for module in "${EXCLUDES[@]}"; do
+    ARGS+=(--exclude-module "$module")
+done
 
 # On macOS --windowed makes a proper .app bundle; give it a stable identifier.
 if [ "$OS" = "Darwin" ]; then
@@ -46,7 +52,7 @@ echo "Building for $OS..."
 
 echo
 if [ "$OS" = "Darwin" ]; then
-    echo "Done — dist/chpresence.app"
+    echo "Done - dist/chpresence.app"
 else
-    echo "Done — dist/chpresence"
+    echo "Done - dist/chpresence"
 fi

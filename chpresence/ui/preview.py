@@ -3,11 +3,11 @@ payload we send (or would send), so what you design is what Discord gets.
 
 Layout matched against real Discord screenshots (desktop client, late 2026):
 
-  Playing / Competing      header: just the verb ("Playing")
+  Playing                  header: just the verb ("Playing")
                            text:   APP NAME (bold) / details / state /
                                    timer: hourglass + time left when there's an
                                    end timestamp, else gamepad + time elapsed
-  Listening / Watching     header: "Listening to <app>"
+  Listening                header: "Listening to <app>"
                            text:   details (bold) / state / progress bar
 
 Every text line is a single line, cut with an ellipsis, as Discord does. The
@@ -24,12 +24,12 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, Q
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkDiskCache, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import QToolTip, QWidget
 
-from .. import icons
+from .. import APP_ID, __version__, icons
 from ..config import state_dir
 from .theme import C
 
-VERBS = {0: "Playing", 2: "Listening to", 3: "Watching", 5: "Competing in"}
-PLAYING_STYLE = (0, 5)     # activity types drawn with the app name and a timer
+VERBS = {0: "Playing", 2: "Listening to"}      # by Discord activity type
+PLAYING_STYLE = (0,)       # activity types drawn with the app name and a timer
 TIMER_GREEN = QColor("#3BA55D")
 
 
@@ -45,8 +45,12 @@ def status_line(activity: dict | None, app_name: str = "Clone Hero") -> str:
 
 
 class ImageCache(QObject):
-    """URL -> QPixmap with a small disk cache; emits `updated` as images land."""
+    """URL -> QPixmap with a small disk cache; emits `updated` as images land.
+    Keeps the most recent images in memory; a failed download is tried again
+    after a minute."""
     updated = Signal()
+    KEEP = 48                   # images held in memory (the disk cache has the rest)
+    RETRY_SECONDS = 60.0
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -55,27 +59,35 @@ class ImageCache(QObject):
         disk.setCacheDirectory(os.path.join(state_dir(), "image_cache"))
         disk.setMaximumCacheSize(32 * 1024 * 1024)
         self.nam.setCache(disk)
-        self._pix: dict[str, QPixmap | None] = {}
+        self._pix: dict[str, QPixmap] = {}            # insertion order = age
+        self._loading: set[str] = set()
+        self._retry_at: dict[str, float] = {}
 
     def get(self, url: str) -> QPixmap | None:
         if not url:
             return None
         if url in self._pix:
             return self._pix[url]
-        self._pix[url] = None
+        if url in self._loading or time.monotonic() < self._retry_at.get(url, 0.0):
+            return None
+        self._loading.add(url)
         req = QNetworkRequest(QUrl(url))
         req.setAttribute(QNetworkRequest.CacheLoadControlAttribute, QNetworkRequest.PreferCache)
-        req.setHeader(QNetworkRequest.UserAgentHeader, "CHPresence/1.0")
+        req.setHeader(QNetworkRequest.UserAgentHeader, f"{APP_ID}/{__version__}")
         reply = self.nam.get(req)
         reply.finished.connect(lambda r=reply, u=url: self._done(u, r))
         return None
 
     def _done(self, url: str, reply: QNetworkReply) -> None:
-        if reply.error() == QNetworkReply.NoError:
-            pm = QPixmap()
-            if pm.loadFromData(reply.readAll()):
-                self._pix[url] = pm
-                self.updated.emit()
+        self._loading.discard(url)
+        pm = QPixmap()
+        if reply.error() == QNetworkReply.NoError and pm.loadFromData(reply.readAll()):
+            self._pix[url] = pm
+            while len(self._pix) > self.KEEP:
+                del self._pix[next(iter(self._pix))]
+            self.updated.emit()
+        else:
+            self._retry_at[url] = time.monotonic() + self.RETRY_SECONDS
         reply.deleteLater()
 
 
@@ -149,10 +161,17 @@ class PreviewCard(QWidget):
         self._small_rect = QRectF()
         self.setMouseTracking(True)
         self.setMinimumWidth(self.W)
-        self._tick = QTimer(self)
+        self._tick = QTimer(self)         # redraws the timers once a second, while visible
         self._tick.setInterval(1000)
         self._tick.timeout.connect(self.update)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
         self._tick.start()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._tick.stop()
 
     # data ------------------------------------------------------------------
     def set_activity(self, activity: dict | None) -> None:

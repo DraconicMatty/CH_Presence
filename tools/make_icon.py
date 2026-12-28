@@ -11,9 +11,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication
 
-from chpresence import icons  # noqa: E402
+from chpresence import icons
 
 
 def write_ico(path: str, sizes=(16, 24, 32, 48, 64, 128, 256)) -> None:

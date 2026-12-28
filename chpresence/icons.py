@@ -107,8 +107,7 @@ STATE_COLOURS = {
     "song": "#4ED36A",        # presence live, in a song
     "on": "#5EC8F2",          # connected, idle/menus
     "off": "#666C82",         # Discord not connected / CH closed
-    "paused": "#F2A03D",
-    "error": "#E5484D",
+    "error": "#E5484D",       # ("paused" has no colour: the whole icon goes grey)
 }
 
 # The icon's palette: the five gem colours, and the dark tile behind them.
@@ -124,12 +123,14 @@ def _grey(colour: str | QColor, dim: float = 1.0) -> QColor:
 
 
 def save_badges(folder: str, size: int = 512) -> list[str]:
+    """Write every badge as <asset key>.png; returns the files that were
+    written. Raises OSError if the folder can't be created."""
     os.makedirs(folder, exist_ok=True)
     out = []
     for key in ASSET_KEYS:
         path = os.path.join(folder, f"{key}.png")
-        badge(key, size).save(path, "PNG")
-        out.append(path)
+        if badge(key, size).save(path, "PNG"):
+            out.append(path)
     return out
 
 
@@ -218,11 +219,6 @@ def placeholder_art(size: int = 256) -> QPixmap:
     p.fillRect(pm.rect(), g)
     gem = app_pixmap(int(size * 0.6))
     p.drawPixmap(int(size * 0.2), int(size * 0.2), gem)
-    p.setPen(QPen(QColor(255, 255, 255, 30), max(1, size // 64)))
     p.end()
     return pm
 
-
-def save_ico(path: str) -> None:
-    """Multi-size .ico for the PyInstaller build."""
-    app_pixmap(256).save(path, "ICO")

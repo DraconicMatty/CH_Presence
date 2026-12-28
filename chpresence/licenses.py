@@ -3,7 +3,7 @@
 CH Presence itself is MIT (see LICENSE). The standalone builds also bundle the
 components below; their license texts ship inside the build (LICENSES/) and are
 shown under Settings -> About -> Open-Source Licenses. Keep this table in step
-with the "Third-Party Licenses" section of README.md.
+with the License section of README.md.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ THIRD_PARTY: list[tuple[str, str, str, str]] = [
     ("Python", "PSF-2.0", "Python.txt",
      "The interpreter and standard library. Includes OpenSSL (Apache-2.0) and libffi (MIT)."),
     ("psutil", "BSD-3-Clause", "psutil.txt", "Finds the Clone Hero process."),
-    ("PyInstaller Bootloader", "GPL-2.0 + Bootloader Exception", "PyInstaller.txt",
+    ("PyInstaller Bootloader", "GPL-2.0-or-later with Bootloader Exception", "PyInstaller.txt",
      "Packs the builds. Its exception allows any license for the result."),
 ]
 

@@ -12,6 +12,9 @@ import re
 
 # Any <...> run. A bare "<3" with no closing ">" isn't matched and survives.
 _TAG = re.compile(r"<[^>]*>")
+# Only entities that end in ";". html.unescape alone also decodes bare ones,
+# which turns a title like "Cut&copy" into "Cut©".
+_ENTITY = re.compile(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
 _WS = re.compile(r"\s+")
 
 
@@ -22,5 +25,5 @@ def strip_markup(text: str | None) -> str:
         return text.strip()
     out = _TAG.sub("", text)
     if "&" in out:
-        out = _html.unescape(out)
+        out = _ENTITY.sub(lambda m: _html.unescape(m.group(0)), out)
     return _WS.sub(" ", out).strip()

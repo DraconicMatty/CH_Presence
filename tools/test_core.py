@@ -1,0 +1,430 @@
+"""Core tests: parsing, templates, phase tracking, activity payloads.
+
+    python tools/test_core.py [path-to-a-CH-install]
+
+Real-data checks run only when a CH install is given/found (they read the
+install's songcache/scoredata/scorestats); everything else uses fixtures.
+No Qt, no Discord needed.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import traceback
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from chpresence import chdata, presence, scoredata, songcache, templates  # noqa: E402
+from chpresence.chdata import CHProcess, ScoreStats, PlayerResult, SongInfo  # noqa: E402
+
+CH_INSTALL = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+    os.path.dirname(ROOT), "Clone Hero")
+
+PASSED, FAILED = [], []
+
+
+def test(fn):
+    try:
+        fn()
+        PASSED.append(fn.__name__)
+        print("  ok   ", fn.__name__)
+    except Exception:
+        FAILED.append(fn.__name__)
+        print("  FAIL ", fn.__name__)
+        traceback.print_exc()
+    return fn
+
+
+def eq(a, b, msg=""):
+    assert a == b, f"{msg}\n  expected: {b!r}\n  got:      {a!r}"
+
+
+# ------------------------------------------------------------------ export
+
+@test
+def export_default_format():
+    s = chdata.parse_currentsong("Saurian King\nShadow of Intent\nClone Hero Charting Team\n", "%s%n%a%n%c")
+    eq((s.song, s.artist, s.charter), ("Saurian King", "Shadow of Intent", "Clone Hero Charting Team"))
+
+
+@test
+def export_probe_format_captured_from_ch():
+    # Verbatim output CH 1.1 wrote for this format during the VM run.
+    fmt = "S[%s]A[%a]B[%b]C[%c]F[%f]G[%g]L[%l]P[%p]V[%v]X[%x]Y[%y]%nLINE2"
+    text = ("S[Saurian King]A[Shadow of Intent]B[Elegy]C[Clone Hero Charting Team]"
+            "F[c:\\games\\clone hero_data\\streamingassets\\songs\\saurian king.srb]"
+            "G[Symphonic Death Metal]L[326368]P[Clone Hero]V[%v]X[%x]Y[2022]\nLINE2")
+    s = chdata.parse_currentsong(text, fmt)
+    eq(s.song, "Saurian King")
+    eq(s.album, "Elegy")
+    eq(s.genre, "Symphonic Death Metal")
+    eq(s.year, "2022")
+    eq(s.length_ms, 326368)
+    eq(s.playlist, "Clone Hero")
+    assert s.path.endswith("saurian king.srb"), s.path
+    eq(s.folder(), s.path)      # packed song: the file is the "folder"
+
+
+@test
+def export_enhanced_crlf_markup_and_legacy_year():
+    fmt = chdata.ENHANCED_EXPORT_FORMAT
+    text = "\r\n".join(["Song &amp; Dance", "Band", "<color=#ff0000>Char</color>ter", "LP",
+                        ", 2008", "Rock", "240000", "Setlist", r"c:\songs\band - song\notes.mid"]) + "\r\n"
+    s = chdata.parse_currentsong(text, fmt)
+    eq(s.song, "Song & Dance")
+    eq(s.charter, "Charter")
+    eq(s.year, "2008")
+    eq(s.length_ms, 240000)
+    eq(s.folder(), r"c:\songs\band - song")
+
+
+@test
+def export_empty_means_not_in_song():
+    eq(chdata.parse_currentsong("", "%s%n%a%n%c"), None)
+    eq(chdata.parse_currentsong("\n\n", "%s%n%a%n%c"), None)
+
+
+@test
+def export_mismatch_falls_back_to_lines():
+    s = chdata.parse_currentsong("Title\nArtist\nCharter", "Song: %s | %a")
+    eq((s.song, s.artist, s.charter), ("Title", "Artist", "Charter"))
+
+
+# ------------------------------------------------------------------ settings.ini
+
+SAMPLE_INI = """[game]
+no_fail = 1
+
+[streamer]
+custom_song_export = %s%n%a%n%c
+song_export = 0
+highway_placement = 0
+
+[directories]
+path0 = C:\\Songs
+"""
+
+
+@test
+def settings_ini_roundtrip():
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "settings.ini")
+        with open(p, "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(SAMPLE_INI)
+        ex = chdata.read_export_settings(d)
+        eq((ex.enabled, ex.fmt, ex.found), (False, "%s%n%a%n%c", True))
+        chdata.write_settings_ini(p, {"streamer": {"song_export": "1",
+                                                   "custom_song_export": chdata.ENHANCED_EXPORT_FORMAT},
+                                      "newsec": {"k": "v"}})
+        ex = chdata.read_export_settings(d)
+        eq((ex.enabled, ex.fmt), (True, chdata.ENHANCED_EXPORT_FORMAT))
+        ini = chdata.read_settings_ini(p)
+        eq(ini["directories"]["path0"], "C:\\Songs")
+        eq(ini["game"]["no_fail"], "1")
+        eq(ini["newsec"]["k"], "v")
+        raw = open(p, "rb").read()
+        assert b"\r\n" in raw and not raw.startswith(b"\xef\xbb\xbf"), "kept CRLF, no BOM"
+        assert os.path.exists(p + ".chpresence.bak")
+        # adding a key that's missing from an existing section lands in that section
+        chdata.write_settings_ini(p, {"game": {"added": "7"}})
+        text = open(p, encoding="utf-8").read()
+        assert text.index("added = 7") < text.index("[streamer]"), text
+    finally:
+        shutil.rmtree(d)
+
+
+# ------------------------------------------------------------------ templates
+
+@test
+def template_optional_groups():
+    ctx = {"artist": "Band", "difficulty": "Expert", "instrument": ""}
+    eq(templates.render("{artist}[ · {difficulty} {instrument}]", ctx), "Band")
+    ctx["instrument"] = "Pro Drums"
+    eq(templates.render("{artist}[ · {difficulty} {instrument}]", ctx), "Band · Expert Pro Drums")
+    eq(templates.render("{nope} x", ctx), "{nope} x")
+    eq(templates.render("q={artist}+{instrument}", ctx, url=True), "q=Band+Pro+Drums")
+
+
+@test
+def template_field_list_is_complete():
+    ctx = presence.build_context({}, presence.TrackerState())
+    missing = [f for _g, f, _d in templates.FIELDS if f not in ctx]
+    eq(missing, [], "every documented field must exist in the context")
+
+
+# ------------------------------------------------------------------ tracker
+
+def _stats(song="Song", inst="ProDrums", diff="Expert", score=100000, hit=950, total=1000,
+           fc=False, ts="t1", speed=100, mods=("DoubleKick",), checksum="ab" * 16):
+    return ScoreStats(song=song, artist="Band", charter="Charter", checksum=checksum, speed=speed,
+                      mode="Quickplay", timestamp=ts,
+                      players=[PlayerResult(instrument=inst, difficulty=diff, profile="Player 1",
+                                            score=score, stars=5, notes_hit=hit, total_notes=total,
+                                            fc=fc, modifiers=list(mods))])
+
+
+@test
+def tracker_full_flow():
+    tr = presence.Tracker(results_seconds=30)
+    tr.prime(500.0, _stats(song="Old Song", ts="t0"))
+    proc = CHProcess(1, "x", 1000.0)
+    song = SongInfo(song="Song", artist="Band", charter="Charter", length_ms=200000)
+    none = lambda: None  # noqa: E731
+
+    tr.update(1001, proc, None, None, 500.0, none)
+    eq(tr.s.phase, "menu")
+    eq(tr.s.last.song, "Old Song", "primed history kept")
+
+    tr.update(1010, proc, song, 1009.0, 500.0, none)
+    eq((tr.s.phase, tr.s.song_started), ("song", 1009.0))
+
+    tr.update(1020, proc, song, 1009.0, 500.0, none)
+    eq(tr.s.song_started, 1009.0, "same write = same play")
+
+    tr.update(1030, proc, song, 1029.0, 500.0, none)       # restart
+    eq(tr.s.song_started, 1029.0, "rewrite = restart")
+
+    tr.update(1240, proc, song, 1029.0, 1239.0, lambda: _stats(ts="t1"))
+    eq(tr.s.phase, "results")
+    eq(tr.s.session_songs, 1)
+
+    tr.update(1245, proc, None, 1029.0, 1239.0, none)       # left results; file emptied
+    eq(tr.s.phase, "results", "results linger for N seconds")
+    tr.update(1300, proc, None, 1029.0, 1239.0, none)
+    eq(tr.s.phase, "menu")
+
+    tr.update(1301, None, None, None, 1239.0, none)
+    eq(tr.s.phase, "closed")
+
+
+@test
+def tracker_ignores_stale_file_and_old_results():
+    tr = presence.Tracker()
+    tr.prime(None, None)
+    proc = CHProcess(2, "x", 5000.0)
+    song = SongInfo(song="Crashed", artist="A", charter="C")
+    tr.update(5001, proc, song, 4000.0, 4500.0, lambda: _stats(ts="old"))
+    eq(tr.s.phase, "menu", "file from before CH started is stale; old stats aren't 'results'")
+    eq(tr.s.last.timestamp, "old", "but they still count as history")
+
+
+@test
+def tracker_new_song_ends_results():
+    tr = presence.Tracker(results_seconds=60)
+    proc = CHProcess(3, "x", 0.0)
+    a = SongInfo(song="A", artist="X", charter="Y")
+    b = SongInfo(song="B", artist="X", charter="Y")
+    tr.update(10, proc, a, 9.0, None, lambda: None)
+    tr.update(200, proc, a, 9.0, 199.0, lambda: _stats(song="A", ts="r"))
+    eq(tr.s.phase, "results")
+    tr.update(205, proc, b, 204.0, 199.0, lambda: None)
+    eq((tr.s.phase, tr.s.song.song), ("song", "B"))
+
+
+# ------------------------------------------------------------------ activity
+
+BASE_CFG = None
+
+
+def cfg(**over):
+    from chpresence.config import DEFAULTS
+    import copy
+    c = copy.deepcopy(DEFAULTS)
+    c.update(over)
+    return c
+
+
+@test
+def activity_song_card():
+    st = presence.TrackerState(phase="song", proc=CHProcess(1, "", 1000.0),
+                               song=SongInfo(song="Coalescence & Segmentation", artist="ExileLord",
+                                             album="Neural Noise", year="2021", charter="ExileLord",
+                                             length_ms=1_200_000),
+                               song_started=2000.0, last=_stats())
+    ex = presence.Extras(art_url="https://img/x.jpg", best_score=400000, best_accuracy=97, best_stars=6, plays=3)
+    act = presence.build_activity(cfg(), st, ex, now=2462.0)
+    eq(act["details"], "Coalescence & Segmentation")
+    eq(act["state"], "ExileLord · Expert Pro Drums")
+    assert "type" not in act, "Playing (0) is Discord's default, so it isn't sent"
+    eq(presence.build_activity(cfg(activity_type="listening"), st, ex, now=2462.0)["type"], 2)
+    eq(act["timestamps"], {"start": 2_000_000, "end": 3_200_000})
+    eq(act["assets"]["large_image"], "https://img/x.jpg")
+    eq(act["assets"]["large_text"], "Neural Noise (2021)")
+    eq(act["assets"]["small_image"], "prodrums")
+    eq(act["assets"]["small_text"], "Pro Drums · Expert · 2x Kick · Best 97%")
+    assert "buttons" not in act
+
+
+@test
+def activity_live_fields_and_fallback_art():
+    c = cfg()
+    c["song"] = dict(c["song"], state="{time} ({progress})", small_text="")
+    st = presence.TrackerState(phase="song", proc=CHProcess(1, "", 0.0),
+                               song=SongInfo(song="S", artist="A", length_ms=300_000), song_started=100.0)
+    act = presence.build_activity(c, st, presence.Extras(source_icon_url="https://i/src.png"), now=190.0)
+    eq(act["state"], "1:30 / 5:00 (30%)")
+    eq(act["assets"]["large_image"], "https://i/src.png", "no cover -> source icon")
+    assert presence.uses_live_fields(c, "song")
+    assert not presence.uses_live_fields(cfg(), "song")
+
+
+@test
+def activity_results_and_new_best():
+    st = presence.TrackerState(phase="results", proc=CHProcess(1, "", 0.0),
+                               result=_stats(score=423_240, hit=992, total=1029, fc=False))
+    st.last = st.result
+    act = presence.build_activity(cfg(), st, presence.Extras(prev_best_score=400_000), now=5.0)
+    eq(act["details"], "Song")
+    eq(act["state"], "96.4% · ★★★★★ · New best!")
+    assert "timestamps" not in act
+    eq(act["assets"]["small_text"], "Pro Drums · Expert · 423,240 pts")
+
+
+@test
+def activity_menu_and_closed_and_paused():
+    st = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0), last=_stats(song="Prev"))
+    act = presence.build_activity(cfg(), st, presence.Extras(library_size=15213), now=2000.0)
+    eq(act["details"], "Browsing Song Library")
+    eq(act["state"], "Last played: Prev · 95%")
+    eq(act["timestamps"], {"start": 1_000_000})
+    eq(act["assets"]["large_text"], "Clone Hero · 15,213 songs")
+    eq(presence.build_activity(cfg(paused=True), st), None)
+    eq(presence.build_activity(cfg(), presence.TrackerState(phase="closed")), None)
+
+
+@test
+def activity_limits_and_buttons():
+    c = cfg(buttons=[{"enabled": True, "label": "Find on YouTube",
+                      "url": "https://www.youtube.com/results?search_query={artist}+{song}"},
+                     {"enabled": True, "label": "bad", "url": "notaurl"}])
+    st = presence.TrackerState(phase="song", proc=CHProcess(1, "", 0.0),
+                               song=SongInfo(song="X" * 300, artist="Q"), song_started=1.0)
+    act = presence.build_activity(c, st, now=2.0)
+    eq(len(act["details"]), 128)
+    assert act["details"].endswith("…")
+    eq(act["state"], "Q\u200b", "1-char state padded to Discord's 2-char minimum")
+    eq(len(act["buttons"]), 1)
+    assert act["buttons"][0]["url"].endswith("search_query=Q+" + "X" * 300)
+
+
+@test
+def part_sources():
+    st = presence.TrackerState(phase="song", last=_stats(inst="Drums", diff="Hard"))
+    eq(presence.resolve_part(cfg(), st).instrument, "Drums")
+    eq(presence.resolve_part(cfg(part_source="fixed", fixed_instrument="Bass",
+                                 fixed_difficulty="Medium"), st).instrument, "Bass")
+    eq(presence.resolve_part(cfg(part_source="hide"), st).instrument, "")
+    st2 = presence.TrackerState(phase="song", last=_stats(speed=75))
+    eq(presence.resolve_part(cfg(), st2).speed, 100, "speed isn't carried into the next song")
+
+
+# ------------------------------------------------------------------ scoredata
+
+@test
+def scorebook_learning():
+    rec = scoredata.Record(instrument=4, difficulty=3, accuracy=90, speed=100, stars=5, score=1234)
+    book = scoredata.ScoreBook({"aa": scoredata.SongScores(2, [rec])})
+    eq(book.best("aa", "SixFret", "Expert"), None, "unknown id -> blank, not a guess")
+    eq(book.learn("AA", "SixFret", "Expert", 1234), 4)
+    eq(book.best("aa", "SixFret", "Expert").score, 1234)
+    eq(book.learn("aa", "SixFret", "Expert", 1234), None, "already known")
+
+
+# ------------------------------------------------------------------ fixtures (run anywhere)
+
+@test
+def fixture_songcache_roundtrip():
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import fixtures
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "songcache.bin")
+        songs = [dict(song="Coalescence & Segmentation", artist="ExileLord", album="Neural Noise",
+                      genre="Suffering", year="2021", charter="<color=#ff0000>Exile</color>Lord",
+                      playlist="Clone Hero", length_ms=1_200_000, icon="ch")]
+        songs += [dict(song=f"Song {i}", artist=f"Band {i % 7}", album="LP", genre="Rock",
+                       year="1999", charter="Someone", playlist="Set", length_ms=180_000 + i, icon="x")
+                  for i in range(300)]                          # long tables -> 2-byte varints
+        fixtures.write_songcache(p, songs)
+        entries = songcache.parse(p)
+        eq(len(entries), 301)
+        e = entries[0]
+        eq((e.song, e.artist, e.album, e.year, e.charter, e.length_ms, e.icon),
+           ("Coalescence & Segmentation", "ExileLord", "Neural Noise", "2021", "ExileLord", 1_200_000, "ch"))
+        eq(e.checksum, fixtures.checksum_for(songs[0]["song"], songs[0]["artist"], songs[0]["charter"]))
+        eq(entries[-1].length_ms, 180_299)
+        idx = songcache.SongIndex(entries)
+        eq(idx.find("coalescence & segmentation", "EXILELORD", "ExileLord").album, "Neural Noise")
+
+        sp = os.path.join(d, "scoredata.bin")
+        fixtures.write_scoredata(sp, {e.checksum: (7, [(9, 3, 93, 100, 6, 412_880), (9, 3, 90, 100, 5, 400_000),
+                                                       (8, 2, 99, 100, 7, 500_000)])})
+        book = scoredata.ScoreBook(scoredata.parse(sp))
+        best = book.best(e.checksum, "ProDrums", "Expert")
+        eq((best.score, best.accuracy, best.stars), (412_880, 93, 6))
+        eq(book.song(e.checksum).plays, 7)
+        eq(book.best(e.checksum, "Drums", "Hard").score, 500_000)
+    finally:
+        shutil.rmtree(d)
+
+
+# ------------------------------------------------------------------ real data
+
+def _real(path):
+    p = os.path.join(CH_INSTALL, path)
+    return p if os.path.exists(p) else None
+
+
+@test
+def real_songcache_and_scores_join():
+    cache = _real(os.path.join("GameData", "songcache.bin"))
+    if not cache:
+        print("        (skipped: no CH install at", CH_INSTALL, ")")
+        return
+    entries = songcache.parse(cache)
+    assert len(entries) > 1000, len(entries)
+    idx = songcache.SongIndex(entries)
+    hit = idx.find("Champion of Death", "$uicideboy$", "tomato")
+    eq((hit.album, hit.year, hit.length_ms), ("Radical $uicide", "2016", 118114))
+    assert len(hit.checksum) == 32
+    sd = _real(os.path.join("GameData", "scoredata.bin"))
+    if sd:
+        scores = scoredata.parse(sd)
+        assert scores, "scoredata parsed"
+        joined = sum(1 for e in entries if e.checksum in scores)
+        assert joined > 100, f"only {joined} cache checksums found in scoredata"
+        print(f"        songcache {len(entries):,} songs; scoredata {len(scores):,}; joined {joined:,}")
+
+
+@test
+def real_scorestats():
+    p = _real(os.path.join("PlayerData", "scorestats.json"))
+    if not p:
+        print("        (skipped)")
+        return
+    st = chdata.parse_scorestats(p)
+    pl = st.player()
+    assert pl and pl.instrument and pl.difficulty and pl.total_notes > 0
+    eq(chdata.instrument_name("ProDrums"), "Pro Drums")
+    eq(chdata.modifier_name("DoubleKick"), "2x Kick")
+
+
+@test
+def real_sources():
+    unity = chdata.unity_data_dir()
+    if not os.path.exists(os.path.join(unity, "sources.txt")):
+        print("        (skipped)")
+        return
+    src = scoredata.Sources(unity)
+    eq(src.name("rb3dlc"), "Rock Band 3 DLC")
+    eq(src.icon_url("CH"), "https://sources.clonehero.net/icons/ch.png")
+
+
+if __name__ == "__main__":
+    print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
+    sys.exit(1 if FAILED else 0)

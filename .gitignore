@@ -1,0 +1,43 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# --- Build artifacts (PyInstaller) ---
+build/
+dist/
+
+# --- App runtime / personal data (never commit) ---
+CHPresence_settings.json
+CHPresence_settings.json.tmp
+CHPresence.log*
+artwork_cache.json
+artwork_cache.json.tmp
+image_cache/
+
+# Clone Hero data files (scores, caches, profiles) — personal
+*.bin
+currentsong.txt
+scorestats.json
+profiles.ini
+settings.ini
+*.chpresence.bak
+
+# --- Reference material that isn't ours to publish ---
+# (personal Discord screenshots; third-party overlay code with no license)
+example_*.png
+currentsong.html
+songWatcher.js
+
+# --- Dev / editor / OS cruft ---
+Thumbs.db
+.DS_Store
+*.swp
+.idea/
+.vscode/

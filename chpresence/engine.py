@@ -1,0 +1,341 @@
+"""Qt glue: polls Clone Hero, keeps the tracker fed, pushes activities.
+
+Threading: polling is a 1 s QTimer on the GUI thread (a few stat() calls and a
+process scan every 2 s; cheap). Slow work (parsing the 5 MB songcache, scoredata,
+album-art HTTP lookups) runs in a small thread pool and comes back through
+signals, which Qt delivers on the GUI thread. The Discord pipe has its own
+worker thread (discord_ipc.PresenceWorker). Nothing else touches shared state.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from . import chdata, presence, scoredata, songcache
+from .artwork import ArtworkFinder
+from .config import Config, state_dir
+from .discord_ipc import PresenceWorker
+from .presence import Extras, Tracker
+
+log = logging.getLogger(__name__)
+
+PROCESS_CHECK_SECONDS = 2.0
+
+
+def _mtime(path: str) -> float | None:
+    try:
+        return os.path.getmtime(path) if path else None
+    except OSError:
+        return None
+
+
+class Engine(QObject):
+    changed = Signal()                 # anything the UI shows changed
+    discordStatus = Signal(dict)
+    _loaded = Signal(str, object, object)     # (kind, key, payload) from the pool
+
+    def __init__(self, cfg: Config, parent=None):
+        super().__init__(parent)
+        self.cfg = cfg
+        self.tracker = Tracker(results_seconds=float(cfg.get("results.seconds", 60)))
+        self.pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="chp")
+        self.art = ArtworkFinder(os.path.join(state_dir(), "artwork_cache.json"))
+        self.art_urls: dict[str, str | None] = {}
+        self._art_pending: set[str] = set()
+
+        self.proc: chdata.CHProcess | None = None
+        self._proc_checked = 0.0
+        self.data_dir = ""
+        self.export = chdata.ExportSettings()
+        self._ini_mtime: float | None = None
+
+        self.index: songcache.SongIndex | None = None
+        self.index_path = ""
+        self._index_loading = ""
+        self.book: scoredata.ScoreBook | None = None
+        self.scores_path = ""
+        self._scores_mtime: float | None = None
+        self._scores_loading = ""
+        self.sources = scoredata.Sources(chdata.unity_data_dir())
+
+        self._cur_sig: tuple | None = None
+        self._cur_song: chdata.SongInfo | None = None
+        self._song_started_seen = 0.0
+        self.prev_best_score = 0
+        self._result_seen = ""
+        self._pending_learn: chdata.ScoreStats | None = None
+
+        self.extras = Extras()
+        self.activity: dict | None = None
+        self._live_now = 0.0
+        self.discord: dict = {"state": "idle"}
+        self._primed = False
+
+        self.worker = PresenceWorker(on_status=self.discordStatus.emit)
+        self.discordStatus.connect(self._on_discord)
+        self._loaded.connect(self._on_loaded)
+        self.worker.set_client_id(cfg.get("discord_client_id", ""))
+        self.worker.start()
+
+        self.timer = QTimer(self)
+        self.timer.setInterval(1000)
+        self.timer.timeout.connect(self.poll)
+
+    # ------------------------------------------------------------------
+    def start(self) -> None:
+        self.poll()
+        self.timer.start()
+
+    def shutdown(self) -> None:
+        self.timer.stop()
+        self.worker.stop(clear=True, timeout=2.0)
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+    def settings_changed(self) -> None:
+        """Called by the UI after any setting change: re-push immediately."""
+        self.tracker.results_seconds = float(self.cfg.get("results.seconds", 60))
+        self.worker.set_client_id(self.cfg.get("discord_client_id", ""))
+        self._ini_mtime = None           # data folder may have changed
+        self._live_now = time.time()
+        self.poll(force=True)
+
+    # ------------------------------------------------------------------
+    def poll(self, force: bool = False) -> None:
+        now = time.time()
+        try:
+            self._poll(now, force)
+        except Exception:
+            log.exception("poll failed")
+
+    def _poll(self, now: float, force: bool) -> None:
+        if force or now - self._proc_checked >= PROCESS_CHECK_SECONDS:
+            self._proc_checked = now
+            self.proc = chdata.find_process()
+            if self.proc and self.proc.exe and self.proc.exe != self.cfg.get("last_ch_exe"):
+                self.cfg.set("last_ch_exe", self.proc.exe)
+                self._save_cfg()
+
+        exe = (self.proc.exe if self.proc else "") or self.cfg.get("last_ch_exe", "")
+        data_dir = chdata.resolve_data_dir(self.cfg.get("ch_data_dir", ""), exe,
+                                           self.cfg.get("last_ch_exe", ""))
+        if data_dir != self.data_dir:
+            self.data_dir = data_dir
+            self._ini_mtime = None
+            self._cur_sig = None
+        ini_m = _mtime(os.path.join(data_dir, "settings.ini")) if data_dir else None
+        if ini_m != self._ini_mtime:
+            self._ini_mtime = ini_m
+            self.export = chdata.read_export_settings(data_dir)
+            self._cur_sig = None         # format may differ; re-parse
+
+        self._maybe_load_index(data_dir, exe)
+        self._maybe_load_scores(data_dir, exe)
+
+        cur_path = os.path.join(data_dir, "currentsong.txt") if data_dir else ""
+        stats_path = os.path.join(data_dir, "scorestats.json") if data_dir else ""
+        cur_m = _mtime(cur_path)
+        try:
+            size = os.path.getsize(cur_path) if cur_m is not None else -1
+        except OSError:
+            size = -1
+        sig = (cur_m, size, self.export.fmt)
+        if sig != self._cur_sig:
+            self._cur_sig = sig
+            text = chdata.read_text(cur_path) if size > 0 else ""
+            self._cur_song = self._enrich(chdata.parse_currentsong(text, self.export.fmt))
+        stats_m = _mtime(stats_path)
+
+        if not self._primed:
+            self._primed = True
+            self.tracker.prime(stats_m, chdata.parse_scorestats(stats_path) if stats_m else None)
+
+        changed = self.tracker.update(now, self.proc, self._cur_song, cur_m, stats_m,
+                                      lambda: chdata.parse_scorestats(stats_path))
+        st = self.tracker.s
+        if st.song is not None and st.song_started != self._song_started_seen:
+            self._song_started_seen = st.song_started
+            self.prev_best_score = self._best_for(st.song)[0]
+        if st.result is not None and st.result.timestamp != self._result_seen:
+            self._result_seen = st.result.timestamp
+            self._pending_learn = st.result       # calibrate once scoredata is rewritten
+
+        extras = self._extras()
+        live = presence.uses_live_fields(self.cfg.data, st.phase)
+        refresh = max(5.0, float(self.cfg.get("live_refresh_seconds", 15) or 15))
+        if changed or force or (live and now - self._live_now >= refresh):
+            self._live_now = now
+        act = presence.build_activity(self.cfg.data, st, extras, self._live_now or now)
+        if act != self.activity or extras != self.extras or changed:
+            self.activity = act
+            self.extras = extras
+            self.worker.set_activity(act)
+            self.changed.emit()
+
+    # ------------------------------------------------------------------
+    def _enrich(self, song: chdata.SongInfo | None) -> chdata.SongInfo | None:
+        """Fill gaps from songcache (album, year, length, icon, checksum)."""
+        if song is None or self.index is None:
+            return song
+        e = self.index.find(song.song, song.artist, song.charter, song.path)
+        if e is None:
+            return song
+        return replace(song,
+                       album=song.album or e.album, year=song.year or e.year,
+                       genre=song.genre or e.genre, playlist=song.playlist or e.playlist,
+                       length_ms=song.length_ms or e.length_ms, path=song.path or e.path,
+                       icon=song.icon or e.icon, checksum=song.checksum or e.checksum)
+
+    def _best_for(self, song: chdata.SongInfo | None):
+        """(score, accuracy, stars, plays) saved for this song + current part."""
+        if song is None or self.book is None or not song.checksum:
+            return 0, None, 0, 0
+        entry = self.book.song(song.checksum)
+        plays = entry.plays if entry else 0
+        part = presence.resolve_part(self.cfg.data, replace(self.tracker.s, phase="song"))
+        rec = self.book.best(song.checksum, part.instrument, part.difficulty)
+        if rec is None:
+            return 0, None, 0, plays
+        return rec.score, rec.accuracy, rec.stars, plays
+
+    def _extras(self) -> Extras:
+        st = self.tracker.s
+        song = presence.display_song(st)
+        ex = Extras(library_size=self.index.count if self.index else 0)
+        if song is None:
+            return ex
+        if st.phase == "results" and self.tracker.s.song is not None \
+                and self.tracker.s.song.song.lower() == song.song.lower():
+            song = self.tracker.s.song
+        icon = song.icon
+        ex.source_name = self.sources.name(icon)
+        ex.source_icon_url = self.sources.icon_url(icon)
+        score, acc, stars, plays = self._best_for(song)
+        if st.phase == "results":
+            # scoredata may already include THIS run; "previous" is the snapshot.
+            score, acc, stars = self.prev_best_score, None, 0
+        ex.best_score, ex.best_accuracy, ex.best_stars, ex.plays = score, acc, stars, plays
+        ex.prev_best_score = self.prev_best_score
+        if self.cfg.get("large_image", "album") == "album":
+            ex.art_url = self._art_for(song) or ""
+        return ex
+
+    def _art_for(self, song: chdata.SongInfo) -> str | None:
+        key = ArtworkFinder.key(song.artist, song.song)
+        if key in self.art_urls:
+            return self.art_urls[key]
+        known, url = self.art.cached(song.artist, song.song)
+        if known:
+            self.art_urls[key] = url
+            return url
+        if key not in self._art_pending and song.artist:
+            self._art_pending.add(key)
+            fut = self.pool.submit(self.art.lookup, song.artist, song.song, song.album)
+            fut.add_done_callback(lambda f, k=key: self._loaded.emit("art", k, f.result() if not f.exception() else None))
+        return None
+
+    def lookup_art(self, artist: str, title: str, album: str = "") -> str | None:
+        """For the preview's sample song: cached result now, or start a lookup."""
+        return self._art_for(chdata.SongInfo(song=title, artist=artist, album=album))
+
+    def _maybe_load_index(self, data_dir: str, exe: str) -> None:
+        path = chdata.find_songcache(data_dir, exe)
+        if not path or path == self._index_loading:
+            return
+        m = _mtime(path)
+        if self.index is not None and self.index.source == path and self.index.mtime == m:
+            return
+        self._index_loading = path
+        fut = self.pool.submit(songcache.SongIndex.load, path)
+        fut.add_done_callback(lambda f, p=path: self._loaded.emit("index", p, None if f.exception() else f.result()))
+
+    def _maybe_load_scores(self, data_dir: str, exe: str) -> None:
+        path = scoredata.find(data_dir, exe, chdata.unity_data_dir())
+        if not path or path == self._scores_loading:
+            return
+        m = _mtime(path)
+        if path == self.scores_path and m == self._scores_mtime:
+            return
+        self._scores_loading = path
+        fut = self.pool.submit(lambda: (scoredata.parse(path), _mtime(path)))
+        fut.add_done_callback(lambda f, p=path: self._loaded.emit("scores", p, None if f.exception() else f.result()))
+
+    def _on_loaded(self, kind: str, key, payload) -> None:
+        if kind == "art":
+            self._art_pending.discard(key)
+            self.art_urls[key] = payload
+        elif kind == "index":
+            self._index_loading = ""
+            if payload is not None:
+                self.index = payload
+                self.index_path = key
+                log.info("songcache: %d songs from %s", payload.count, key)
+                self._cur_sig = None             # re-enrich the current song
+            else:
+                log.warning("couldn't read songcache %s", key)
+        elif kind == "scores":
+            self._scores_loading = ""
+            if payload is not None:
+                scores, m = payload
+                self.book = scoredata.ScoreBook(scores, self.cfg.get("instrument_ids", {}))
+                self.scores_path, self._scores_mtime = key, m
+                log.info("scoredata: %d songs from %s", len(scores), key)
+                self._learn()
+        self.poll(force=False)
+        self.changed.emit()
+
+    def _learn(self) -> None:
+        r = self._pending_learn or self.tracker.s.last
+        if r is None or self.book is None:
+            return
+        p = r.player(self.cfg.get("profile_name", ""))
+        if p and self.book.learn(r.checksum, p.instrument, p.difficulty, p.score) is not None:
+            ids = dict(self.cfg.get("instrument_ids", {}) or {})
+            ids[p.instrument.lower()] = self.book.ids[p.instrument.lower()]
+            self.cfg.set("instrument_ids", ids)
+            self._save_cfg()
+            log.info("learned scoredata id for %s", p.instrument)
+        if self._pending_learn is r:
+            self._pending_learn = None
+
+    # ------------------------------------------------------------------
+    def _on_discord(self, st: dict) -> None:
+        self.discord = st
+        self.changed.emit()
+
+    def _save_cfg(self) -> None:
+        try:
+            self.cfg.save()
+        except OSError:
+            log.exception("couldn't save settings")
+
+    # Convenience for the UI ------------------------------------------------
+    def set_paused(self, paused: bool) -> None:
+        if self.cfg.set("paused", bool(paused)):
+            self._save_cfg()
+        self.poll(force=True)
+
+    def can_edit_ch_settings(self) -> bool:
+        return self.proc is None and bool(self.data_dir)
+
+    def apply_ch_export(self, enable: bool = True, fmt: str | None = None) -> str:
+        """Turn on Export Current Song (and optionally set the format). Returns
+        an error string, or "" on success."""
+        if self.proc is not None:
+            return "Close Clone Hero first: it keeps its settings in memory and would undo this."
+        if not self.data_dir:
+            return "Clone Hero's data folder hasn't been found yet."
+        upd = {"song_export": "1" if enable else "0"}
+        if fmt is not None:
+            upd["custom_song_export"] = fmt
+        try:
+            chdata.write_settings_ini(os.path.join(self.data_dir, "settings.ini"), {"streamer": upd})
+        except OSError as exc:
+            return f"Couldn't write settings.ini: {exc}"
+        self._ini_mtime = None
+        self.poll(force=True)
+        return ""

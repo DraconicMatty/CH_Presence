@@ -1,0 +1,421 @@
+"""The brain: fold polled Clone Hero observations into a phase, then turn the
+phase into a Discord activity payload. Qt-free so it can be unit-tested.
+
+Phases
+    closed   CH isn't running             -> no activity (Discord clears it)
+    menu     CH running, no song          -> "Browsing Song Library", session clock
+    song     currentsong.txt has content  -> the YouTube-Music-style card
+    results  scorestats.json was written  -> score / stars / FC / new best,
+             after the current song began     for N seconds
+
+What is and isn't live (CH writes nothing else to disk during play):
+    live      song metadata, progress (from start time + length)
+    on finish instrument, difficulty, modifiers, speed, score, stars, FC
+    saved     previous best + play count (scoredata.bin)
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from . import chdata
+from .chdata import CHProcess, ScoreStats, SongInfo
+from .templates import render
+
+ACTIVITY_TYPES = {"playing": 0, "listening": 2, "watching": 3, "competing": 5}
+STATUS_DISPLAY = {"name": 0, "state": 1, "details": 2}
+
+CH_ICON_URL = "https://sources.clonehero.net/icons/ch.png"
+# Fields whose value changes as time passes; templates using them get
+# re-sent periodically (see engine / config "live_refresh_seconds").
+LIVE_FIELDS = {"elapsed", "remaining", "time", "progress", "session_time"}
+_FIELD_RE = re.compile(r"\{(\w+)\}")
+
+
+# --------------------------------------------------------------------------
+# Tracker
+# --------------------------------------------------------------------------
+
+@dataclass
+class TrackerState:
+    phase: str = "closed"
+    proc: CHProcess | None = None
+    song: SongInfo | None = None
+    song_started: float = 0.0          # epoch seconds (currentsong.txt mtime)
+    result: ScoreStats | None = None   # being shown in the results phase
+    result_time: float = 0.0
+    last: ScoreStats | None = None     # most recent scorestats, ever
+    session_songs: int = 0             # songs finished since CH started
+    revision: int = 0                  # bumps whenever anything visible changes
+
+
+class Tracker:
+    """Feed it one observation per poll; it keeps the phase state.
+
+    Song starts are keyed on currentsong.txt's mtime: CH writes the file when
+    the gameplay scene loads, so a restart (same song, new write) correctly
+    resets the clock, and starting this app mid-song still shows the true
+    elapsed time."""
+
+    def __init__(self, results_seconds: float = 60.0):
+        self.s = TrackerState()
+        self.results_seconds = results_seconds
+        self._stats_seen: float | None = None    # mtime already processed
+        self._song_mtime: float = 0.0
+        self._session_pid: int | None = None
+
+    def prime(self, stats_mtime: float | None, stats: ScoreStats | None) -> None:
+        """At startup: remember the existing scorestats as history (for
+        "remember last instrument" and {last_song}) without showing it as a
+        fresh result."""
+        self._stats_seen = stats_mtime
+        if stats is not None:
+            self.s.last = stats
+
+    def _sig(self) -> tuple:
+        s = self.s
+        return (s.phase, s.song and s.song.key(), s.song_started,
+                s.result and s.result.timestamp, s.last and s.last.timestamp,
+                s.proc and s.proc.pid, s.session_songs)
+
+    def update(self, now: float, proc: CHProcess | None,
+               current: SongInfo | None, current_mtime: float | None,
+               stats_mtime: float | None, load_stats) -> bool:
+        s = self.s
+        before = self._sig()
+        s.proc = proc
+        if proc is None:
+            s.song = None
+            s.result = None
+            s.phase = "closed"
+        else:
+            if proc.pid != self._session_pid:
+                self._session_pid = proc.pid
+                s.session_songs = 0
+            # A file left over from a crash predates this CH process: ignore it.
+            fresh = current is not None and current_mtime is not None \
+                and current_mtime >= proc.started - 2
+            if fresh:
+                if s.song is None or current.key() != s.song.key() \
+                        or current_mtime != self._song_mtime:
+                    s.song_started = min(current_mtime, now)
+                    self._song_mtime = current_mtime
+                s.song = current
+            else:
+                s.song = None
+
+            if stats_mtime is not None and stats_mtime != self._stats_seen:
+                stats = load_stats()
+                if stats is not None:              # None = mid-write; retry next poll
+                    self._stats_seen = stats_mtime
+                    s.last = stats
+                    # Only a result written during this CH session (and after
+                    # the current song began, if one is up) belongs on screen.
+                    if stats_mtime >= proc.started and \
+                            (s.song is None or stats_mtime >= s.song_started - 1):
+                        s.result = stats
+                        s.result_time = stats_mtime
+                        s.session_songs += 1
+
+            showing_result = (
+                s.result is not None
+                and now - s.result_time < self.results_seconds
+                and (s.song is None or s.song_started <= s.result_time + 0.5)
+            )
+            if not showing_result:
+                s.result = None
+            s.phase = "results" if showing_result else ("song" if s.song is not None else "menu")
+        after = self._sig()
+        if after != before:
+            s.revision += 1
+            return True
+        return False
+
+
+# --------------------------------------------------------------------------
+# Context
+# --------------------------------------------------------------------------
+
+@dataclass
+class Extras:
+    """Things the engine looks up that the tracker doesn't know about."""
+    art_url: str = ""              # online album cover for the displayed song
+    source_name: str = ""          # "Rock Band 3 DLC"
+    source_icon_url: str = ""      # https://sources.clonehero.net/icons/rb3dlc.png
+    best_score: int = 0            # saved best for this song + part (0 = none)
+    best_accuracy: int | None = None
+    best_stars: int = 0
+    plays: int = 0
+    prev_best_score: int = 0       # best as it was when the song started (for "new best")
+    library_size: int = 0
+
+
+def fmt_length(ms: float) -> str:
+    if ms <= 0:
+        return ""
+    total = int(ms // 1000)
+    h, rem = divmod(total, 3600)
+    m, sec = divmod(rem, 60)
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+def fmt_pct(v: float | None) -> str:
+    if v is None:
+        return ""
+    return f"{v:.1f}%".replace(".0%", "%")
+
+
+def stars_text(n: int) -> str:
+    return "★" * max(0, min(n, 7)) if n else ""
+
+
+@dataclass
+class Part:
+    instrument: str = ""        # raw enum
+    difficulty: str = ""
+    speed: int = 100
+    modifiers: list[str] = field(default_factory=list)
+
+
+def resolve_part(cfg: dict, state: TrackerState) -> Part:
+    """Instrument/difficulty for the card. Results always use the real values;
+    during a song it depends on the user's part_source choice."""
+    if state.phase == "results" and state.result is not None:
+        p = state.result.player(cfg.get("profile_name", ""))
+        if p:
+            return Part(p.instrument, p.difficulty, state.result.speed, p.modifiers)
+    source = cfg.get("part_source", "last")
+    if source == "hide":
+        return Part()
+    if source == "fixed":
+        return Part(cfg.get("fixed_instrument", ""), cfg.get("fixed_difficulty", ""))
+    if state.last is not None:
+        p = state.last.player(cfg.get("profile_name", ""))
+        if p:
+            # Speed is NOT carried over: a slowed practice run shouldn't skew
+            # the next song's progress bar.
+            return Part(p.instrument, p.difficulty, 100, p.modifiers)
+    return Part()
+
+
+def display_song(state: TrackerState) -> SongInfo | None:
+    """The song the card is about: the live one, or in results the finished one
+    (reusing the richer live SongInfo when it's the same song)."""
+    song = state.song
+    if state.phase == "results" and state.result is not None:
+        r = state.result
+        if song is None or song.song.lower() != r.song.lower():
+            song = SongInfo(song=r.song, artist=r.artist, charter=r.charter,
+                            checksum=r.checksum.lower())
+    return song
+
+
+def song_length_ms(state: TrackerState, part: Part) -> float:
+    if state.song is None or state.song.length_ms <= 0:
+        return 0.0
+    return state.song.length_ms * 100.0 / max(part.speed or 100, 1)
+
+
+def build_context(cfg: dict, state: TrackerState, extras: Extras | None = None,
+                  now: float = 0.0) -> dict[str, str]:
+    ex = extras or Extras()
+    song = display_song(state)
+    part = resolve_part(cfg, state)
+    ctx: dict[str, str] = {name: "" for name in (
+        "song", "artist", "album", "year", "genre", "charter", "playlist", "source", "length",
+        "elapsed", "remaining", "time", "progress",
+        "instrument", "difficulty", "modifiers", "speed", "profile",
+        "best_score", "best_accuracy", "best_stars", "plays",
+        "score", "accuracy", "stars", "stars_n", "fc", "notes", "streak", "mode",
+        "new_best", "best_delta",
+        "last_song", "last_artist", "last_accuracy", "last_score",
+        "session_songs", "session_time", "library")}
+    if song is not None:
+        ctx.update(song=song.song, artist=song.artist, album=song.album, year=song.year,
+                   genre=song.genre, charter=song.charter, playlist=song.playlist,
+                   length=fmt_length(song.length_ms), source=ex.source_name)
+    if state.phase == "song" and state.song is not None and now:
+        total = song_length_ms(state, part)
+        elapsed = max(0.0, (now - state.song_started) * 1000.0)
+        if total > 0:
+            elapsed = min(elapsed, total)
+            ctx["remaining"] = fmt_length(total - elapsed) or "0:00"
+            ctx["progress"] = f"{int(100 * elapsed / total)}%"
+            ctx["time"] = f"{fmt_length(elapsed) or '0:00'} / {fmt_length(total)}"
+        ctx["elapsed"] = fmt_length(elapsed) or "0:00"
+
+    ctx["instrument"] = chdata.instrument_name(part.instrument) if part.instrument else ""
+    ctx["difficulty"] = part.difficulty
+    ctx["speed"] = f"{part.speed}%" if part.speed and part.speed != 100 else ""
+    ctx["modifiers"] = ", ".join(chdata.modifier_name(m) for m in part.modifiers)
+
+    if ex.best_score > 0:
+        ctx["best_score"] = f"{ex.best_score:,}"
+        ctx["best_accuracy"] = fmt_pct(ex.best_accuracy) if ex.best_accuracy is not None else ""
+        ctx["best_stars"] = stars_text(ex.best_stars)
+    if ex.plays > 0:
+        ctx["plays"] = f"{ex.plays:,}"
+
+    if state.phase == "results" and state.result is not None:
+        r = state.result
+        p = r.player(cfg.get("profile_name", ""))
+        if p:
+            ctx.update(
+                profile=p.profile,
+                score=f"{p.score:,}",
+                stars=stars_text(p.stars),
+                stars_n=str(p.stars) if p.stars else "",
+                accuracy=fmt_pct(p.accuracy),
+                fc="FC" if p.fc else "",
+                notes=f"{p.notes_hit:,}/{p.total_notes:,}" if p.total_notes else "",
+                streak=f"{p.max_streak:,}" if p.max_streak else "",
+            )
+            # Only claim a new best against a KNOWN previous best: an unknown
+            # one (never saved, No-Fail run, uncalibrated instrument) stays blank.
+            if ex.prev_best_score and p.score > ex.prev_best_score:
+                ctx["new_best"] = "New best!"
+                ctx["best_delta"] = f"+{p.score - ex.prev_best_score:,}"
+        ctx["mode"] = r.mode
+
+    last = state.last
+    if last is not None:
+        ctx["last_song"] = last.song
+        ctx["last_artist"] = last.artist
+        lp = last.player(cfg.get("profile_name", ""))
+        if lp:
+            ctx["last_accuracy"] = fmt_pct(lp.accuracy)
+            ctx["last_score"] = f"{lp.score:,}" if lp.score else ""
+            if not ctx["profile"]:
+                ctx["profile"] = lp.profile
+    if state.proc is not None:
+        ctx["session_songs"] = str(state.session_songs) if state.session_songs else ""
+        if now:
+            ctx["session_time"] = fmt_length((now - state.proc.started) * 1000.0)
+    if ex.library_size:
+        ctx["library"] = f"{ex.library_size:,}"
+    return ctx
+
+
+def phase_templates(cfg: dict, phase: str) -> dict:
+    return cfg.get({"song": "song", "results": "results"}.get(phase, "menu"), {})
+
+
+def uses_live_fields(cfg: dict, phase: str) -> bool:
+    t = phase_templates(cfg, phase)
+    text = " ".join(str(v) for v in t.values() if isinstance(v, str))
+    return bool(LIVE_FIELDS & set(_FIELD_RE.findall(text)))
+
+
+# --------------------------------------------------------------------------
+# Activity
+# --------------------------------------------------------------------------
+
+def _clip(text: str, limit: int = 128) -> str:
+    """Discord requires 2..128 chars for text fields."""
+    text = (text or "").strip()
+    if not text:
+        return ""
+    if len(text) > limit:
+        text = text[: limit - 1].rstrip() + "…"
+    if len(text) < 2:
+        text += "​"               # pad 1-char values (a song called "X")
+    return text
+
+
+def _is_url(s: str) -> bool:
+    return s.startswith(("https://", "http://"))
+
+
+def build_activity(cfg: dict, state: TrackerState, extras: Extras | None = None,
+                   now: float = 0.0) -> dict | None:
+    """The `activity` object for SET_ACTIVITY, or None to clear it."""
+    if cfg.get("paused") or state.phase == "closed":
+        return None
+    phase = state.phase
+    if phase == "menu" and not cfg.get("menu", {}).get("enabled", True):
+        return None
+    ex = extras or Extras()
+    ctx = build_context(cfg, state, ex, now)
+    part = resolve_part(cfg, state)
+    t = phase_templates(cfg, phase)
+
+    act: dict = {}
+    details = _clip(render(t.get("details", ""), ctx))
+    state_line = _clip(render(t.get("state", ""), ctx))
+    if details:
+        act["details"] = details
+    if state_line:
+        act["state"] = state_line
+
+    atype = ACTIVITY_TYPES.get(cfg.get("activity_type", "playing"), 0)
+    if atype:
+        act["type"] = atype
+    sdt = STATUS_DISPLAY.get(cfg.get("status_display", "name"), 0)
+    if sdt:
+        act["status_display_type"] = sdt
+
+    # Timestamps: a song gets start (+ end for the progress bar); menus get the
+    # session clock; results freeze (no timestamps).
+    if phase == "song" and state.song is not None:
+        start = int(state.song_started * 1000)
+        ts = {"start": start}
+        total = song_length_ms(state, part)
+        if cfg.get("show_progress", True) and total > 0:
+            ts["end"] = start + int(total)
+        act["timestamps"] = ts
+    elif phase == "menu" and cfg.get("menu", {}).get("show_elapsed", True) and state.proc:
+        act["timestamps"] = {"start": int(state.proc.started * 1000)}
+
+    assets: dict = {}
+    large_text_tpl = t.get("large_text") or cfg.get("song", {}).get("large_text", "")
+    if phase in ("song", "results"):
+        mode = cfg.get("large_image", "album")
+        large = ""
+        if mode == "album":
+            large = ex.art_url or ex.source_icon_url or CH_ICON_URL
+        elif mode == "source":
+            large = ex.source_icon_url or CH_ICON_URL
+        elif mode == "clonehero":
+            large = CH_ICON_URL
+        elif mode == "custom":
+            large = cfg.get("custom_image_url", "") if _is_url(cfg.get("custom_image_url", "")) else CH_ICON_URL
+        if large:
+            assets["large_image"] = large
+            lt = _clip(render(large_text_tpl, ctx))
+            if lt:
+                assets["large_text"] = lt
+
+        small_mode = cfg.get("small_image", "instrument")
+        small = ""
+        if small_mode == "instrument" and cfg.get("use_art_assets", True):
+            small = chdata.instrument_icon(part.instrument)
+        elif small_mode == "source" and ex.source_icon_url and large != ex.source_icon_url:
+            small = ex.source_icon_url
+        if small:
+            assets["small_image"] = small
+            st = _clip(render(t.get("small_text", ""), ctx))
+            if st:
+                assets["small_text"] = st
+    elif cfg.get("menu", {}).get("show_logo", True):
+        assets["large_image"] = CH_ICON_URL
+        lt = _clip(render(t.get("large_text", "Clone Hero"), ctx))
+        if lt:
+            assets["large_text"] = lt
+    if assets:
+        act["assets"] = assets
+
+    if phase in ("song", "results"):
+        buttons = []
+        for b in cfg.get("buttons", []):
+            if not b.get("enabled"):
+                continue
+            label = render(b.get("label", ""), ctx)[:32].strip()
+            url = render(b.get("url", ""), ctx, url=True)
+            if label and _is_url(url) and len(url) <= 512:
+                buttons.append({"label": label, "url": url})
+        if buttons:
+            act["buttons"] = buttons[:2]
+
+    if not act.get("details") and not act.get("state") and not assets:
+        return None
+    return act

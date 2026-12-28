@@ -1,13 +1,17 @@
 """Sample data and Test mode. Qt-free.
 
-* `sample()` feeds the settings preview: ExileLord's "Coalescence &
-  Segmentation" (a song that ships with Clone Hero) played by a generic
-  "Player 1".
+* `sample()` feeds the settings preview: a song that ships with Clone Hero
+  (the one picked under Test mode) played by a generic "Player 1".
 * `TestRun` is Test mode: a scripted session (browsing -> a built-in song ->
   a 100% full-combo result) fed through the real Tracker and activity builder,
   so your actual Discord profile shows exactly what a real run would, without
   Clone Hero running. Metadata for the built-in songs is as Clone Hero's own
   song cache records it.
+* `BUILTIN_ART`: the built-in songs' official album covers. Clone Hero packs
+  its own copies inside encrypted .srb files, so these are the releases'
+  covers on the Deezer / Apple Music CDNs (public URLs Discord can show),
+  each checked by hand against its album. Five songs have no release on
+  either catalogue and use the Clone Hero icon.
 """
 from __future__ import annotations
 
@@ -54,9 +58,53 @@ BUILTIN_SONGS: list[SongInfo] = [
     _song("Troopers of the Stars", "DragonForce", "Extreme Power Metal", "2019", "Power Metal", "Clone Hero Team", 304_000),
 ]
 
-SAMPLE_SONG = next(s for s in BUILTIN_SONGS if s.song == "Coalescence & Segmentation")
-SAMPLE_ELAPSED = 462            # 7:42 into the 20:00 song
+_DZ = "https://cdn-images.dzcdn.net/images/cover/{}/512x512-000000-80-0-0.jpg"
+_AM = "https://is1-ssl.mzstatic.com/image/thumb/{}/512x512bb.jpg"
+BUILTIN_ART: dict[str, str] = {
+    "Biology": _DZ.format("cc0ab2d65912f8614bc8a63dd09e5f99"),
+    "Chopin Waltz Op64 No.2": _DZ.format("bf4646ec33be2c0307c3be5f4a1ac564"),
+    "Combat Mosh": _DZ.format("b0801b9d0271fb8f5ac8eb7f4379246e"),
+    "Crumbling Castle": _DZ.format("e8d007ea23a71fb8b7f87be8b2869083"),
+    "Embrace": _DZ.format("7dab46f305b2d9239149fab98841139d"),
+    "Enact the Ending (2023 Redux)": _DZ.format("055eaaca31433f3a2fbcf9373c0228b9"),
+    "Flamewall": _DZ.format("d070b4eb30bb63bcf05ba831adff3474"),
+    "Galaxies in Harmony": _DZ.format("21240f4c410ee4b946d9bee67b04adce"),
+    "Gone (feat. Rasmus Bom Andersen)": _DZ.format("06a021097a63525e5f9db352cc4a4234"),
+    "Good Grief Retreat": _DZ.format("72cedc2923c3e8a2ece103abb91037b2"),
+    "i ws nvr yr grlfrnd": _DZ.format("7eb2baba346c4675f3477c95481398b0"),
+    "Moonhunter": _DZ.format("0f8a1b0f25092e46d785079e5bda15e7"),
+    "No Known Suspects": _AM.format("Music123/v4/34/a8/e9/34a8e9f2-63c2-2785-8e1f-80c41fb88031/195269002978.jpg"),
+    "Old Climb": _DZ.format("c7a757847057fd8830a9dbc59df4178d"),
+    "Power On (feat. Charlie N Thompson & Nic Zayas)":
+        _AM.format("Music112/v4/34/bb/0a/34bb0af2-f7c8-0c9c-2027-5e870b35f036/artwork.jpg"),
+    "Pressure": _AM.format("Music124/v4/a0/3f/34/a03f348b-12ee-8424-83b0-ea0264b1bcd2/13655.jpg"),
+    "Revenge": _DZ.format("dbd52098f70402042738e3c530ce5181"),
+    "Saurian King": _DZ.format("310272f545cc249697e05fd5792b3e01"),
+    "Stigma": _DZ.format("35bddcc675e33816b681bddd8fb5e70d"),
+    "Stop Saying We Sound Like Dragonforce": _DZ.format("4764bc351288b79d16ae0dd79ac7c3cf"),
+    "The Garden": _DZ.format("4c7e58516b2a99d307dcb579821d7b7e"),
+    "The Palace of the Kantus": _DZ.format("6b070c2846610888aab503fff4b0c007"),
+    "Troopers of the Stars": _DZ.format("3d09b648f790825d01b291074868af46"),
+}
+
+SAMPLE_SONG = next(s for s in BUILTIN_SONGS if s.song == "Troopers of the Stars")
+SAMPLE_ELAPSED = 462            # 7:42 in (capped at 40% of shorter songs)
 SAMPLE_PREV_BEST = 388_120
+
+
+def _norm(s: str) -> str:
+    return "".join(c for c in (s or "").lower() if c.isalnum())
+
+
+_ART_BY_KEY = {(_norm(s.artist), _norm(s.song)): BUILTIN_ART[s.song]
+               for s in BUILTIN_SONGS if s.song in BUILTIN_ART}
+
+
+def builtin_art(artist: str, title: str) -> str:
+    """Cover URL if this is one of Clone Hero's built-in songs, else "".
+    Artist AND title must match, so a custom chart that happens to be called
+    "Embrace" or "Revenge" isn't given the built-in song's cover."""
+    return _ART_BY_KEY.get((_norm(artist), _norm(title)), "")
 
 
 def builtin_song(title: str) -> SongInfo:
@@ -68,9 +116,9 @@ def builtin_song(title: str) -> SongInfo:
 
 # ------------------------------------------------------------------ preview
 
-def _result(score: int = 412_880) -> ScoreStats:
+def _result(song: SongInfo, score: int = 412_880) -> ScoreStats:
     return ScoreStats(
-        song=SAMPLE_SONG.song, artist=SAMPLE_SONG.artist, charter=SAMPLE_SONG.charter,
+        song=song.song, artist=song.artist, charter=song.charter,
         speed=100, mode="Quickplay", timestamp="sample",
         players=[PlayerResult(instrument="ProDrums", difficulty="Expert", profile="Player 1",
                               score=score, stars=6, notes_hit=3881, total_notes=4026,
@@ -79,19 +127,22 @@ def _result(score: int = 412_880) -> ScoreStats:
 
 
 def sample(phase: str, now: float, art_url: str = "", library: int = 0,
-           source_icon_url: str = "", source_name: str = "Clone Hero") -> tuple[TrackerState, Extras]:
+           source_icon_url: str = "", source_name: str = "Clone Hero",
+           song: SongInfo | None = None) -> tuple[TrackerState, Extras]:
+    song = song or SAMPLE_SONG
     proc = CHProcess(0, "", now - 3725)            # a 1:02:05 session
     ex = Extras(art_url=art_url, source_name=source_name, source_icon_url=source_icon_url,
                 library_size=library or 2_500, best_score=SAMPLE_PREV_BEST, best_accuracy=93,
                 best_stars=5, plays=4, prev_best_score=SAMPLE_PREV_BEST)
+    r = _result(song)
     if phase == "results":
-        r = _result()
-        return TrackerState(phase="results", proc=proc, song=SAMPLE_SONG, song_started=now - 1210,
+        return TrackerState(phase="results", proc=proc, song=song, song_started=now - song.length_ms / 1000 - 5,
                             result=r, result_time=now - 5, last=r, session_songs=6), ex
     if phase == "menu":
-        return TrackerState(phase="menu", proc=proc, last=_result(), session_songs=6), ex
-    return TrackerState(phase="song", proc=proc, song=SAMPLE_SONG, song_started=now - SAMPLE_ELAPSED,
-                        last=_result(), session_songs=5), ex
+        return TrackerState(phase="menu", proc=proc, last=r, session_songs=6), ex
+    elapsed = min(SAMPLE_ELAPSED, song.length_ms / 1000 * 0.4)
+    return TrackerState(phase="song", proc=proc, song=song, song_started=now - elapsed,
+                        last=r, session_songs=5), ex
 
 
 # ------------------------------------------------------------------ Test mode

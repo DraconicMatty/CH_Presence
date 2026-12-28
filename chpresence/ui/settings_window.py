@@ -490,7 +490,8 @@ class SettingsWindow(QWidget):
         data = dict(self.cfg.data, paused=False)
         ctxs = {}
         for phase in ("song", "results", "menu"):
-            st, ex = samples.sample(phase, now, library=self.engine.index.count if self.engine.index else 0)
+            st, ex = samples.sample(phase, now, library=self.engine.index.count if self.engine.index else 0,
+                                    song=self._sample_song())
             ctxs[phase] = presence.build_context(data, st, ex, now)
         for key, (_combo, _edit, label) in self._preset_rows.items():
             phase = key.split(".")[0]
@@ -549,7 +550,8 @@ class SettingsWindow(QWidget):
         self.test_song.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.test_song.setMinimumContentsLength(16)
         for s in samples.BUILTIN_SONGS:
-            self.test_song.addItem(f"{s.song} — {s.artist} ({presence.fmt_length(s.length_ms)})", s.song)
+            note = "" if s.song in samples.BUILTIN_ART else " · no album art"
+            self.test_song.addItem(f"{s.song} — {s.artist} ({presence.fmt_length(s.length_ms)}){note}", s.song)
         self.test_song.setCurrentIndex(max(0, self.test_song.findData(t.get("song"))))
         self.test_inst = NoWheelComboBox()
         for i in chdata.INSTRUMENT_CHOICES:
@@ -696,8 +698,13 @@ class SettingsWindow(QWidget):
                             "animate on their own."))
 
         lay.addWidget(_section("Text"))
-        seg = QHBoxLayout()
-        seg.setSpacing(0)
+        lay.addWidget(_hint("Your card changes with what you're doing in Clone Hero. Pick a moment to edit "
+                            "its lines; the matching preview is on the right."))
+        bar = QFrame()
+        bar.setObjectName("SegBar")
+        seg = QHBoxLayout(bar)
+        seg.setContentsMargins(3, 3, 3, 3)
+        seg.setSpacing(3)
         self.phase_group = QButtonGroup(self)
         self.phase_stack = QStackedWidget()
         for i, (label, phase) in enumerate((("In a song", "song"), ("Results screen", "results"),
@@ -706,12 +713,15 @@ class SettingsWindow(QWidget):
             b.setObjectName("Seg")
             b.setCheckable(True)
             b.setChecked(i == 0)
+            b.setCursor(Qt.PointingHandCursor)
             self.phase_group.addButton(b, i)
             seg.addWidget(b)
             self.phase_stack.addWidget(self._phase_form(phase))
-        seg.addStretch(1)
         self.phase_group.idClicked.connect(self._on_phase_tab)
-        lay.addLayout(seg)
+        segrow = QHBoxLayout()
+        segrow.addWidget(bar)
+        segrow.addStretch(1)
+        lay.addLayout(segrow)
         lay.addWidget(self.phase_stack)
 
         lay.addWidget(_section("Buttons"))
@@ -845,9 +855,17 @@ class SettingsWindow(QWidget):
         frow = QHBoxLayout()
         frow.addWidget(r_fixed)
         inst_items = [(chdata.instrument_name(i), i) for i in chdata.INSTRUMENT_CHOICES]
-        frow.addWidget(self._combo("fixed_instrument", inst_items))
+        fixed_inst = self._combo("fixed_instrument", inst_items)
+        frow.addWidget(fixed_inst)
         frow.addWidget(self._combo("fixed_difficulty", [(d, d) for d in chdata.DIFFICULTIES]))
+        fixed_kick = self._check("fixed_double_kick", "2x Kick")
+        frow.addWidget(fixed_kick)
         frow.addStretch(1)
+
+        def sync_kick() -> None:
+            fixed_kick.setVisible(fixed_inst.currentData() in ("Drums", "ProDrums"))
+        fixed_inst.currentIndexChanged.connect(lambda _i: sync_kick())
+        sync_kick()
         lay.addLayout(frow)
         lay.addWidget(r_hide)
         form = QFormLayout()
@@ -1057,8 +1075,8 @@ class SettingsWindow(QWidget):
         t = QLabel("Preview")
         t.setObjectName("PageTitle")
         lay.addWidget(t)
-        lay.addWidget(_hint("The samples use a song that ships with Clone Hero, played on Pro Drums. "
-                            "Hover the images for their hover text."))
+        lay.addWidget(_hint("The samples use the song picked under Test mode (Status page), played on "
+                            "Pro Drums. Hover the images for their hover text."))
         self.images = ImageCache(self)
         self.cards: dict[str, PreviewCard] = {}
         for key, caption in self.PREVIEWS:
@@ -1082,12 +1100,13 @@ class SettingsWindow(QWidget):
         live.empty_text = self._live_empty_text()
         live.set_activity(e.activity)
         now = time.time()
-        art = e.lookup_art(samples.SAMPLE_SONG.artist, samples.SAMPLE_SONG.song, samples.SAMPLE_SONG.album) \
-            if self.cfg.get("large_image") == "album" else ""
+        song = self._sample_song()
+        art = e.lookup_art(song.artist, song.song, song.album) if self.cfg.get("large_image") == "album" else ""
         data = dict(self.cfg.data, paused=False)
         for phase in ("song", "results", "menu"):
             st, ex = samples.sample(phase, now, art_url=art or "", library=e.index.count if e.index else 0,
-                                    source_icon_url=e.sources.icon_url("ch") or presence.CH_ICON_URL)
+                                    source_icon_url=e.sources.icon_url("ch") or presence.CH_ICON_URL,
+                                    song=song)
             card = self.cards[phase]
             card.empty_text = ("Nothing is shown while browsing (turned off on the Card page)." if phase == "menu"
                                else "Nothing would be shown.")
@@ -1095,6 +1114,10 @@ class SettingsWindow(QWidget):
             card.updateGeometry()
         live.updateGeometry()
         self._update_examples()
+
+    def _sample_song(self):
+        """The previews and "Shows:" examples use the song picked for Test mode."""
+        return samples.builtin_song(self.cfg.get("test.song") or "")
 
     def _live_empty_text(self) -> str:
         e = self.engine

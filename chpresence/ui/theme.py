@@ -103,8 +103,11 @@ QPushButton:disabled {{ color: {C['faint']}; border-color: {C['line']}; }}
 QPushButton#Primary {{ background: {C['accent_deep']}; border-color: {C['accent']}; color: white; font-weight: 600; }}
 QPushButton#Primary:hover {{ background: #24799A; }}
 QPushButton#Primary:disabled {{ background: {C['raised']}; border-color: {C['line']}; color: {C['faint']}; font-weight: 400; }}
-QPushButton#Seg {{ border-radius: 0; padding: 5px 12px; background: {C['surface']}; color: {C['dim']}; }}
-QPushButton#Seg:checked {{ background: {C['raised']}; color: {C['text']}; border-color: {C['accent']}; }}
+#SegBar {{ background: {C['surface']}; border: 1px solid {C['line_strong']}; border-radius: 10px; }}
+QPushButton#Seg {{ background: transparent; border: 1px solid transparent; border-radius: 7px;
+    padding: 6px 18px; color: {C['dim']}; font-weight: 600; }}
+QPushButton#Seg:hover {{ background: {C['hover']}; color: {C['text']}; }}
+QPushButton#Seg:checked {{ background: {C['accent_deep']}; border-color: {C['accent']}; color: #FFFFFF; }}
 QToolButton {{ background: {C['raised']}; border: 1px solid {C['line_strong']}; border-radius: 6px; padding: 4px 8px; }}
 QToolButton:hover {{ background: {C['hover']}; }}
 QToolButton::menu-indicator {{ image: none; width: 0; }}

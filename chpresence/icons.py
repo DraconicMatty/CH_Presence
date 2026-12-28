@@ -11,6 +11,7 @@ Badges are TEXT ("PRO DRUMS"): Discord shows the small image at roughly
 """
 from __future__ import annotations
 
+import math
 import os
 
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -102,6 +103,11 @@ STATE_COLOURS = {
     "error": "#E5484D",
 }
 
+# The icon's palette: the five gem colours, and the dark tile behind them.
+GEM_COLOURS = ("#4ED36A", "#E5484D", "#EBC93F", "#5EC8F2", "#F2A03D")
+TILE = "#12141C"
+PAUSED_GEM = "#555B70"
+
 
 def save_badges(folder: str, size: int = 512) -> list[str]:
     os.makedirs(folder, exist_ok=True)
@@ -114,40 +120,62 @@ def save_badges(folder: str, size: int = 512) -> list[str]:
 
 
 def app_pixmap(size: int = 256, state: str | None = None) -> QPixmap:
-    """A note gem: dark puck, white rim, star-power-cyan core. An optional
-    state dot (bottom-right) shows status in the tray."""
+    """A rounded tile with the five gem colours as a ring: a note
+    "broadcasting" round the dial. In the tray a Discord-style status dot sits
+    bottom-right; when sharing is paused the ring itself goes grey and the dot
+    becomes an amber pause badge, so it reads at 16 px."""
     pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
     s = float(size)
-    c = QPointF(s / 2, s / 2)
-    # puck
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor("#0F1017"))
-    p.drawEllipse(c, s * 0.48, s * 0.48)
-    # rim
-    p.setBrush(QColor("#E8EAF2"))
-    p.drawEllipse(c, s * 0.42, s * 0.42)
-    # core
-    core = QRadialGradient(QPointF(s * 0.44, s * 0.4), s * 0.42)
-    core.setColorAt(0.0, QColor("#B8ECFF"))
-    core.setColorAt(0.55, QColor("#5EC8F2"))
-    core.setColorAt(1.0, QColor("#1E6A87"))
-    p.setBrush(QBrush(core))
-    p.drawEllipse(c, s * 0.33, s * 0.33)
-    # glint
-    path = QPainterPath()
-    path.addEllipse(QRectF(s * 0.30, s * 0.24, s * 0.26, s * 0.13))
-    p.setBrush(QColor(255, 255, 255, 120))
-    p.drawPath(path)
+    p.setBrush(QColor(TILE))
+    p.drawRoundedRect(QRectF(0, 0, s, s), s * 0.22, s * 0.22)
+
+    paused = state == "paused"
+    small = size <= 24
+    c = QPointF(s / 2, s / 2)
+    radius = s * (0.30 if small else 0.27)
+    width = s * (0.15 if small else 0.11)
+    seg = 360.0 / len(GEM_COLOURS)
+    ring = QRectF(c.x() - radius, c.y() - radius, radius * 2, radius * 2)
+    # Big sizes: five separate rounded gems (lozenges bent round the
+    # dial). A round cap overhangs the arc by (width/2)/radius, so subtract it.
+    cap = 0.0 if small else math.degrees(width / 2 / radius)
+    sweep = seg if small else seg - 2 * cap - 9.0
+    for i, colour in enumerate(GEM_COLOURS):
+        col = QColor(PAUSED_GEM if paused else colour)
+        mid = 90 - i * seg                    # green on top, then clockwise
+        start = mid + sweep / 2
+        if not small:                          # a soft glow behind each gem
+            glow = QColor(col)
+            glow.setAlpha(55)
+            gp = QPen(glow, width * 1.9)
+            gp.setCapStyle(Qt.RoundCap)
+            p.setPen(gp)
+            p.drawArc(ring, int(start * 16), int(-sweep * 16))
+        pen = QPen(col, width)
+        pen.setCapStyle(Qt.FlatCap if small else Qt.RoundCap)
+        p.setPen(pen)
+        p.drawArc(ring, int(start * 16), int(-sweep * 16))
+    # the note's white centre
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#8A90A6") if paused else QColor("#E8EAF2"))
+    p.drawEllipse(c, s * (0.11 if small else 0.09), s * (0.11 if small else 0.09))
+
     if state:
-        r = s * 0.17
-        dc = QPointF(s - r - s * 0.02, s - r - s * 0.02)
-        p.setBrush(QColor("#0F1017"))
-        p.drawEllipse(dc, r + s * 0.045, r + s * 0.045)
+        r = s * (0.22 if small else 0.19 if size <= 40 else 0.15)
+        dc = QPointF(s - r - (0 if size <= 40 else s * 0.03), s - r - (0 if size <= 40 else s * 0.03))
+        p.setBrush(QColor(TILE))
+        p.drawEllipse(dc, r + s * 0.05, r + s * 0.05)     # cut-out, like Discord's status dot
         p.setBrush(QColor(STATE_COLOURS.get(state, "#666C82")))
         p.drawEllipse(dc, r, r)
+        if paused and size >= 20:                          # pause bars
+            p.setBrush(QColor(TILE))
+            bw, bh = r * 0.30, r * 1.0
+            p.drawRect(QRectF(dc.x() - bw * 1.45, dc.y() - bh / 2, bw, bh))
+            p.drawRect(QRectF(dc.x() + bw * 0.45, dc.y() - bh / 2, bw, bh))
     p.end()
     return pm
 

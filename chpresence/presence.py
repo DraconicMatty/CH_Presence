@@ -188,7 +188,9 @@ def resolve_part(cfg: dict, state: TrackerState) -> Part:
     if source == "hide":
         return Part()
     if source == "fixed":
-        return Part(cfg.get("fixed_instrument", ""), cfg.get("fixed_difficulty", ""))
+        inst = cfg.get("fixed_instrument", "")
+        kick = cfg.get("fixed_double_kick") and inst in ("Drums", "ProDrums")
+        return Part(inst, cfg.get("fixed_difficulty", ""), 100, ["DoubleKick"] if kick else [])
     if state.last is not None:
         p = state.last.player(cfg.get("profile_name", ""))
         if p:

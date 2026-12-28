@@ -43,8 +43,8 @@ status for [Clone Hero](https://clonehero.net/).
 - **Live preview** — the settings window draws your card the way Discord will,
   using a song that ships with Clone Hero.
 - **Test mode** — play a built-in song through your card on your real Discord
-  profile (browsing, the song, a 100% result), without Clone Hero running.
-  Design your card from any PC, then go play.
+  profile (browsing, the song, a 100% result), without Clone Hero running, with
+  the song's real album cover. Design your card from any PC, then go play.
 - **Set and forget** — lives in the system tray, finds Clone Hero on its own,
   reconnects to Discord, and clears your status when the game closes. Optional
   start with Windows.
@@ -124,7 +124,8 @@ hardware yet, and where Clone Hero keeps its files there is unconfirmed; use
 From then on, while CH Presence is in the tray, your Clone Hero activity is on
 your profile. Right-click the tray icon for **Settings**, **Pause sharing** and
 **Quit** (quitting clears your status). The dot on the tray icon shows the state:
-green in a song, cyan connected, amber paused, red needs setup, grey idle.
+green in a song, cyan connected, red needs setup, grey idle. While sharing is
+paused the whole icon turns grey with an amber pause badge.
 
 ### Test mode
 
@@ -135,7 +136,11 @@ Clone Hero, a part and a length (full song, 1 minute or 30 seconds), and press
 song with its progress, and a 100% full-combo result, exactly as a real run
 would. It switches itself off at the end (or press **Stop test**, also in the
 tray menu). Edit the Card page while it runs to see changes on Discord within a
-few seconds.
+few seconds. The preview cards use the same song.
+
+23 of the 28 built-in songs show their official album cover (also when you play
+them for real). Five have no published cover to link to and show the Clone Hero
+icon; they're marked "no album art" in the list.
 
 ### Playing or Listening
 
@@ -160,8 +165,9 @@ the right shows the live card and all three phases at once.
 For anything else, choose **Custom…**: the line becomes a template. Type text,
 insert fields with the **{ }** button, and wrap optional parts in `[ ]`: a group
 disappears when any field inside it is empty, so
-`{artist}[ · {difficulty} {instrument}]` shows just the artist until the part
-is known.
+`{artist}[ · {difficulty} · {instrument}]` shows just the artist until the part
+is known. Groups can nest: `[{difficulty} · {instrument}[ · {modifiers}]]`
+drops only the modifiers when you play without any.
 
 | Group | Fields |
 |---|---|
@@ -197,14 +203,15 @@ empties it when you leave; it writes `scorestats.json` (instrument, difficulty,
 modifiers, score, stars, FC) when a song **ends**. Nothing else is written while
 you play, so:
 
-- **Instrument, difficulty and modifiers during a song** come from your previous
-  song (or a fixed choice on the Clone Hero page). The results card always shows
-  the real values.
+- **Instrument, difficulty and modifiers during a song** come from a fixed
+  choice (default Pro Drums, Expert; add 2x Kick if you play it) or your
+  previous song, set on the Clone Hero page. The results card always shows the
+  real values.
 - **Live score** isn't available during a song; your score appears on the
   results card, and your saved best is shown during the song.
 - **Pausing** isn't reported, so the song timer keeps running while paused.
 - **The song list's sort and section** aren't saved anywhere, so browsing shows
-  "Browsing Song Library" with your last song and session stats.
+  "Choosing Song" with your previous song, your part and session stats.
 
 Clone Hero 1.1 has its own small Discord integration; if it's active too,
 Discord may show both activities.
@@ -217,7 +224,9 @@ Discord may show both activities.
   only when you press a button on the Clone Hero page, only while Clone Hero is
   closed, and backed up first as `settings.ini.chpresence.bak`.
 - Album art lookups send just the artist and song title to the iTunes and Deezer
-  search APIs. Pick any other big-image option to turn them off.
+  search APIs. Pick any other big-image option to turn them off. The built-in
+  songs' covers are links to those services' image servers (no lookup needed,
+  and no artwork is bundled with the app).
 - With the experimental song-folder album art on, each new song's cover image
   is posted to the Discord webhook you set up, and nowhere else.
 

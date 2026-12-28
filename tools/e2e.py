@@ -79,16 +79,18 @@ def main() -> int:
     cfg = Config(os.path.join(tmp, "settings.json"))
     cfg.set("discord_client_id", "123456789012345678")
     cfg.set("results", dict(cfg.get("results"), seconds=6))
+    cfg.set("part_source", "last")         # exercises remembering the part
     eng = Engine(cfg)
     ok = False
     try:
         eng.start()
         t0 = time.monotonic()
 
-        a = wait_activity(mock, lambda a: a and a.get("details") == "Browsing Song Library", what="menu")
+        a = wait_activity(mock, lambda a: a and a.get("details") == "Choosing Song (Previous: Older Song)",
+                          what="menu")
         print(f"[{time.monotonic()-t0:5.1f}s] menu     ", json.dumps(a, ensure_ascii=False))
         assert eng.data_dir == pdata, (eng.data_dir, pdata)
-        assert a["state"] == "Last played: Older Song · 50%", a["state"]
+        assert a["state"] == "Hard · Drums · 2x Kick", a["state"]
         assert a["timestamps"]["start"] > 0
 
         with open(cur_path, "w", encoding="utf-8") as f:
@@ -96,7 +98,7 @@ def main() -> int:
         start_written = os.path.getmtime(cur_path)
         a = wait_activity(mock, lambda a: a and a.get("details") == "Champion of Death", what="song")
         print(f"[{time.monotonic()-t0:5.1f}s] song     ", json.dumps(a, ensure_ascii=False))
-        assert a["state"] == "$uicideboy$ · Hard Drums", a["state"]
+        assert a["state"] == "Hard · Drums · 2x Kick", a["state"]
         ts = a["timestamps"]
         assert abs(ts["start"] / 1000 - start_written) < 1.5, (ts, start_written)
         if eng.index and eng.index.find("Champion of Death", "$uicideboy$", "tomato"):
@@ -116,19 +118,20 @@ def main() -> int:
         a = wait_activity(mock, lambda a: a and "95%" in (a.get("state") or ""), what="results")
         print(f"[{time.monotonic()-t0:5.1f}s] results  ", json.dumps(a, ensure_ascii=False))
         assert "timestamps" not in a
-        assert a["assets"]["small_text"].startswith("Pro Drums · Expert"), a["assets"]
+        assert a["state"] == "Results: 95% (Expert · Pro Drums · 2x Kick)", a["state"]
+        assert a["assets"]["small_text"] == "95% · ★★★★★", a["assets"]
 
         open(cur_path, "w").close()         # CH empties the file when you leave the song
-        a = wait_activity(mock, lambda a: a and a.get("details") == "Browsing Song Library",
+        a = wait_activity(mock, lambda a: a and a.get("details") == "Choosing Song (Previous: Champion of Death)",
                           timeout=20, what="back to menu after results")
         print(f"[{time.monotonic()-t0:5.1f}s] menu     ", json.dumps(a, ensure_ascii=False))
-        assert a["state"].startswith("Last played: Champion of Death"), a["state"]
+        assert a["state"] == "Expert · Pro Drums · 2x Kick", a["state"]
 
         with open(cur_path, "w", encoding="utf-8") as f:
             f.write("Champion of Death\n$uicideboy$\ntomato\n")
         a = wait_activity(mock, lambda a: a and a.get("details") == "Champion of Death", what="replay")
         print(f"[{time.monotonic()-t0:5.1f}s] replay   ", a["state"])
-        assert a["state"] == "$uicideboy$ · Expert Pro Drums", "part remembered from the last result"
+        assert a["state"] == "Expert · Pro Drums · 2x Kick", "part remembered from the last result"
 
         fake.kill()
         fake.wait(5)
@@ -140,16 +143,17 @@ def main() -> int:
         samples.TEST_MENU_SECONDS = 2.0
         samples.TEST_LENGTHS.append(("6", "6 seconds", 6_000))
         eng.start_test("Revenge", "ProDrums", "Expert", ["DoubleKick"], "6")
-        a = wait_activity(mock, lambda a: a and a.get("details") in ("Browsing Song Library", "Revenge"),
+        a = wait_activity(mock, lambda a: a and (a.get("details") or "").startswith(("Choosing Song", "Revenge")),
                           what="test: browsing or song")
         print(f"[{time.monotonic()-t0:5.1f}s] test     ", a["details"], "|", a.get("state"))
         a = wait_activity(mock, lambda a: a and a.get("details") == "Revenge" and "timestamps" in a,
                           what="test: song")
         assert a["timestamps"]["end"] - a["timestamps"]["start"] == 6_000, a["timestamps"]
-        assert a["state"] == "Adrenalized · Expert Pro Drums", a["state"]
+        assert a["state"] == "Expert · Pro Drums · 2x Kick", a["state"]
+        assert a["assets"]["large_image"] == samples.BUILTIN_ART["Revenge"], "built-in cover, no lookup"
         print(f"[{time.monotonic()-t0:5.1f}s] test     song:", a["state"])
         a = wait_activity(mock, lambda a: a and "100%" in (a.get("state") or ""), what="test: results")
-        assert a["state"] == "100% · ★★★★★★★ · FC · New best!", a["state"]
+        assert a["state"] == "Results: 100% (Expert · Pro Drums · 2x Kick)", a["state"]
         print(f"[{time.monotonic()-t0:5.1f}s] test     results:", a["state"])
         wait_activity(mock, lambda a: a is None, timeout=30, what="test ends by itself")
         assert eng.test is None

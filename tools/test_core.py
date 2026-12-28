@@ -247,9 +247,9 @@ def activity_song_card():
                                              length_ms=1_200_000),
                                song_started=2000.0, last=_stats())
     ex = presence.Extras(art_url="https://img/x.jpg", best_score=400000, best_accuracy=97, best_stars=6, plays=3)
-    act = presence.build_activity(cfg(), st, ex, now=2462.0)
+    act = presence.build_activity(cfg(part_source="last"), st, ex, now=2462.0)
     eq(act["details"], "Coalescence & Segmentation")
-    eq(act["state"], "ExileLord · Expert Pro Drums")
+    eq(act["state"], "Expert · Pro Drums · 2x Kick")
     assert "type" not in act, "Playing (0) is Discord's default, so it isn't sent"
     eq(presence.build_activity(cfg(activity_type="listening"), st, ex, now=2462.0)["type"], 2)
     eq(act["timestamps"], {"start": 2_000_000, "end": 3_200_000})
@@ -258,6 +258,10 @@ def activity_song_card():
     eq(act["assets"]["small_image"], "prodrums")
     eq(act["assets"]["small_text"], "Pro Drums · Expert · 2x Kick · Best 97%")
     assert "buttons" not in act
+    # default part source: fixed Pro Drums / Expert; 2x Kick only when ticked
+    eq(presence.build_activity(cfg(), st, ex, now=2462.0)["state"], "Expert · Pro Drums")
+    eq(presence.build_activity(cfg(fixed_double_kick=True), st, ex, now=2462.0)["state"],
+       "Expert · Pro Drums · 2x Kick")
 
 
 @test
@@ -280,19 +284,41 @@ def activity_results_and_new_best():
     st.last = st.result
     act = presence.build_activity(cfg(), st, presence.Extras(prev_best_score=400_000), now=5.0)
     eq(act["details"], "Song")
-    eq(act["state"], "96.4% · ★★★★★ · New best!")
+    eq(act["state"], "Results: 96.4% (Expert · Pro Drums · 2x Kick)", "results use the REAL part")
     assert "timestamps" not in act
+    eq(act["assets"]["small_text"], "96.4% · ★★★★★")
+    c = cfg()
+    c["results"] = dict(c["results"], state="[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]",
+                        small_text="[{instrument} · {difficulty}][ · {score} pts]")
+    act = presence.build_activity(c, st, presence.Extras(prev_best_score=400_000), now=5.0)
+    eq(act["state"], "96.4% · ★★★★★ · New best!")
     eq(act["assets"]["small_text"], "Pro Drums · Expert · 423,240 pts")
+    st.result.players[0].modifiers = []
+    eq(presence.build_activity(cfg(), st, presence.Extras(), now=5.0)["state"],
+       "Results: 96.4% (Expert · Pro Drums)", "no modifiers: only the nested group drops")
 
 
 @test
 def activity_menu_and_closed_and_paused():
-    st = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0), last=_stats(song="Prev"))
+    st = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0), last=_stats(song="Prev"),
+                               session_songs=1)
     act = presence.build_activity(cfg(), st, presence.Extras(library_size=15213), now=2000.0)
-    eq(act["details"], "Browsing Song Library")
-    eq(act["state"], "Last played: Prev · 95%")
+    eq(act["details"], "Choosing Song (Previous: Prev)")
+    eq(act["state"], "Expert · Pro Drums")
     eq(act["timestamps"], {"start": 1_000_000})
+    eq(act["assets"]["large_text"], "1 song played this session", "singular for one song")
+    st.session_songs = 21
+    eq(presence.build_activity(cfg(), st, presence.Extras(), now=2000.0)["assets"]["large_text"],
+       "21 songs played this session")
+    c = cfg()
+    c["menu"] = dict(c["menu"], details="Browsing Song Library", state="[Last played: {last_song}][ · {last_accuracy}]",
+                     large_text="Clone Hero[ · {library} songs]")
+    act = presence.build_activity(c, st, presence.Extras(library_size=15213), now=2000.0)
+    eq(act["state"], "Last played: Prev · 95%")
     eq(act["assets"]["large_text"], "Clone Hero · 15,213 songs")
+    first = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0))
+    eq(presence.build_activity(cfg(), first, now=2000.0)["details"], "Choosing Song",
+       "nothing played yet: the (Previous: …) part drops")
     eq(presence.build_activity(cfg(paused=True), st), None)
     eq(presence.build_activity(cfg(), presence.TrackerState(phase="closed")), None)
 
@@ -302,6 +328,7 @@ def activity_limits_and_buttons():
     c = cfg(buttons=[{"enabled": True, "label": "Find on YouTube",
                       "url": "https://www.youtube.com/results?search_query={artist}+{song}"},
                      {"enabled": True, "label": "bad", "url": "notaurl"}])
+    c["song"] = dict(c["song"], state="{artist}")
     st = presence.TrackerState(phase="song", proc=CHProcess(1, "", 0.0),
                                song=SongInfo(song="X" * 300, artist="Q"), song_started=1.0)
     act = presence.build_activity(c, st, now=2.0)
@@ -315,12 +342,15 @@ def activity_limits_and_buttons():
 @test
 def part_sources():
     st = presence.TrackerState(phase="song", last=_stats(inst="Drums", diff="Hard"))
-    eq(presence.resolve_part(cfg(), st).instrument, "Drums")
+    eq(presence.resolve_part(cfg(part_source="last"), st).instrument, "Drums")
     eq(presence.resolve_part(cfg(part_source="fixed", fixed_instrument="Bass",
                                  fixed_difficulty="Medium"), st).instrument, "Bass")
     eq(presence.resolve_part(cfg(part_source="hide"), st).instrument, "")
+    eq(presence.resolve_part(cfg(fixed_double_kick=True), st).modifiers, ["DoubleKick"])
+    eq(presence.resolve_part(cfg(fixed_double_kick=True, fixed_instrument="Bass"), st).modifiers, [],
+       "2x Kick only applies to drums")
     st2 = presence.TrackerState(phase="song", last=_stats(speed=75))
-    eq(presence.resolve_part(cfg(), st2).speed, 100, "speed isn't carried into the next song")
+    eq(presence.resolve_part(cfg(part_source="last"), st2).speed, 100, "speed isn't carried into the next song")
 
 
 # ------------------------------------------------------------------ scoredata
@@ -344,13 +374,13 @@ def test_mode_timeline():
     run = samples.TestRun.create("Revenge", "Drums", "Hard", ["DoubleKick"], "30", 12, t0)
     eq(run.song.length_ms, 30_000, "shortened to 30 s")
     eq(run.full_length_ms, 122_255)
-    c = cfg()
+    c = cfg(part_source="last")
 
     run.step(t0 + 1)
     eq(run.tracker.s.phase, "menu")
     act = presence.build_activity(c, run.tracker.s, run.extras(), t0 + 1)
-    eq(act["details"], "Browsing Song Library")
-    assert act["state"].startswith("Last played: "), act["state"]
+    assert act["details"].startswith("Choosing Song (Previous: "), act["details"]
+    eq(act["state"], "Hard · Drums · 2x Kick")
     assert "Browsing" in run.label(t0 + 1)
 
     t_song = run.song_start + 10
@@ -358,7 +388,7 @@ def test_mode_timeline():
     eq((run.tracker.s.phase, run.tracker.s.song_started), ("song", run.song_start))
     act = presence.build_activity(c, run.tracker.s, run.extras("https://img/cover.jpg"), t_song)
     eq(act["details"], "Revenge")
-    eq(act["state"], "Adrenalized · Hard Drums", "part comes from the primed previous result")
+    eq(act["state"], "Hard · Drums · 2x Kick", "part comes from the primed previous result")
     eq(act["timestamps"]["end"] - act["timestamps"]["start"], 30_000)
     eq(act["assets"]["small_text"], "Drums · Hard · 2x Kick · Best 94%")
     eq(run.label(t_song), "Playing Revenge — 0:10 / 0:30")
@@ -367,7 +397,8 @@ def test_mode_timeline():
     run.step(t_res)
     eq(run.tracker.s.phase, "results")
     act = presence.build_activity(c, run.tracker.s, run.extras(), t_res)
-    eq(act["state"], "100% · ★★★★★★★ · FC · New best!")
+    eq(act["state"], "Results: 100% (Hard · Drums · 2x Kick)")
+    eq(act["assets"]["small_text"], "100% · ★★★★★★★")
     assert not run.finished(t_res)
 
     assert run.finished(run.end + 0.1)
@@ -445,6 +476,60 @@ def config_migrates_old_refresh_default():
         eq(Config(p).get("live_refresh_seconds"), 30)
     finally:
         shutil.rmtree(d)
+
+
+@test
+def config_v3_moves_old_default_text_only():
+    from chpresence.config import DEFAULTS, Config
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "s.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 2,
+                       "song": {"state": "{artist}[ · {difficulty} {instrument}]",     # v2 default
+                                "details": "{song}[ · {difficulty} {instrument}]"},    # v2 preset
+                       "menu": {"details": "Hello {last_song}"},                       # typed by user
+                       "results": {"small_text": "[{instrument} · {difficulty}][ · {score} pts]"},
+                       "part_source": "last"}, f)
+        c = Config(p)
+        eq(c.get("song.state"), DEFAULTS["song"]["state"])
+        eq(c.get("song.details"), "{song}[ · {difficulty} · {instrument}]")
+        eq(c.get("menu.details"), "Hello {last_song}", "custom text is never touched")
+        eq(c.get("results.small_text"), DEFAULTS["results"]["small_text"])
+        eq(c.get("part_source"), "last", "a choice, not text: left alone")
+        eq(c.get("settings_version"), 3)
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def templates_nest_and_keep_value_brackets():
+    r = templates.render
+    tpl = "[{difficulty} · {instrument}[ · {modifiers}]]"
+    eq(r(tpl, {"difficulty": "Expert", "instrument": "Pro Drums", "modifiers": "2x Kick"}),
+       "Expert · Pro Drums · 2x Kick")
+    eq(r(tpl, {"difficulty": "Expert", "instrument": "Pro Drums", "modifiers": ""}), "Expert · Pro Drums")
+    eq(r(tpl, {"difficulty": "", "instrument": "Pro Drums", "modifiers": "2x Kick"}), "",
+       "outer group needs its own fields")
+    eq(r("[{song}]", {"song": "Intro [Live]"}), "Intro [Live]", "brackets in values aren't groups")
+    eq(r("a [b {x}", {"x": "1"}), "a [b 1", "unclosed bracket stays literal")
+    eq(r("a ] b", {}), "a ] b")
+    eq(r("[{n} songs]", {"n": "1"}), "1 song")
+    eq(r("[{n} songs]", {"n": "11"}), "11 songs")
+    eq(r("[{n} songs]", {"n": "2,001"}), "2,001 songs")
+
+
+@test
+def builtin_song_covers():
+    from chpresence import samples
+    eq(len(samples.BUILTIN_ART), 23)
+    assert all(t in {s.song for s in samples.BUILTIN_SONGS} for t in samples.BUILTIN_ART)
+    assert samples.builtin_art("DragonForce", "Troopers of the Stars").startswith("https://")
+    eq(samples.builtin_art("dragonforce", "TROOPERS OF THE STARS"),
+       samples.builtin_art("DragonForce", "Troopers of the Stars"), "case-insensitive")
+    eq(samples.builtin_art("Some Band", "Revenge"), "", "same title, different artist: no cover")
+    eq(samples.builtin_art("ExileLord", "Coalescence & Segmentation"), "", "no cover exists for this one")
+    assert samples.SAMPLE_SONG.song in samples.BUILTIN_ART, "the default preview song has a cover"
 
 
 @test

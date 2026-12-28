@@ -4,10 +4,13 @@
     [ ... ]        optional group: dropped entirely unless EVERY {field} inside
                    it has a value. Lets "{artist}[ · {difficulty}]" degrade to
                    just the artist when the difficulty isn't known, with no
-                   dangling separator.
+                   dangling separator. Groups nest: in
+                   "[{difficulty} · {instrument}[ · {modifiers}]]" only the
+                   inner group drops when there are no modifiers.
 
 Unknown field names are left as typed ("{sogn}") so a typo is visible in the
-preview instead of silently vanishing.
+preview instead of silently vanishing. A bracket without a partner is kept as
+plain text.
 """
 from __future__ import annotations
 
@@ -58,9 +61,49 @@ FIELDS: list[tuple[str, str, str]] = [
     ("Session", "library", "Songs in your library, e.g. 15,213"),
 ]
 
-_GROUP = re.compile(r"\[([^\[\]]*)\]")
 _FIELD = re.compile(r"\{(\w+)\}")
 _SPACES = re.compile(r"[ \t]{2,}")
+# "1 songs played" -> "1 song played": counts come from fields, words from the
+# template, so fix the one plural the presets and defaults produce.
+_ONE_SONGS = re.compile(r"(?<![\d,.])1 songs\b")
+
+
+def _parse(text: str) -> list:
+    """Split a template into literal strings and nested groups (lists).
+    Brackets are matched on the TEMPLATE only, so a value that contains
+    brackets (a song called "Intro [Live]") is never mistaken for a group."""
+    root: list = []
+    stack = [root]
+    buf = ""
+    for ch in text:
+        if ch == "[":
+            if buf:
+                stack[-1].append(buf)
+                buf = ""
+            grp: list = []
+            stack[-1].append(grp)
+            stack.append(grp)
+        elif ch == "]" and len(stack) > 1:
+            if buf:
+                stack[-1].append(buf)
+                buf = ""
+            stack.pop()
+        else:
+            buf += ch
+    if buf:
+        stack[-1].append(buf)
+    # Unclosed "[": turn those groups back into literal text.
+    while len(stack) > 1:
+        grp = stack.pop()
+        parent = stack[-1]
+        idx = next(i for i, x in enumerate(parent) if x is grp)
+        parent[idx:idx + 1] = ["["] + grp
+    return root
+
+
+def _fields_here(node: list) -> list[str]:
+    """Field names directly in this group (not in nested groups)."""
+    return [n for part in node if isinstance(part, str) for n in _FIELD.findall(part)]
 
 
 def _sub_fields(text: str, ctx: dict[str, str], url: bool) -> str:
@@ -73,20 +116,26 @@ def _sub_fields(text: str, ctx: dict[str, str], url: bool) -> str:
     return _FIELD.sub(rep, text)
 
 
+def _emit(node: list, ctx: dict[str, str], url: bool) -> str:
+    out = []
+    for part in node:
+        if isinstance(part, list):
+            # a group needs every field written directly in it; nested
+            # groups decide for themselves
+            if any(not ctx.get(n) for n in _fields_here(part)):
+                continue
+            out.append(_emit(part, ctx, url))
+        else:
+            out.append(_sub_fields(part, ctx, url))
+    return "".join(out)
+
+
 def render(template: str, ctx: dict[str, str], url: bool = False) -> str:
     """Render `template`. With url=True, values are URL-encoded (for buttons)."""
     if not template:
         return ""
-
-    def group(m: re.Match) -> str:
-        inner = m.group(1)
-        names = _FIELD.findall(inner)
-        if any(not ctx.get(n) for n in names):
-            return ""
-        return _sub_fields(inner, ctx, url)
-
-    out = _GROUP.sub(group, template)
-    out = _sub_fields(out, ctx, url)
+    out = _emit(_parse(template), ctx, url)
     if not url:
         out = _SPACES.sub(" ", out)
+        out = _ONE_SONGS.sub("1 song", out)
     return out.strip()

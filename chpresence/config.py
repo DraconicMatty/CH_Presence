@@ -22,7 +22,9 @@ SETTINGS_NAME = f"{APP_ID}_settings.json"
 
 # Template placeholders are documented in templates.FIELDS. "[...]" is an
 # optional group: it disappears unless every {field} inside it has a value.
-SETTINGS_VERSION = 2
+SETTINGS_VERSION = 3
+
+PART = "[{difficulty} · {instrument}[ · {modifiers}]]"      # Expert · Pro Drums · 2x Kick
 
 DEFAULTS: dict = {
     "settings_version": SETTINGS_VERSION,
@@ -34,17 +36,19 @@ DEFAULTS: dict = {
     # What your member-list status line names: the app ("Playing Clone Hero"),
     # the details line (the song) or the state line (the artist).
     "status_display": "name",
+    # Text defaults: the set the project owner settled on after testing on a
+    # real Discord profile. Each is the first preset of its line (presets.py).
     "song": {
         "details": "{song}",
-        "state": "{artist}[ · {difficulty} {instrument}]",
+        "state": PART,
         "large_text": "[{album}][ ({year})]",
         "small_text": "[{instrument}][ · {difficulty}][ · {modifiers}][ · Best {best_accuracy}]",
     },
     "menu": {
         "enabled": True,
-        "details": "Browsing Song Library",
-        "state": "[Last played: {last_song}][ · {last_accuracy}]",
-        "large_text": "Clone Hero[ · {library} songs]",
+        "details": "Choosing Song[ (Previous: {last_song})]",
+        "state": PART,
+        "large_text": "[{session_songs} songs played this session]",
         "show_elapsed": True,
         "show_logo": True,
     },
@@ -52,8 +56,8 @@ DEFAULTS: dict = {
         "enabled": True,
         "seconds": 60,
         "details": "{song}",
-        "state": "[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]",
-        "small_text": "[{instrument} · {difficulty}][ · {score} pts]",
+        "state": "Results: {accuracy}[ ({difficulty} · {instrument}[ · {modifiers}])]",
+        "small_text": "[{accuracy}][ · {stars}]",
     },
     "show_progress": True,          # start+end timestamps (progress bar / time left)
     # Live fields ({time}, {progress}...) are re-sent this often. Discord allows
@@ -80,22 +84,41 @@ DEFAULTS: dict = {
     # Instrument/difficulty can't be read live (CH only reports them when a song
     # ends), so: "last" = whatever you played last, "fixed" = always the values
     # below, "hide" = leave them out.
-    "part_source": "last",
+    "part_source": "fixed",
     "fixed_instrument": "ProDrums",
     "fixed_difficulty": "Expert",
+    "fixed_double_kick": False,     # adds "2x Kick" to a fixed drums part
     "profile_name": "",             # whose scorestats entry to follow; "" = first local human
     "ch_data_dir": "",              # override; "" = auto-detect
     "last_ch_exe": "",              # remembered so setup checks work while CH is closed
     "start_hidden": True,           # launch to the tray without opening the window
     "paused": False,
-    # Test mode: last choices (Status page). length = full | 60 | 30 (seconds)
+    # Test mode: last choices (Status page). length = full | 60 | 30 (seconds).
+    # The preview cards use this song too. The default has album art online
+    # (ExileLord's "Coalescence & Segmentation" has none to show).
     "test": {
-        "song": "Coalescence & Segmentation",
+        "song": "Troopers of the Stars",
         "instrument": "ProDrums",
         "difficulty": "Expert",
         "double_kick": True,
-        "length": "60",
+        "length": "full",
     },
+}
+
+# v2 -> v3: text that was a DEFAULT (or an undotted preset) in v2 moves to its
+# v3 equivalent; anything the user typed themselves stays exactly as it was.
+_V3_UPGRADES: dict[str, dict[str, str]] = {
+    "song.details": {"{song}[ · {difficulty} {instrument}]": "{song}[ · {difficulty} · {instrument}]"},
+    "song.state": {"{artist}[ · {difficulty} {instrument}]": PART,
+                   "[{difficulty} {instrument}]": "[{difficulty} · {instrument}]",
+                   "[{difficulty} {instrument}][ · {modifiers}]": PART},
+    "song.small_text": {"[{difficulty} {instrument}]": "[{difficulty} · {instrument}]"},
+    "menu.details": {"Browsing Song Library": DEFAULTS["menu"]["details"]},
+    "menu.state": {"[Last played: {last_song}][ · {last_accuracy}]": PART},
+    "menu.large_text": {"Clone Hero[ · {library} songs]": DEFAULTS["menu"]["large_text"]},
+    "results.state": {"[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]": DEFAULTS["results"]["state"],
+                      "[{difficulty} {instrument}][ · {accuracy}]": "[{difficulty} · {instrument}][ · {accuracy}]"},
+    "results.small_text": {"[{instrument} · {difficulty}][ · {score} pts]": DEFAULTS["results"]["small_text"]},
 }
 
 
@@ -171,6 +194,11 @@ class Config:
         if version < 2:
             if on_disk.get("live_refresh_seconds") == 15:       # v1 default
                 self.data["live_refresh_seconds"] = 5
+        if version < 3:
+            for key, table in _V3_UPGRADES.items():
+                new = table.get(self.get(key))
+                if new is not None:
+                    self.set(key, new)
         self.data["settings_version"] = SETTINGS_VERSION
 
     def save(self) -> None:

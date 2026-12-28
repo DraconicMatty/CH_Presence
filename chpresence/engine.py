@@ -327,6 +327,9 @@ class Engine(QObject):
         fut.add_done_callback(lambda f: self.webhookTested.emit("" if f.exception() else f.result()))
 
     def _art_for(self, song: chdata.SongInfo) -> str | None:
+        builtin = samples.builtin_art(song.artist, song.song)     # songs that ship with CH
+        if builtin:
+            return builtin
         key = ArtworkFinder.key(song.artist, song.song)
         if key in self.art_urls:
             return self.art_urls[key]

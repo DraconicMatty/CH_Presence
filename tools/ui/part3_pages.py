@@ -413,7 +413,8 @@ try:
           "Clone Hero's server. Local Album Art, off by default, posts covers from your song folders to your "
           "Discord channel. There are no analytics and no update checks." in texts,
           "privacy names every service, and the optional cover upload")
-    check("Clone Hero, Discord, MusicBrainz, the Cover Art Archive, YouTube or Spotify. Their names" in texts,
+    check("CH Presence and its developers have no affiliation with or endorsement by Clone Hero, Discord, "
+          "MusicBrainz, the Cover Art Archive, YouTube or Spotify. Their names" in texts,
           "the trademark line names every service the app mentions")
     shot(win, "48_about")
     dialog = LicensesDialog(win)

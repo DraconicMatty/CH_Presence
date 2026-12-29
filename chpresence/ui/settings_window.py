@@ -1014,8 +1014,9 @@ class SettingsWindow(FramelessMixin, QWidget):
                            "analytics and no update checks."))
 
         lay.addWidget(section("Trademarks"))
-        lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz, the Cover Art "
-                           "Archive, YouTube or Spotify. Their names and logos belong to their owners."))
+        lay.addWidget(hint("CH Presence and its developers have no affiliation with or endorsement by Clone "
+                           "Hero, Discord, MusicBrainz, the Cover Art Archive, YouTube or Spotify. Their names "
+                           "and logos belong to their owners."))
         lay.addStretch(1)
         return page
 

@@ -1,0 +1,9 @@
+Wintab API
+Used in: Qt GUI
+
+Copyright 1991-1998 by LCS/Telegraphics.
+
+------------------------------------------------------------------------
+
+The text and information contained in this file may be freely used,
+copied, or distributed without compensation or licensing restrictions.

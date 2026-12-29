@@ -1,0 +1,432 @@
+{
+ "versions": {
+  "qt": "6.11.1",
+  "python": "3.12.10"
+ },
+ "entries": [
+  {
+   "id": "qt-aglfn",
+   "name": "Adobe Glyph List For New Fonts",
+   "license": "BSD-3-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used by PDF generator to make it easier for reader applications to resolve the original contents of rendered text."
+  },
+  {
+   "id": "qt-grayraster",
+   "name": "Anti-aliasing rasterizer from FreeType 2",
+   "license": "FTL OR GPL-2.0-only",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in Qt GUI."
+  },
+  {
+   "id": "qt-tika-mimetypes",
+   "name": "Apache Tika MimeType Definitions",
+   "license": "Apache-2.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Qt Core uses a copy of the Apache Tika MimeType Definitions if shared-mime-info isn't installed on the system."
+  },
+  {
+   "id": "qt-blake2",
+   "name": "BLAKE2 (reference implementation)",
+   "license": "CC0-1.0 OR Apache-2.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QCryptographicHash)."
+  },
+  {
+   "id": "qt-cocoa-platform-plugin",
+   "name": "Cocoa Platform Plugin",
+   "license": "BSD-3-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Code used in the Qt Platform Abstraction (QPA) for macOS."
+  },
+  {
+   "id": "qt-d3d12memoryallocator",
+   "name": "D3D12 Memory Allocator",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Memory management for the D3D12 backend of QRhi."
+  },
+  {
+   "id": "qt-zlib",
+   "name": "Data Compression Library (zlib)",
+   "license": "Zlib",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Optionally used in Qt Core and development tools. Configure with -system-zlib to avoid."
+  },
+  {
+   "id": "qt-dejayvu",
+   "name": "DejaVu Fonts",
+   "license": "Bitstream-Vera",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used for WebAssembly platform."
+  },
+  {
+   "id": "qt-easing",
+   "name": "Easing Equations by Robert Penner",
+   "license": "BSD-3-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QEasingCurve)."
+  },
+  {
+   "id": "qt-doubleconversion",
+   "name": "Efficient Binary-Decimal and Decimal-Binary Conversion Routines for IEEE Doubles",
+   "license": "BSD-3-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core. Configure with -system-doubleconversion or -no-doubleconversion to avoid."
+  },
+  {
+   "id": "qt-emoji-segmenter",
+   "name": "Emoji Segmenter",
+   "license": "Apache-2.0",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in QtGui for parsing complex emoji sequences. Can be configured using the -emojisegmenter option."
+  },
+  {
+   "id": "qt-forkfd",
+   "name": "forkfd",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used on most Unix platforms in Qt Core."
+  },
+  {
+   "id": "qt-freetype",
+   "name": "Freetype 2",
+   "license": "FTL OR GPL-2.0-only",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Optionally used in Qt GUI and platform plugins. Configure with -no-freetype, or -system-freetype to avoid."
+  },
+  {
+   "id": "qt-freetype-bdf",
+   "name": "Freetype 2 - Bitmap Distribution Format (BDF) support",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Optionally used in Qt GUI and platform plugins. Configure with -no-freetype, or -system-freetype to avoid."
+  },
+  {
+   "id": "qt-freetype-pcf",
+   "name": "Freetype 2 - Portable Compiled Format (PCF) support",
+   "license": "MIT AND MIT-open-group",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Optionally used in Qt GUI and platform plugins. Configure with -no-freetype, or -system-freetype to avoid."
+  },
+  {
+   "id": "qt-freetype-zlib",
+   "name": "Freetype 2 - zlib",
+   "license": "Zlib",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Optionally used in Qt GUI and platform plugins. Configure with -no-freetype, or -system-freetype to avoid."
+  },
+  {
+   "id": "qt-harfbuzz-ng",
+   "name": "HarfBuzz-NG",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Optionally used in Qt GUI. Configure with -system-harfbuzz to force the use of the system library, or -qt-harfbuzz to link statically to the library that is bundled with your Qt version."
+  },
+  {
+   "id": "qt-libjpeg",
+   "name": "LibJPEG-turbo",
+   "license": "IJG AND BSD-3-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in the qjpeg image plugin. Configure with -system-libjpeg or -no-libjpeg to avoid."
+  },
+  {
+   "id": "qt-libpng",
+   "name": "LibPNG",
+   "license": "Libpng AND libpng-2.0",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in the qpng image plugin. Configure with -system-libpng or -no-libpng to avoid."
+  },
+  {
+   "id": "qt-libpsl",
+   "name": "libpsl - C library to handle the Public Suffix List",
+   "license": "BSD-3-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt Network",
+   "usage": "Used to compress the embedded copy of publicsuffix list and to lookup entries in it."
+  },
+  {
+   "id": "qt-md4",
+   "name": "MD4",
+   "license": "CC0-1.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QCryptographicHash)."
+  },
+  {
+   "id": "qt-md4c",
+   "name": "MD4C",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Optionally used in QTextDocument if configured with textmarkdownreader."
+  },
+  {
+   "id": "qt-md5",
+   "name": "MD5",
+   "license": "CC0-1.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QCryptographicHash)."
+  },
+  {
+   "id": "qt-rhi-miniengine-d3d12-mipmap",
+   "name": "Mipmap generator for D3D12",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Compute shader for mipmap generation with Direct 3D 12"
+  },
+  {
+   "id": "qt-android-native-style",
+   "name": "Native Style for Android",
+   "license": "Apache-2.0",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in Android platform plugin."
+  },
+  {
+   "id": "qt-opengl-es2-headers",
+   "name": "OpenGL ES 2 Headers",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used on Windows and Linux in the OpenGL related headers of Qt GUI."
+  },
+  {
+   "id": "qt-opengl-headers",
+   "name": "OpenGL Headers",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used on Windows and Linux in the OpenGL related headers of Qt GUI."
+  },
+  {
+   "id": "qt-pcre2",
+   "name": "PCRE2",
+   "license": "LicenseRef-BSD-3-Clause-with-PCRE2-Binary-Like-Packages-Exception",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QRegularExpression)."
+  },
+  {
+   "id": "qt-pcre2-sljit",
+   "name": "PCRE2 - Stack-less Just-In-Time Compiler",
+   "license": "BSD-2-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QRegularExpression)."
+  },
+  {
+   "id": "qt-pixman",
+   "name": "Pixman",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in Qt GUI on ARM NEON."
+  },
+  {
+   "id": "qt-qeventdispatcher-cf",
+   "name": "QEventDispatcher on macOS",
+   "license": "BSD-3-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core on macOS."
+  },
+  {
+   "id": "qt-sha1",
+   "name": "Secure Hash Algorithm SHA-1",
+   "license": "LicenseRef-SHA1-Public-Domain",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QCryptographicHash)."
+  },
+  {
+   "id": "qt-sha3-endian",
+   "name": "Secure Hash Algorithm SHA-3 - brg_endian",
+   "license": "BSD-2-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QCryptographicHash)."
+  },
+  {
+   "id": "qt-sha3-keccak",
+   "name": "Secure Hash Algorithm SHA-3 - Keccak",
+   "license": "CC0-1.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QCryptographicHash)."
+  },
+  {
+   "id": "qt-rfc6234",
+   "name": "Secure Hash Algorithms SHA-384 and SHA-512",
+   "license": "BSD-3-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QCryptographicHash and QMessageAuthenticationCode)"
+  },
+  {
+   "id": "qt-siphash",
+   "name": "SipHash Algorithm",
+   "license": "CC0-1.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QHash)"
+  },
+  {
+   "id": "qt-smooth-scaling-algorithm",
+   "name": "Smooth Scaling Algorithm",
+   "license": "BSD-2-Clause AND Imlib2",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in Qt Gui (QImage::transformed() functions)."
+  },
+  {
+   "id": "qt-icc-srgb-color-profile",
+   "name": "sRGB color profile icc file",
+   "license": "LicenseRef-ICC-License",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in Qt Gui (Embedded into PDF/A-1b files generated by QPrinter/QPdfWriter)."
+  },
+  {
+   "id": "qt-psl-data",
+   "name": "The Public Suffix List",
+   "license": "MPL-2.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Network",
+   "usage": "Used in Qt Network to avoid setting \"supercookies\" in the cookie jar supported by Qt (by the QNetworkCookieJar class)."
+  },
+  {
+   "id": "qt-libtiff",
+   "name": "TIFF Software Distribution (libtiff)",
+   "license": "libtiff",
+   "group": "Inside Qt",
+   "used_in": "Qt Image Formats",
+   "usage": "Used in the qtiff image plugin if no system libtiff is found."
+  },
+  {
+   "id": "qt-tinycbor",
+   "name": "TinyCBOR",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used for QCborStreamReader and QCborStreamWriter."
+  },
+  {
+   "id": "qt-tlexpected",
+   "name": "tl::expected",
+   "license": "CC0-1.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Available as a private type in all Qt modules"
+  },
+  {
+   "id": "qt-unicode-character-database",
+   "name": "Unicode Character Database (UCD)",
+   "license": "Unicode-3.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Qt Core uses data obtained from UCD files for working with characters and strings."
+  },
+  {
+   "id": "qt-unicode-cldr",
+   "name": "Unicode Common Locale Data Repository (CLDR)",
+   "license": "Unicode-3.0",
+   "group": "Inside Qt",
+   "used_in": "Qt Core",
+   "usage": "Used in Qt Core (QTimeZone, QLocale)."
+  },
+  {
+   "id": "qt-vulkan-xml-spec",
+   "name": "Vulkan API Registry",
+   "license": "Apache-2.0 OR MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used to dynamically generate the sources for the QVulkan(Device)Functions classes."
+  },
+  {
+   "id": "qt-vulkanmemoryallocator",
+   "name": "Vulkan Memory Allocator",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Memory management for the Vulkan backend of QRhi."
+  },
+  {
+   "id": "qt-webgradients",
+   "name": "WebGradients",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in Qt GUI to provide presets for QGradient."
+  },
+  {
+   "id": "qt-libwebp",
+   "name": "WebP (libwebp)",
+   "license": "BSD-3-Clause",
+   "group": "Inside Qt",
+   "used_in": "Qt Image Formats",
+   "usage": "Used in the qwebp image plugin if no system libwebp is found."
+  },
+  {
+   "id": "qt-wintab",
+   "name": "Wintab API",
+   "license": "LicenseRef-Lcs-Telegraphics",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in the Qt platform plugin for Windows. Configure with -no-feature-tabletevent to avoid."
+  },
+  {
+   "id": "qt-xserverhelper",
+   "name": "X Server helper",
+   "license": "X11 AND HPND",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in Qt GUI (QRegion)."
+  },
+  {
+   "id": "qt-xcb-xinput",
+   "name": "XCB-XInput",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt GUI",
+   "usage": "Used in XCB platform plugin if xcb-xinput was not present on the system during Qt configuration or -bundled-xcb-xinput switch was used. To force using xcb-xinput from the system, pass -no-bundled-xcb-xinput."
+  },
+  {
+   "id": "qt-xsvg",
+   "name": "XSVG",
+   "license": "HPND-sell-variant",
+   "group": "Inside Qt",
+   "used_in": "Qt SVG",
+   "usage": "Used in the Qt SVG library."
+  },
+  {
+   "id": "python-incorporated-software",
+   "name": "Software Incorporated in Python",
+   "license": "Various",
+   "group": "Inside Python",
+   "used_in": "Python 3.12.10",
+   "usage": "Code from other projects in Python's interpreter and standard library, from Python's own license documentation."
+  }
+ ]
+}

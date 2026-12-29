@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.13: everything below is implemented and tested on Windows against
+State at v0.1.14: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Demo Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -298,19 +298,27 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     Gui, Network, OpenGL, Svg, Widgets and their plugins); pywin32 is kept
     out by chpresence.spec, so every bundled component is in licenses.py;
     the git history holds no token, e-mail address, Application ID or PC
-    name; nothing was copied from other presence tools. Open, and the
-    maintainer's to decide:
+    name; nothing was copied from other presence tools. What it raised,
+    and what the maintainer decided:
       1. Clone Hero's EULA bars reverse engineering "any part of the
          Application". songcache.bin and scoredata.bin are read through
-         layouts worked out from the files themselves. The .srb songs are
-         never decrypted: keep it that way.
-      2. Discord's brand guidelines list imitating the app's look and feel
-         as a don't (the preview cards and README images do), and bar its
-         marks in a product name (the repository's name has one).
-      3. Setup tells users to name their Discord application "Clone Hero".
-         Discord's Developer Policy bars impersonating other applications.
-      4. Notices for the third-party code inside Qt's libraries are linked
-         from the README and licenses.py, not shipped.
+         layouts worked out from the files themselves. Accepted: the game's
+         binary isn't touched. The .srb songs are never decrypted: keep it
+         that way.
+      2. Setup tells users to name their Discord application "Clone Hero",
+         and Discord's Developer Policy bars impersonating other
+         applications. Accepted: the card only shows while Clone Hero runs,
+         so it relays what Discord's own game detection would say.
+      3. Discord's brand guidelines bar its marks in a product name, so the
+         repository became CH_Presence (it was CH_Discord_Rich_Presence).
+         They also list imitating the app's look and feel as a don't; the
+         preview cards stay as they are.
+      4. Notices for the code inside Qt and Python now ship: LICENSES/
+         third_party/, written by tools/third_party_notices.py from Qt's
+         qt_attribution.json files and Python's Doc/license.rst, and shown
+         in the Open-Source Licenses dialog under "Inside Qt" and "Inside
+         Python". Run the tool again when the PySide6 or Python version of
+         the builds changes.
   - Window frame (ui/frameless.py, Windows): the window is frameless to Qt
     but keeps a normal window's styles, so Windows still rounds, shadows,
     snaps and animates it. Rules that keep that working: maximise only

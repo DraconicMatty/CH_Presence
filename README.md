@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.13-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.14-success)](#)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -49,7 +49,7 @@ Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you de
 ## Download
 
 Get the build for your platform from
-[Releases](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/releases).
+[Releases](https://github.com/DraconicMatty/CH_Presence/releases).
 Python isn't needed.
 
 The builds aren't code-signed:
@@ -181,8 +181,11 @@ with full texts in [`LICENSES/`](LICENSES) and in the app under
 
 Qt is used unmodified and loaded as separate libraries, so you can rebuild the
 app against your own Qt.
-[Qt source](https://download.qt.io/official_releases/QtForPython/) ·
-[Licenses used in Qt](https://doc.qt.io/qt-6/licenses-used-in-qt.html)
+[Qt source](https://download.qt.io/official_releases/QtForPython/)
+
+Qt and Python contain other projects' code, such as FreeType, libpng and
+PCRE2. Their notices are in [`LICENSES/third_party/`](LICENSES/third_party)
+and in the same dialog.
 
 ### Icons and Album Covers
 
@@ -194,7 +197,7 @@ servers at run time. Album covers are found through
 and none are included in this repository or the builds. As of December 2026 we
 found no Clone Hero terms that prohibit linking to its icons. Rights holders
 who want something changed can
-[open an issue](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/issues).
+[open an issue](https://github.com/DraconicMatty/CH_Presence/issues).
 
 Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz or the
 Cover Art Archive.

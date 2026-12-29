@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chpresence import REPO_URL, __version__, autostart, chdata, localart, logfile, presence, samples
+from chpresence import REPO_URL, __version__, autostart, chdata, licenses, localart, logfile, presence, samples
 from chpresence.config import Config
 from chpresence.ui.frameless import CUSTOM_CHROME, HT_CAPTION, HT_CLIENT, HT_MAX_BUTTON, WindowButton
 from chpresence.ui.licenses_dialog import LicensesDialog
@@ -401,12 +401,34 @@ try:
     dialog = LicensesDialog(win)
     dialog.show()
     pump(0.4)
-    eq(dialog.list.count(), 6, "six entries: the app and five components")
+    notices = licenses.bundled_notices()
+    headings = [row for row in range(dialog.list.count()) if not dialog.list.item(row).flags() & Qt.ItemIsSelectable]
+    check(len(notices) > 40, f"notices for the code inside Qt and Python are bundled ({len(notices)})")
+    eq(dialog.list.count(), 6 + len(notices) + len(headings), "the app, five components, then every notice under its group")
+    eq([dialog.list.itemWidget(dialog.list.item(row)).text() for row in headings], ["Inside Qt", "Inside Python"],
+       "the notices are grouped")
+    unreadable = []
     for row in range(dialog.list.count()):
+        if row in headings:
+            continue
         dialog.list.setCurrentRow(row)
-        pump(0.05)
+        pump(0.05 if row < 6 else 0.0)
         body = dialog.text.toPlainText()
-        check(len(body) > 500 and "wasn't found" not in body, f"{dialog.name.text()}: license text loads ({len(body):,} chars)")
+        if row < 6:
+            check(len(body) > 500 and "wasn't found" not in body,
+                  f"{dialog.name.text()}: license text loads ({len(body):,} chars)")
+        elif len(body) < 200 or "wasn't found" in body or not dialog.note.text():
+            unreadable.append(dialog.name.text())
+    eq(unreadable, [], f"all {len(notices)} notices show their text and where the code is used")
+    shown = {notice.name for notice in notices}
+    for name in ("Freetype 2", "LibPNG", "PCRE2", "The Public Suffix List", "Software Incorporated in Python"):
+        check(name in shown, f"listed: {name}")
+    dialog.list.setCurrentRow(1)
+    before = dialog.name.text()
+    dialog._show(headings[0])
+    eq(dialog.name.text(), before, "a group heading isn't an entry")
+    dialog.list.setCurrentRow(headings[0] + 1)
+    pump(0.2)
     shot(dialog, "49_licenses")
     if CUSTOM_CHROME:
         eq([b.kind for b in dialog.findChildren(WindowButton)], ["close"], "the dialog has its own close button")

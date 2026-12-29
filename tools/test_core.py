@@ -865,6 +865,28 @@ def config_v9_hovers():
 
 
 @test
+def third_party_notices_ship():
+    from chpresence import REPO_URL, licenses
+    eq(REPO_URL, "https://github.com/DraconicMatty/CH_Presence", "the repository's name has no Discord mark in it")
+    notices = licenses.bundled_notices()
+    assert len(notices) > 40, len(notices)
+    eq({notice.group for notice in notices}, {"Inside Qt", "Inside Python"})
+    names = {notice.name for notice in notices}
+    for name in ("Freetype 2", "LibPNG", "LibJPEG-turbo", "PCRE2", "HarfBuzz-NG", "The Public Suffix List",
+                 "Data Compression Library (zlib)", "Software Incorporated in Python"):
+        assert name in names, name
+    eq(len({notice.path for notice in notices}), len(notices), "one file each")
+    for notice in notices:
+        assert notice.license_id and notice.note.endswith("."), notice
+        with open(notice.path, encoding="utf-8") as f:
+            text = f.read()
+        assert len(text) > 200 and "(no license text given)" not in text, notice.name
+        assert text.startswith(notice.name), notice.name
+    with open(os.path.join(licenses.licenses_dir(), "third_party", "index.json"), encoding="utf-8") as f:
+        eq(sorted(json.load(f)["versions"]), ["python", "qt"], "the index says which versions the notices are for")
+
+
+@test
 def log_paths_hide_the_home_folder():
     from chpresence import logfile
     home = os.path.expanduser("~")

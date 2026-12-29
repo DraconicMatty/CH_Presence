@@ -1,5 +1,6 @@
-"""The Open-Source Licenses dialog (About page): CH Presence's own MIT license
-plus the license of every component bundled in the standalone builds."""
+"""The Open-Source Licenses dialog (About page): CH Presence's own MIT license,
+the license of every component bundled in the standalone builds, and the
+notices for other projects' code inside Qt and Python."""
 from __future__ import annotations
 
 import os
@@ -30,6 +31,12 @@ def _linkify(text: str) -> str:
     return _URL.sub(lambda m: link(m.group(0)), text)
 
 
+def _short_id(license_id: str) -> str:
+    """A license identifier without SPDX's "LicenseRef-" prefix for licenses
+    it has no name for."""
+    return license_id.replace("LicenseRef-", "")
+
+
 class _Entry(QWidget):
     """A list row: the component's name over its license identifier."""
 
@@ -48,6 +55,15 @@ class _Entry(QWidget):
         lay.addWidget(kind)
 
 
+class _GroupHeading(QLabel):
+    """A list row that only names the entries under it."""
+
+    def __init__(self, text: str, parent=None):
+        super().__init__(text, parent)
+        self.setObjectName("Section")
+        self.setContentsMargins(12, 6, 12, 6)
+
+
 class LicensesDialog(FramelessMixin, QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -56,11 +72,18 @@ class LicensesDialog(FramelessMixin, QDialog):
         self.resize(940, 640)
         self.setMinimumSize(720, 460)
 
-        # (name, license id, path to the text, note)
-        self._entries: list[tuple[str, str, str, str]] = [
+        # One per list row: (name, license id, path to the text, note), or a
+        # group's name for a heading row.
+        self._entries: list[tuple[str, str, str, str] | str] = [
             (APP_NAME, "MIT", licenses.project_license_path(), "This app.")]
         for name, license_id, filename, note in licenses.THIRD_PARTY:
             self._entries.append((name, license_id, os.path.join(licenses.licenses_dir(), filename), note))
+        group = ""
+        for notice in licenses.bundled_notices():
+            if notice.group != group:
+                group = notice.group
+                self._entries.append(group)
+            self._entries.append((notice.name, notice.license_id, notice.path, notice.note))
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -81,11 +104,16 @@ class LicensesDialog(FramelessMixin, QDialog):
         self.list.setFixedWidth(280)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         row_width = self.list.width() - 10          # inside the list's border and padding
-        for name, license_id, _path, _note in self._entries:
-            row = _Entry(name, license_id)
+        for entry in self._entries:
             item = QListWidgetItem(self.list)
-            # Wrapped labels only report their true height for a known width.
-            item.setSizeHint(QSize(row_width, row.layout().heightForWidth(row_width)))
+            if isinstance(entry, str):
+                row = _GroupHeading(entry)
+                item.setFlags(Qt.NoItemFlags)           # not selectable: arrow keys step over it
+                item.setSizeHint(QSize(row_width, row.sizeHint().height() + 8))
+            else:
+                row = _Entry(entry[0], _short_id(entry[1]))
+                # Wrapped labels only report their true height for a known width.
+                item.setSizeHint(QSize(row_width, row.layout().heightForWidth(row_width)))
             self.list.setItemWidget(item, row)
         body.addWidget(self.list)
 
@@ -130,11 +158,11 @@ class LicensesDialog(FramelessMixin, QDialog):
         self.list.setCurrentRow(0)
 
     def _show(self, row: int) -> None:
-        if row < 0:
+        if row < 0 or isinstance(self._entries[row], str):
             return
         name, license_id, path, note = self._entries[row]
         self.name.setText(name)
-        self.pill.setText(license_id)
+        self.pill.setText(_short_id(license_id))
         self.note.setText(_linkify(note))
         try:
             with open(path, encoding="utf-8", errors="replace") as f:

@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.20: everything below is implemented and tested on Windows against
+State at v0.1.21: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Demo Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -341,7 +341,11 @@ How the Formats Were Learned
     third_party_notices.py; run it again when the builds' PySide6 or Python
     version changes, and keep release.yml's pins in step).
   - Discord: the user creates and names their own application ("Clone
-    Hero"), and the card shows only while Clone Hero runs. The repository's
+    Hero"), and the card shows only while Clone Hero runs. Demo Mode is the
+    exception, with no game running, so its Status Line is always "CH
+    Presence Test" (samples.DEMO_NAME; Engine._poll_test), whatever the
+    user chose. If Discord has refused a custom name this session, a demo
+    falls back to the application's name like any other card. The repository's
     name carries no Discord mark. The preview cards are drawn to match what
     Discord shows, so a design can be checked before it is live.
   - Window frame (ui/frameless.py, Windows): the window is frameless to Qt

@@ -22,6 +22,7 @@ from chpresence import REPO_URL, __version__, autostart, chdata, licenses, local
 from chpresence.config import Config
 from chpresence.ui.frameless import CUSTOM_CHROME, HT_CAPTION, HT_CLIENT, HT_MAX_BUTTON, WindowButton
 from chpresence.ui.licenses_dialog import LicensesDialog
+from chpresence.ui.theme import C
 
 st = Stage(start_ch=True)
 tray = st.launch()
@@ -96,12 +97,19 @@ try:
     win.test_len.setCurrentIndex(win.test_len.findData("30"))
     box(win, "Show Results After a Song")
     cfg.set("results", dict(cfg.get("results"), seconds=5))
+    cfg.set("song", dict(cfg.get("song"), name="{song} by {artist}"))       # a Status Line of the user's own
+    cfg.set("menu", dict(cfg.get("menu"), name="Clone Hero: In Menus"))
     eng.settings_changed()
+    notes = [w.text() for w in win.findChildren(QLabel) if "CH Presence Test" in w.text()]
+    check(len(notes) == 1 and "In demo mode, the status line will always show" in notes[0]
+          and "to comply with Discord ToS." in notes[0] and C["bad"] in notes[0],
+          "a red note under Start Demo says what the status line will read", str(notes))
     click(win.test_btn)
     t0 = time.time()
     ok = st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song ("), 8)
     check(ok, "starts with browsing", str(st.last_activity()))
     eq(st.last_activity().get("details"), "Choosing Song (5 Plays This Session)", "browsing: mid-session count")
+    eq(st.last_activity().get("name"), "CH Presence Test", "a demo's status line is CH Presence Test, not the chosen text")
     eq(win.test_btn.text(), "Stop Demo", "button turns into Stop Demo")
     check(not win.test_song.isEnabled() and not win.test_inst.isEnabled(), "pickers locked while running")
     check(win.test_status.text().startswith("In menus"), "status text counts down", win.test_status.text())
@@ -115,6 +123,9 @@ try:
     a = st.last_activity()
     eq(a["timestamps"]["end"] - a["timestamps"]["start"], 30_000, "30 Seconds length")
     eq(a.get("state"), "Expert · Pro Drums · 2x Kick", "the chosen part")
+    eq(a.get("name"), samples.DEMO_NAME, "in the song too")
+    eq(win.status_lines["song"].text(), "Status Line: Playing Revenge by Adrenalized",
+       "the sample cards keep showing the chosen Status Line")
     eq(a["assets"]["large_image"], samples.BUILTIN_ART["Revenge"], "built-in cover")
     pump(1.2)
     check(win.test_status.text().startswith("Playing Revenge"), "status text shows progress", win.test_status.text())
@@ -137,6 +148,10 @@ try:
     ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 15)
     check(ok, "ends by itself and returns to the real state", str(st.last_activity()))
     check(eng.test is None, "test cleared")
+    eq(st.last_activity().get("name"), "Clone Hero: In Menus", "after the demo the chosen Status Line is back")
+    cfg.set("song", dict(cfg.get("song"), name=""))
+    cfg.set("menu", dict(cfg.get("menu"), name=""))
+    eng.settings_changed()
     pump(0.6)
     eq(win.test_btn.text(), "Start Demo", "button back to Start Demo")
     check(win.test_song.isEnabled(), "pickers unlocked")

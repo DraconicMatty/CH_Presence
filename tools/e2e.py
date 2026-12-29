@@ -132,14 +132,17 @@ def main() -> int:
         a = wait_activity(mock, lambda a: a and (a.get("details") or "").startswith(("Choosing Song", "Revenge")),
                           what="demo: in menus or song")
         log("demo", a["details"], "|", a.get("state"))
+        assert a.get("name") == samples.DEMO_NAME, a        # a demo is named as one, not as Clone Hero
         a = wait_activity(mock, lambda a: a and a.get("details") == "Revenge – Adrenalized" and "timestamps" in a,
                           what="demo: song")
         assert a["timestamps"]["end"] - a["timestamps"]["start"] == 6_000, a["timestamps"]
         assert a["state"] == "Expert · Pro Drums · 2x Kick", a["state"]
         assert a["assets"]["large_image"] == samples.BUILTIN_ART["Revenge"], "built-in cover, no lookup"
+        assert a.get("name") == samples.DEMO_NAME, a
         log("demo", "song:", a["state"])
         a = wait_activity(mock, lambda a: a and "100%" in (a.get("state") or ""), what="demo: results")
         assert a["state"] == "Result: 100% (Expert · Pro Drums · 2x Kick)", a["state"]
+        assert a.get("name") == samples.DEMO_NAME, a
         log("demo", "results:", a["state"])
         wait_activity(mock, lambda a: a is None, timeout=30, what="demo ends by itself")
         assert eng.test is None

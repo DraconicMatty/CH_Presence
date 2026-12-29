@@ -269,6 +269,8 @@ class Engine(QObject):
         extras = run.extras(self._cover_for(run.song), self.index.count if self.index else 0)
         # Starting a demo is a deliberate "show this on Discord", so it ignores Pause.
         settings = dict(self.cfg.data, paused=False)
+        for phase in ("song", "results", "menu"):       # and it is named as a demo: samples.DEMO_NAME
+            settings[phase] = dict(settings[phase], name=samples.DEMO_NAME)
         self._publish(settings, run.tracker.s, extras, now, changed, force)
 
     # ------------------------------------------------------------------ lookups

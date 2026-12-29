@@ -1,6 +1,7 @@
-"""UI tests, part 3: Test Mode, Clone Hero page, Discord page, General, About, licenses, restart, layouts."""
+"""UI tests, part 3: Demo Mode, Clone Hero page, Discord page, General, About, licenses, restart, layouts."""
 import http.server
 import json
+import logging
 import os
 import threading
 import time
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chpresence import REPO_URL, __version__, autostart, chdata, localart, presence, samples
+from chpresence import REPO_URL, __version__, autostart, chdata, localart, logfile, presence, samples
 from chpresence.config import Config
 from chpresence.ui.frameless import CUSTOM_CHROME, HT_CAPTION, HT_CLIENT, HT_MAX_BUTTON, WindowButton
 from chpresence.ui.licenses_dialog import LicensesDialog
@@ -50,7 +51,7 @@ try:
     st.sent(lambda a: a and a.get("details") == "Choosing Song", 15)
 
     # ------------------------------------------------------------------
-    section("Test Mode: the pickers")
+    section("Demo Mode: the pickers")
     win.show_page("Status")
     pump(0.5)
     eq(win.test_song.count(), 18, "18 built-in songs")
@@ -70,15 +71,15 @@ try:
         eq(mods, [""] + chdata.modifier_choices(inst), f"{win.test_inst.currentText()}: its own modifiers")
         eq(win.test_mod.itemText(0), "No Modifier", "first choice is No Modifier") if i == 0 else None
         eq(cfg.get("test.instrument"), inst, "choice saved") if i == 0 else None
-    # the previews follow the Test Mode part
+    # the previews follow the Demo Mode part
     win.test_inst.setCurrentIndex(win.test_inst.findData("Guitar"))
     win.test_diff.setCurrentIndex(win.test_diff.findData("Hard"))
     win.test_mod.setCurrentIndex(win.test_mod.findData("AllStrums"))
     win.test_song.setCurrentIndex(win.test_song.findData("Old Climb"))
     pump(0.3)
     a = win.cards["song"].activity
-    eq(a.get("details"), "Old Climb – Coma Hole", "previews use the Test Mode song")
-    eq(a.get("state"), "Hard · Lead Guitar · All Strums", "previews use the Test Mode part")
+    eq(a.get("details"), "Old Climb – Coma Hole", "previews use the Demo Mode song")
+    eq(a.get("state"), "Hard · Lead Guitar · All Strums", "previews use the Demo Mode part")
     eq(a["assets"].get("small_image"), chdata.instrument_icon("Guitar"), "previews use that instrument's badge")
     shot(win, "40_test_mode_guitar")
     # switching to drums drops a guitar-only modifier
@@ -89,7 +90,7 @@ try:
     win.test_mod.setCurrentIndex(win.test_mod.findData("DoubleKick"))
     win.test_diff.setCurrentIndex(win.test_diff.findData("Expert"))
 
-    section("Test Mode: a run on Discord")
+    section("Demo Mode: a run on Discord")
     samples.TEST_MENU_SECONDS = 3.0
     win.test_song.setCurrentIndex(win.test_song.findData("Revenge"))
     win.test_len.setCurrentIndex(win.test_len.findData("30"))
@@ -101,13 +102,13 @@ try:
     ok = st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song ("), 8)
     check(ok, "starts with browsing", str(st.last_activity()))
     eq(st.last_activity().get("details"), "Choosing Song (5 Plays This Session)", "browsing: mid-session count")
-    eq(win.test_btn.text(), "Stop Test", "button turns into Stop Test")
+    eq(win.test_btn.text(), "Stop Demo", "button turns into Stop Demo")
     check(not win.test_song.isEnabled() and not win.test_inst.isEnabled(), "pickers locked while running")
-    check(win.test_status.text().startswith("Browsing"), "status text counts down", win.test_status.text())
-    check(tray.act_stop_test.isVisible(), "tray menu gains Stop Test")
-    check(win.row_now.detail.text().startswith("Test Mode: "), "Now Sharing row says Test Mode", win.row_now.detail.text())
-    eq(win.row_now.button.text(), "Stop Test", "Now Sharing button stops the test")
-    check(tray.act_now.text().startswith("Test Mode: "), "tray says Test Mode", tray.act_now.text())
+    check(win.test_status.text().startswith("In menus"), "status text counts down", win.test_status.text())
+    check(tray.act_stop_test.isVisible(), "tray menu gains Stop Demo")
+    check(win.row_now.detail.text().startswith("Demo Mode: "), "Now Sharing row says Demo Mode", win.row_now.detail.text())
+    eq(win.row_now.button.text(), "Stop Demo", "Now Sharing button stops the test")
+    check(tray.act_now.text().startswith("Demo Mode: "), "tray says Demo Mode", tray.act_now.text())
     shot(win, "41_test_browsing")
     ok = st.sent(lambda a: a and a.get("details") == "Revenge – Adrenalized" and "timestamps" in a, 10)
     check(ok, "then the song", str(st.last_activity()))
@@ -137,33 +138,33 @@ try:
     check(ok, "ends by itself and returns to the real state", str(st.last_activity()))
     check(eng.test is None, "test cleared")
     pump(0.6)
-    eq(win.test_btn.text(), "Start Test", "button back to Start Test")
+    eq(win.test_btn.text(), "Start Demo", "button back to Start Demo")
     check(win.test_song.isEnabled(), "pickers unlocked")
     eq(win.test_status.text(), "", "status text cleared")
-    check(not tray.act_stop_test.isVisible(), "tray Stop Test hidden again")
+    check(not tray.act_stop_test.isVisible(), "tray Stop Demo hidden again")
     check(tray.act_pause.isEnabled(), "tray Pause Sharing available again")
     note(f"whole run took {time.time() - t0:.0f}s")
 
-    section("Test Mode: stopping early, three ways")
+    section("Demo Mode: stopping early, three ways")
     click(win.test_btn)
     st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song ("), 8)
     click(win.test_btn)
     ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 8)
-    check(ok and eng.test is None, "Stop Test button")
+    check(ok and eng.test is None, "Stop Demo button")
     click(win.test_btn)
     st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song ("), 8)
     tray.act_stop_test.trigger()
     ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 8)
-    check(ok and eng.test is None, "tray Stop Test")
+    check(ok and eng.test is None, "tray Stop Demo")
     click(win.test_btn)
     st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song ("), 8)
     pump(0.6)
     click(win.row_now.button)
     ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 8)
-    check(ok and eng.test is None, "Now Sharing row's Stop Test")
+    check(ok and eng.test is None, "Now Sharing row's Stop Demo")
     check(not cfg.get("paused"), "that button didn't pause sharing instead")
 
-    section("Test Mode: every song and instrument on the timeline (no Discord)")
+    section("Demo Mode: every song and instrument on the timeline (no Discord)")
     bad = 0
     for song in samples.BUILTIN_SONGS:
         for inst in chdata.INSTRUMENT_CHOICES:
@@ -244,6 +245,15 @@ try:
     section("Discord page: instrument badges")
     win.show_page("Discord")
     pump(0.3)
+    labels = [w.text() for w in win.findChildren(QLabel)]
+    check(any(text.startswith("CH Presence requires you to create a Discord application for it to bind to. A Discord")
+              and text.endswith("About tab is the only official source for this program.") for text in labels),
+          "the caution opens and closes as written")
+    for title in ("1. Create Your Discord Application", "2. Use Instrument Badges (Optional)",
+                  "3. Use Local Album Art Instead of MusicBrainz Lookup (Experimental)"):
+        check(title in labels, f"section: {title}")
+    check("Specify which profile to watch when playing local co-op." in labels, "Clone Hero page: the profile hint")
+    check("Found automatically while Clone Hero runs." not in labels, "Clone Hero page: the folder hint is gone")
     target = os.path.join(st.tmp, "packs")
     os.makedirs(target)
     st.dialog_dir = target
@@ -349,10 +359,20 @@ try:
     click(start, QPoint(10, start.height() // 2))
     check(not os.path.exists(autostart.entry_path()), "unticking removes it")
     launch = box(win, "Open Settings on Launch")
-    check(not launch.isChecked(), "off by default")
-    launch.setChecked(True)
-    eq(cfg.get("start_hidden"), False, "Open Settings on Launch saves")
+    check(launch.isChecked(), "on by default")
     launch.setChecked(False)
+    eq(cfg.get("start_hidden"), True, "Open Settings on Launch saves")
+    launch.setChecked(True)
+    write_log = box(win, "Write Log File")
+    check(write_log.isChecked(), "Write Log File is on by default")
+    log_path = logfile.path()
+    logging.getLogger("chpresence.ui_test").warning("log switch: on")
+    check("log switch: on" in chdata.read_text(log_path), "the log is written while it's on")
+    write_log.setChecked(False)
+    eq(cfg.get("log_file"), False, "Write Log File saves")
+    logging.getLogger("chpresence.ui_test").warning("log switch: off")
+    check("log switch: off" not in chdata.read_text(log_path), "and nothing is written once it's off")
+    write_log.setChecked(True)
     st.opened.clear()
     click(button(win, "Open Settings Folder"))
     click(button(win, "Open Log"))
@@ -372,6 +392,10 @@ try:
     check(f"Version {__version__}" in texts, "version shown")
     check("MIT License" in texts and "Copyright (c)" in texts, "MIT license text and copyright shown")
     check("made with AI coding assistance" in texts, "AI disclosure shown")
+    check("musicbrainz.org" in texts and "coverartarchive.org" in texts and "CC0" in texts,
+          "MusicBrainz and the Cover Art Archive are credited, with links")
+    check("to MusicBrainz, and Discord loads the cover from the Cover Art Archive" in texts, "privacy names both services")
+    check("Clone Hero, Discord, MusicBrainz or the Cover Art Archive" in texts, "so does the trademark line")
     shot(win, "48_about")
     dialog = LicensesDialog(win)
     dialog.show()
@@ -479,7 +503,7 @@ try:
     eq(again.get("status_display"), "details", "Status Line")
     eq(again.get("activity_type"), "listening", "activity type")
     eq(again.get("menu.details"), "Browsing Song Library", "a card line")
-    eq(again.get("test.song"), "Revenge", "Test Mode song")
+    eq(again.get("test.song"), "Revenge", "Demo Mode song")
     eq(again.get("results.seconds"), 60, "results time")
     check(again.get("settings_version") == cfg.get("settings_version"), "settings version")
 finally:

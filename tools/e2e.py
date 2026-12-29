@@ -117,7 +117,7 @@ def main() -> int:
         assert heard, "resuming with Clone Hero closed didn't notify the UI"
         log("pause", "UI notified with Clone Hero closed")
 
-        # Test Mode: no Clone Hero running; a short scripted run of a built-in song.
+        # Demo Mode: no Clone Hero running; a short scripted run of a built-in song.
         samples.TEST_MENU_SECONDS = 2.0
         samples.TEST_LENGTHS.append(("6", "6 Seconds", 6_000))
         eng.start_test("Revenge", "ProDrums", "Expert", ["DoubleKick"], "6")

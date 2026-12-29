@@ -48,22 +48,22 @@ try:
     check(listening.property("selected") and not win.type_cards["playing"].property("selected"), "selection highlight moves")
     check(win.status_combo.itemText(0).startswith("App Name: “Listening to Clone Hero"), "Status Line labels follow",
           win.status_combo.itemText(0))
-    eq(win.status_lines["song"].text(), "Status Line: Listening to Clone Hero", "status under the sample card")
+    eq(win.status_lines["song"].text(), "Status (Top) Line: Listening to Clone Hero", "status under the sample card")
     shot(win, "20_card_listening")
     click(win.type_cards["playing"].radio, QPoint(8, 8))
     eq(cfg.get("activity_type"), "playing", "clicking the Playing radio selects it")
 
     # ------------------------------------------------------------------
     section("status line")
-    want = {0: (None, "Status Line: Playing Clone Hero"), 1: (2, "Status Line: Playing Saurian King – Shadow of Intent"),
-            2: (1, "Status Line: Playing Expert · Pro Drums · 2x Kick")}
+    want = {0: (None, "Status (Top) Line: Playing Clone Hero"), 1: (2, "Status (Top) Line: Playing Saurian King – Shadow of Intent"),
+            2: (1, "Status (Top) Line: Playing Expert · Pro Drums · 2x Kick")}
     for index, (kind, text) in want.items():
         win.status_combo.setCurrentIndex(index)
         pump(0.1)
         eq(act(win, "song").get("status_display_type"), kind, f"choice {index}: status_display_type")
         eq(win.status_lines["song"].text(), text, f"choice {index}: sample status text")
-    eq(win.status_lines["menu"].text(), "Status Line: Playing Expert · Pro Drums · 2x Kick", "browsing sample status")
-    eq(win.status_lines["results"].text(), "Status Line: Playing Result: 96.4% (Expert · Pro Drums · 2x Kick)", "results sample status")
+    eq(win.status_lines["menu"].text(), "Status (Top) Line: Playing Expert · Pro Drums · 2x Kick", "browsing sample status")
+    eq(win.status_lines["results"].text(), "Status (Top) Line: Playing Result: 96.4% (Expert · Pro Drums · 2x Kick)", "results sample status")
     win.status_combo.setCurrentIndex(0)
 
     # ------------------------------------------------------------------
@@ -257,7 +257,8 @@ try:
 
     # ------------------------------------------------------------------
     section("phase tabs and their switches")
-    for index, (label, phase) in enumerate((("In a Song", "song"), ("Results Screen", "results"), ("Browsing", "menu"))):
+    for index, (label, phase) in enumerate((("Playing a Song", "song"), ("Results Screen", "results"), ("In Menus", "menu"))):
+        eq(win.phase_group.button(index).text(), label, f"tab {index + 1} is named {label}")
         click(win.phase_group.button(index))
         eq(win.phase_stack.currentIndex(), index, f"{label} tab shows its lines")
         shot(win, f"27_phase_{phase}")
@@ -276,11 +277,11 @@ try:
     show_results.setChecked(True)
     check(keep.isEnabled() and win.preset_combo("results.details").isEnabled(), "and comes back when switched on")
     win.show_phase("menu")
-    browsing = box(win, "Show Card While Browsing")
+    browsing = box(win, "Show When In Menus")
     browsing.setChecked(False)
     pump(0.1)
     eq(act(win, "menu"), None, "browsing off: no card")
-    eq(win.cards["menu"].empty_text, "Browsing isn't shared.", "browsing off: sample says so")
+    eq(win.cards["menu"].empty_text, "Menus aren't shared.", "browsing off: sample says so")
     eq(win.status_lines["menu"].text(), "", "browsing off: no status text")
     shot(win, "29_browsing_off")
     browsing.setChecked(True)
@@ -304,7 +305,7 @@ try:
     b1.setChecked(True)
     pump(0.15)
     buttons = act(win, "song").get("buttons")
-    eq(buttons, [{"label": "Find on YouTube", "url": "https://www.youtube.com/results?search_query=Shadow+of+Intent+Saurian+King"}],
+    eq(buttons, [{"label": "Find on YouTube", "url": "https://www.youtube.com/results?search_query=Shadow%20of%20Intent+Saurian%20King"}],
        "button 1 with its default label and link")
     check(win.cards["song"].sizeHint().height() == h0 + 40, "preview card grows for the button")
     check("buttons" not in act(win, "menu"), "no buttons while browsing")
@@ -314,13 +315,17 @@ try:
     eq(label2.maxLength(), 32, "label limited to Discord's 32 characters")
     b2.setChecked(True)
     pump(0.1)
+    eq(act(win, "song")["buttons"][1],
+       {"label": "Find on Spotify", "url": "https://open.spotify.com/search/Shadow%20of%20Intent%20Saurian%20King"},
+       "button 2 with its default label and link")
+    type_into(label2, "")
     eq(len(act(win, "song").get("buttons")), 1, "button 2 without a label isn't sent")
     type_into(label2, "Chart by {charter}")
     type_into(url2, "example.com/{song}")
     eq(len(act(win, "song").get("buttons")), 1, "button 2 without https:// isn't sent")
     type_into(url2, "https://example.com/?q={song} {artist}")
     eq(act(win, "song")["buttons"][1],
-       {"label": "Chart by Clone Hero Charting Te…", "url": "https://example.com/?q=Saurian+King%20Shadow+of+Intent"},
+       {"label": "Chart by Clone Hero Charting Te…", "url": "https://example.com/?q=Saurian%20King%20Shadow%20of%20Intent"},
        "button 2: fields filled in, label cut to 32 characters, typed space encoded")
     shot(win, "31_buttons")
     b1.setChecked(False)

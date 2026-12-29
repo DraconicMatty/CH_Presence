@@ -4,13 +4,13 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.10-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.11-success)](#)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
 [![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
-<img src="images/presence_cards.png" width="780" alt="Four example Discord cards: playing a song with a timer, the same song with a progress bar, a results screen, and browsing the song library">
+<img src="images/presence_cards.png" width="780" alt="Four example Discord cards: playing a song with a timer, the same song with a progress bar, a results screen, and the menus">
 
 </div>
 
@@ -22,7 +22,7 @@ Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you de
 - **Your Part and Scores.** Instrument, difficulty, modifiers, saved best and results.
 - **Your Design.** Ready-made choices for every line, or build your own from 39 fields.
 - **Live Preview.** See the card as Discord draws it.
-- **Test Mode.** Try your card on Discord without Clone Hero running.
+- **Demo Mode.** Try your card on Discord without Clone Hero running.
 - **Set and Forget.** Runs in the tray and clears your status when the game closes.
 - **Read-Only.** No mods, no memory reading.
 
@@ -30,9 +30,9 @@ Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you de
 
 ## Screenshots
 
-| Status and Test Mode | Card: Type and Style |
+| Status and Demo Mode | Card: Type and Style |
 |---|---|
-| ![Status page with Test Mode and the preview cards](images/status.png) | ![Card page with the Playing and Listening choices](images/card.png) |
+| ![Status page with Demo Mode and the preview cards](images/status.png) | ![Card page with the Playing and Listening choices](images/card.png) |
 | **Card: Text** | **Discord Setup** |
 | ![Card page text section with a dropdown for each line](images/card_text.png) | ![Discord page with the Application ID and setup steps](images/discord.png) |
 | **Clone Hero** | **About** |
@@ -66,20 +66,23 @@ Windows is the tested platform. macOS and Linux builds are untested.
 ## Getting Started
 
 > [!IMPORTANT]
+> CH Presence requires you to create a Discord application for it to bind to.
 > A Discord application belongs to your account, and Discord holds you
 > responsible for how it's used. Any program you give its ID to can put text,
 > images and links on your profile in its name. Only do this with software
 > you trust, and never share a Client Secret or Bot Token: those let others
 > act as your application.
 >
-> Get CH Presence only from this repository's
-> [Releases](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/releases),
-> or build it from source.
+> Always download software from trusted sources. This GitHub repository is the
+> only official source for this program.
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications),
    create an application named **Clone Hero** and copy its **Application ID**.
 2. Run CH Presence and paste the ID on the **Discord** page.
 3. In Clone Hero, turn on **Export Current Song** (Streamer Settings).
+4. With Clone Hero closed, click **Use Enhanced Format** on the **Clone Hero**
+   page. Album, Year and Length rely on it: without it they are only filled
+   for songs found in your song library.
 
 Right-click the tray icon for **Settings**, **Pause Sharing** and **Quit**.
 
@@ -131,6 +134,8 @@ experimental option on the Discord page shows covers from your song folders.
 - Clone Hero's files are only read. `settings.ini` changes only when you click
   a button, and the original is backed up.
 - Album art lookups send the artist, song title and album to MusicBrainz.
+- A log file is written next to the settings. Turn it off on the **General**
+  page.
 - Settings are stored in `CHPresence_settings.json`, next to the app when that
   folder can be written to.
 
@@ -180,11 +185,13 @@ app against your own Qt.
 
 The Clone Hero icon and source icons on the card are loaded from Clone Hero's
 servers at run time. Album covers are found through
-[MusicBrainz](https://musicbrainz.org) and loaded from the
+[MusicBrainz](https://musicbrainz.org), whose core data is released under
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/), and loaded from the
 [Cover Art Archive](https://coverartarchive.org). They belong to their owners,
 and none are included in this repository or the builds. As of December 2026 we
 found no Clone Hero terms that prohibit linking to its icons. Rights holders
 who want something changed can
 [open an issue](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/issues).
 
-Not affiliated with or endorsed by Clone Hero or Discord.
+Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz or the
+Cover Art Archive.

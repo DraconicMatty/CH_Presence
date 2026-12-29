@@ -193,7 +193,7 @@ def main() -> int:
              presence.build_activity(dict(cfg.data, activity_type="listening"), eng.tracker.s, eng.extras, now)),
             ("Results Screen", presence.build_activity(cfg.data, *samples.sample(
                 "results", now, art_url=fake_cover("ExileLord", "Coalescence"), library=2_500), now)),
-            ("Browsing", presence.build_activity(cfg.data, *samples.sample("menu", now, library=2_500), now)),
+            ("In Menus", presence.build_activity(cfg.data, *samples.sample("menu", now, library=2_500), now)),
         ):
             c = PreviewCard(win.images)
             c.set_activity(act)

@@ -16,7 +16,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from . import chdata, localart, presence, samples, scoredata, songcache
+from . import chdata, localart, logfile, presence, samples, scoredata, songcache
 from .artwork import ArtworkFinder
 from .config import Config, state_dir
 from .discord_ipc import PresenceWorker, valid_client_id
@@ -46,7 +46,7 @@ class Engine(QObject):
         super().__init__(parent)
         self.cfg = cfg
         self.tracker = Tracker(results_seconds=self._results_seconds())
-        self.test: samples.TestRun | None = None      # Test Mode run, when active
+        self.test: samples.TestRun | None = None      # Demo Mode run, when active
         self.pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="chp")
         self.art = ArtworkFinder(os.path.join(state_dir(), "artwork_cache.json"))
         self.art_urls: dict[str, str | None] = {}
@@ -113,6 +113,7 @@ class Engine(QObject):
 
     def settings_changed(self) -> None:
         """Called by the UI after any setting change: re-push immediately."""
+        logfile.enable(bool(self.cfg.get("log_file", True)))
         self.tracker.results_seconds = self._results_seconds()
         self.worker.set_client_id(self._client_id())
         hook = (self.cfg.get("local_art") or {}).get("webhook_url", "")
@@ -230,7 +231,7 @@ class Engine(QObject):
             self.worker.set_activity(activity)
             self.changed.emit()
 
-    # ------------------------------------------------------------------ Test Mode
+    # ------------------------------------------------------------------ Demo Mode
     def start_test(self, title: str, instrument: str, difficulty: str, modifiers: list[str],
                    length_key: str) -> None:
         """Play a scripted run of a built-in song through the real pipeline
@@ -310,7 +311,8 @@ class Engine(QObject):
 
     def _cover_for(self, song: chdata.SongInfo) -> str:
         """Cover URL for the big image: the song folder's album art via the
-        user's webhook when that's set up, else the online lookup."""
+        user's webhook when that's set up. The online lookup is for songs
+        with no cover in their folder, or whose cover couldn't be posted."""
         if self.cfg.get("large_image", "album") != "album":
             return ""
         la = self.cfg.get("local_art") or {}
@@ -321,6 +323,8 @@ class Engine(QObject):
                 url = self._local_art_for(path, hook)
                 if url:
                     return url
+                if path in self._local_pending:
+                    return ""               # being posted: no online lookup in the meantime
         return self._art_for(song) or ""
 
     def _local_art_for(self, path: str, hook: str) -> str | None:

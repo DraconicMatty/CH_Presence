@@ -72,13 +72,13 @@ MODIFIER_NAMES = {
     "nofretghosting": "No Ghosting", "gamepadmode": "Gamepad Mode",
 }
 DIFFICULTIES = ["Expert", "Hard", "Medium", "Easy"]
-# Parts you can pick for a fixed part or Test Mode. Left out of CH's enum:
+# Parts you can pick for a fixed part or Demo Mode. Left out of CH's enum:
 # Vocals (not playable in Clone Hero) and the 6-fret rhythm and co-op parts
 # (rare; a real result with one still shows by name).
 INSTRUMENT_CHOICES = ["ProDrums", "Drums", "Guitar", "Bass", "Rhythm", "GuitarCoop",
                       "Keys", "SixFret", "SixFretBass"]
 DRUM_INSTRUMENTS = ("Drums", "ProDrums")
-# Modifiers offered with a fixed part / in Test Mode (scorestats enum names),
+# Modifiers offered with a fixed part / in Demo Mode (scorestats enum names),
 # from the manual's Drums and Guitar lists. Keys and 6-fret charts are played
 # on a guitar, so they get the guitar list. Auto Strum is left out: it stops
 # scores being saved, so a "100% run" with it isn't a thing.

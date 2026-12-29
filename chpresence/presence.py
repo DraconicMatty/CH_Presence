@@ -70,7 +70,7 @@ class Tracker:
         """At startup: remember the existing scorestats as history (for the
         part you played last and {last_song}) without showing it as a
         fresh result. `session` = (pid, songs already finished) picks up a
-        session part-way through (Test Mode's pretend session)."""
+        session part-way through (Demo Mode's pretend session)."""
         self._stats_seen = stats_mtime
         if stats is not None:
             self.s.last = stats

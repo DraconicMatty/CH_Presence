@@ -27,7 +27,7 @@ from . import APP_ID
 from .presets import LAST_PLAYED, PART
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
-SETTINGS_VERSION = 7
+SETTINGS_VERSION = 8
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
 # optional groups, " · " lists) is in the templates module docstring.
@@ -58,7 +58,7 @@ DEFAULTS: dict = {
     },
     "results": {
         "enabled": True,
-        "seconds": 60,
+        "seconds": 30,
         "details": "{song} – {artist}",
         "state": "Result: [{accuracy} ({difficulty} · {instrument} · {modifiers})]",
         "small_text": "[{accuracy}][ · {stars}]",
@@ -83,7 +83,7 @@ DEFAULTS: dict = {
     "buttons": [
         {"enabled": False, "label": "Find on YouTube",
          "url": "https://www.youtube.com/results?search_query={artist}+{song}"},
-        {"enabled": False, "label": "", "url": ""},
+        {"enabled": False, "label": "Find on Spotify", "url": "https://open.spotify.com/search/{artist}%20{song}"},
     ],
     # Instrument/difficulty can't be read live (CH only reports them when a song
     # ends), so: "last" = whatever you played last, "fixed" = always the values
@@ -96,9 +96,10 @@ DEFAULTS: dict = {
     "profile_name": "",             # whose scorestats entry to follow; "" = first local human
     "ch_data_dir": "",              # override; "" = auto-detect
     "last_ch_exe": "",              # remembered so setup checks work while CH is closed
-    "start_hidden": True,           # launch to the tray without opening the window
+    "start_hidden": False,          # launch to the tray without opening the window (a login launch always does)
+    "log_file": True,               # write CHPresence.log next to the settings
     "paused": False,
-    # Test Mode: last choices (Status page). length = full | 60 | 30 (seconds);
+    # Demo Mode: last choices (Status page). length = full | 60 | 30 (seconds);
     # modifier = one of chdata.modifier_choices(instrument) or "". The preview
     # cards use this song and part too.
     "test": {
@@ -167,6 +168,14 @@ _V5_UPGRADES: dict[str, dict[str, str]] = dict.fromkeys(
     ("song.large_text", "results.state", "results.small_text", "menu.details", "menu.state", "menu.large_text"),
     _TITLE_CASE_V5)
 
+# v7 -> v8: the Last Played hover as first written by hand, without its
+# brackets, becomes the preset (same text; it hides until a song is played).
+_V8_UPGRADES: dict[str, dict[str, str]] = {
+    "menu.large_text": {
+        "Last Played: {last_song} · {last_accuracy} ({difficulty} · {instrument} · {modifiers})": LAST_PLAYED},
+}
+_BUTTON_2_V7 = {"enabled": False, "label": "", "url": ""}
+
 # v5 -> v6: "Song – Artist" top lines and the Last Played hover.
 _V6_UPGRADES: dict[str, dict[str, str]] = {
     "song.details": {"{song}": "{song} – {artist}"},
@@ -227,7 +236,7 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
-# v7: Test Mode stopped offering the built-in songs that have no album cover
+# v7: Demo Mode stopped offering the built-in songs that have no album cover
 # at the Cover Art Archive. A saved choice of one moves to the default.
 _V7_REMOVED_TEST_SONGS = (
     "Coalescence & Segmentation",
@@ -324,13 +333,15 @@ class Config:
         if version < 2 and self.data.get("live_refresh_seconds") == 15:      # the v1 default
             self.data["live_refresh_seconds"] = 5
         for introduced, upgrades in ((3, _V3_UPGRADES), (4, _V4_UPGRADES), (5, _V5_UPGRADES),
-                                    (6, _V6_UPGRADES)):
+                                    (6, _V6_UPGRADES), (8, _V8_UPGRADES)):
             if version < introduced:
                 self._upgrade_text(upgrades)
         if version < 4:
             self._migrate_modifier_ticks()
         if version < 7 and self.get("test.song") in _V7_REMOVED_TEST_SONGS:
             self.set("test.song", DEFAULTS["test"]["song"])
+        if version < 8:
+            self._migrate_v8_defaults()
         self.data["settings_version"] = SETTINGS_VERSION
 
     def _upgrade_text(self, upgrades: dict[str, dict[str, str]]) -> None:
@@ -338,6 +349,18 @@ class Config:
             replacement = table.get(self.get(key))
             if replacement is not None:
                 self.set(key, replacement)
+
+    def _migrate_v8_defaults(self) -> None:
+        """v8: results stay up 30 seconds, the window opens on launch and
+        Button 2 has a Spotify search ready. Only values still at the old
+        default move."""
+        if self.get("results.seconds") == 60:
+            self.set("results.seconds", 30)
+        if self.data.get("start_hidden") is True:
+            self.data["start_hidden"] = False
+        buttons = self.data.get("buttons")
+        if isinstance(buttons, list) and len(buttons) > 1 and buttons[1] == _BUTTON_2_V7:
+            buttons[1] = copy.deepcopy(DEFAULTS["buttons"][1])
 
     def _migrate_modifier_ticks(self) -> None:
         """v4: the drums-only "2x Kick" ticks became a modifier choice per part."""

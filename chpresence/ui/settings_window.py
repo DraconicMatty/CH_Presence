@@ -52,6 +52,7 @@ from .. import (
     icons,
     licenses,
     localart,
+    logfile,
     presence,
     presets,
     samples,
@@ -77,13 +78,15 @@ from .widgets import (
 )
 
 DEV_PORTAL = "https://discord.com/developers/applications"
+MUSICBRAINZ = "https://musicbrainz.org"
+COVER_ART_ARCHIVE = "https://coverartarchive.org"
 MODIFIER_TIP = "One of Clone Hero's song modifiers for this instrument"
 TYPING_PAUSE_MS = 600           # a typed ID or URL is applied once typing stops this long
 PAGE_TOP = 8 if CUSTOM_CHROME else 24   # space above a page's title; our own caption strip adds the rest
 LOGO_SIZE = 64
 
 # (label, phase) for the Card page's text tabs and the preview captions.
-PHASES = (("In a Song", "song"), ("Results Screen", "results"), ("Browsing", "menu"))
+PHASES = (("Playing a Song", "song"), ("Results Screen", "results"), ("In Menus", "menu"))
 
 
 def _steps(items: list[str]) -> QLabel:
@@ -320,29 +323,31 @@ class SettingsWindow(FramelessMixin, QWidget):
         self.row_ch.button.clicked.connect(self._choose_ch_folder)
         self.row_export = StatusRow("Export Current Song")
         self.row_export.button.clicked.connect(self._enable_export)
+        self.row_enhanced = StatusRow("Enhanced Format")
+        self.row_enhanced.button.clicked.connect(lambda: self._set_format(chdata.ENHANCED_EXPORT_FORMAT))
         self.row_cache = StatusRow("Song Library")
         self.row_scores = StatusRow("Saved Scores")
         self.row_now = StatusRow("Now Sharing")
         self.row_now.button.clicked.connect(self._toggle_pause)
         lay.addWidget(self._test_card())
         lay.addSpacing(6)
-        for row in (self.row_discord, self.row_ch, self.row_export, self.row_cache, self.row_scores,
-                    self.row_now):
+        for row in (self.row_discord, self.row_ch, self.row_export, self.row_enhanced, self.row_cache,
+                    self.row_scores, self.row_now):
             lay.addWidget(row)
         lay.addStretch(1)
         return page
 
     def _test_card(self) -> QWidget:
-        """Test Mode: run a built-in song through the real pipeline, no Clone Hero needed."""
+        """Demo Mode: run a built-in song through the real pipeline, no Clone Hero needed."""
         box = QFrame()
         box.setObjectName("Card")
         lay = QVBoxLayout(box)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(10)
-        title = QLabel("Test Mode")
+        title = QLabel("Demo Mode")
         title.setObjectName("CardTitle")
         lay.addWidget(title)
-        lay.addWidget(hint("Plays a built-in song on your Discord card without Clone Hero."))
+        lay.addWidget(hint("Send example rich presence data to Discord without running Clone Hero."))
 
         saved = self.cfg.get("test") or {}
         songs = [(f"{song.song} · {song.artist} ({presence.fmt_length(song.length_ms)})", song.song)
@@ -370,7 +375,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         grid.setColumnStretch(4, 1)
         lay.addLayout(grid)
 
-        self.test_btn = QPushButton("Start Test")
+        self.test_btn = QPushButton("Start Demo")
         self.test_btn.setObjectName("Primary")
         self.test_btn.clicked.connect(self._toggle_test)
         self.test_status = QLabel("")
@@ -417,11 +422,11 @@ class SettingsWindow(FramelessMixin, QWidget):
                               self.test_len.currentData())
 
     def _update_test_ui(self) -> None:
-        """The Test Mode card and the Now Sharing row. While a test runs this
+        """The Demo Mode card and the Now Sharing row. While a demo runs this
         is called twice a second, so the countdowns tick."""
         engine = self.engine
         running = engine.test is not None
-        self.test_btn.setText("Stop Test" if running else "Start Test")
+        self.test_btn.setText("Stop Demo" if running else "Start Demo")
         for combo in self._test_inputs():
             combo.setEnabled(not running)
         if not running:
@@ -497,7 +502,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         form = _form()
         self.status_combo = self._combo("status_display", [("", "name"), ("", "details"), ("", "state")])
         self._relabel_status_combo()
-        form.addRow("Status Line", self.status_combo)
+        form.addRow("Status (Top) Line", self.status_combo)
         large = self._combo("large_image", [
             ("Album Art", "album"),
             ("Source Icon", "source"),
@@ -536,12 +541,12 @@ class SettingsWindow(FramelessMixin, QWidget):
             form.addRow("", switch)
             form.addRow("Keep Results", self._spin("results.seconds", 5, 600, " Seconds"))
         if phase == "menu":
-            switch = self._check("menu.enabled", "Show Card While Browsing")
+            switch = self._check("menu.enabled", "Show When In Menus")
             form.addRow("", switch)
             form.addRow("", self._check("menu.show_elapsed", "Show Session Timer"))
             form.addRow("", self._check("menu.show_logo", "Show Clone Hero Icon"))
-        self._preset_row(form, "Top Line", f"{phase}.details")
-        self._preset_row(form, "Second Line", f"{phase}.state")
+        self._preset_row(form, "Second Line", f"{phase}.details")
+        self._preset_row(form, "Third Line", f"{phase}.state")
         if phase in ("song", "menu"):
             self._preset_row(form, "Big Image Hover", f"{phase}.large_text")
         if phase in ("song", "results"):
@@ -659,10 +664,10 @@ class SettingsWindow(FramelessMixin, QWidget):
         return grid
 
     def _relabel_status_combo(self, activity: dict | None = None) -> None:
-        """Each Status Line choice shows what it reads for the sample song.
-        Discord offers exactly these three: the app's name or one of the
-        card's two lines."""
-        names = ("App Name", "Top Line", "Second Line")
+        """Each Status (Top) Line choice shows what it reads for the sample
+        song. Discord offers exactly these three: the app's name or one of
+        the two lines under it on the card."""
+        names = ("App Name", "Second Line", "Third Line")
         for index, (name, kind) in enumerate(zip(names, (0, 2, 1), strict=True)):
             text = status_line(dict(activity, status_display_type=kind)) if activity else ""
             label = f"{name}: \u201c{text}\u201d" if text else name
@@ -687,15 +692,16 @@ class SettingsWindow(FramelessMixin, QWidget):
         self.ch_dir_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         choose = QPushButton("Choose…")
         choose.clicked.connect(self._choose_ch_folder)
-        detect = QPushButton("Auto-Detect")
-        detect.clicked.connect(lambda: self._set("ch_data_dir", ""))
+        # Only for a folder chosen by hand: detection is automatic otherwise.
+        self.btn_detect = QPushButton("Auto-Detect")
+        self.btn_detect.setToolTip("Forget the folder you chose and find Clone Hero's automatically")
+        self.btn_detect.clicked.connect(lambda: self._set("ch_data_dir", ""))
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addWidget(self.ch_dir_label, 1)
         row.addWidget(choose)
-        row.addWidget(detect)
+        row.addWidget(self.btn_detect)
         lay.addLayout(row)
-        lay.addWidget(hint("Found automatically while Clone Hero runs."))
 
         lay.addWidget(section("Export Current Song"))
         self.export_label = QLabel()
@@ -719,7 +725,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         form = _form()
         form.addRow("Your Profile", self._line("profile_name", "First Local Player"))
         lay.addLayout(form)
-        lay.addWidget(hint("Whose results to show."))
+        lay.addWidget(hint("Specify which profile to watch when playing local co-op."))
         lay.addStretch(1)
         return page
 
@@ -770,10 +776,13 @@ class SettingsWindow(FramelessMixin, QWidget):
         # README.md carries the same caution under Getting Started.
         lay.addWidget(notice(
             "Before You Start",
-            "A Discord application belongs to your account, and Discord holds you responsible for how "
-            "it's used. Any program you give its ID to can put text, images and links on your profile in "
-            "its name. Only do this with software you trust, and never share a Client Secret or Bot "
-            "Token: those let others act as your application."))
+            "CH Presence requires you to create a Discord application for it to bind to. A Discord "
+            "application belongs to your account, and Discord holds you responsible for how it's used. "
+            "Any program you give its ID to can put text, images and links on your profile in its name. "
+            "Only do this with software you trust, and never share a Client Secret or Bot Token: those "
+            "let others act as your application.<br><br>"
+            "Always download software from trusted sources. The GitHub repository linked on the About "
+            "tab is the only official source for this program."))
         lay.addSpacing(4)
         form = _form()
         # Waits for a pause in typing, so Discord never sees a half-typed ID.
@@ -804,7 +813,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addLayout(_button_row(portal))
 
     def _badges_section(self, lay: QVBoxLayout) -> None:
-        lay.addWidget(section("2. Instrument Badges (Optional)"))
+        lay.addWidget(section("2. Use Instrument Badges (Optional)"))
         lay.addWidget(_steps([
             "Click <b>Save Badges…</b> below.",
             "In the Developer Portal, open <b>Rich Presence → Art Assets</b>.",
@@ -817,8 +826,9 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addWidget(self._check("use_art_assets", "Show Instrument Badges"))
 
     def _local_art_section(self, lay: QVBoxLayout) -> None:
-        lay.addWidget(section("3. Local Album Art (Experimental)"))
-        lay.addWidget(hint("Posts each song's cover to a private channel you own, so Discord can show it."))
+        lay.addWidget(section("3. Use Local Album Art Instead of MusicBrainz Lookup (Experimental)"))
+        lay.addWidget(hint("Posts each song's cover to a private channel you own, so Discord can show it. "
+                           "Songs with no cover in their folder are still looked up."))
         lay.addWidget(_steps([
             "In a server you own, open a channel's settings: <b>Integrations → Webhooks → New Webhook</b>.",
             "Click <b>Copy Webhook URL</b> and paste it below.",
@@ -887,7 +897,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         self.autostart.setChecked(autostart.is_enabled())
         self.autostart.toggled.connect(self._toggle_autostart)
         open_window = QCheckBox("Open Settings on Launch")
-        open_window.setChecked(not self.cfg.get("start_hidden", True))
+        open_window.setChecked(not self.cfg.get("start_hidden", False))
         open_window.toggled.connect(lambda on: self._set("start_hidden", not on))
         lay.addWidget(self.autostart)
         lay.addWidget(open_window)
@@ -900,8 +910,8 @@ class SettingsWindow(FramelessMixin, QWidget):
         folder = QPushButton("Open Settings Folder")
         folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(state_dir())))
         log_file = QPushButton("Open Log")
-        log_file.clicked.connect(lambda: QDesktopServices.openUrl(
-            QUrl.fromLocalFile(os.path.join(state_dir(), "CHPresence.log"))))
+        log_file.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(logfile.path())))
+        lay.addWidget(self._check("log_file", "Write Log File"))
         lay.addLayout(_button_row(folder, log_file))
         lay.addWidget(hint(html.escape(self.cfg.path)))
         lay.addStretch(1)
@@ -955,13 +965,19 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addWidget(section("AI Disclosure"))
         lay.addWidget(hint(licenses.AI_DISCLOSURE))
 
+        lay.addWidget(section("Album Art"))
+        lay.addWidget(hint(f"Found through {link(MUSICBRAINZ, 'MusicBrainz')}, whose core data is released under "
+                           f"CC0, and loaded from the {link(COVER_ART_ARCHIVE, 'Cover Art Archive')}. Covers "
+                           "belong to their artists and labels."))
+
         lay.addWidget(section("Privacy"))
         lay.addWidget(hint("Clone Hero's files are only read; settings.ini changes only when you click a "
                            "button. Album art lookups send the artist, song title and album to "
-                           "MusicBrainz."))
+                           "MusicBrainz, and Discord loads the cover from the Cover Art Archive."))
 
         lay.addWidget(section("Trademarks"))
-        lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero or Discord."))
+        lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz or the Cover "
+                           "Art Archive. Their names and logos belong to their owners."))
         lay.addStretch(1)
         return page
 
@@ -991,7 +1007,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         heading = QLabel("Preview")
         heading.setObjectName("PageTitle")
         lay.addWidget(heading)
-        lay.addWidget(hint("Samples use your Test Mode song."))
+        lay.addWidget(hint("See examples of what Discord will show."))
         self.images = ImageCache(self)
         self.cards: dict[str, PreviewCard] = {}
         self.status_lines: dict[str, ElidedLabel] = {}
@@ -1028,21 +1044,21 @@ class SettingsWindow(FramelessMixin, QWidget):
         states = self._sample_states(now)
         for phase, (state, extras) in states.items():
             card = self.cards[phase]
-            card.empty_text = {"menu": "Browsing isn't shared.",
+            card.empty_text = {"menu": "Menus aren't shared.",
                                "results": "Results aren't shared."}.get(phase, "Nothing to show.")
             activity = presence.build_activity(settings, state, extras, now)
             if phase == "results" and not self.cfg.get("results.enabled", True):
                 activity = None                 # the engine skips the results phase entirely
             card.set_activity(activity)
             line = status_line(activity)
-            self.status_lines[phase].setText(f"Status Line: {line}" if line else "")
+            self.status_lines[phase].setText(f"Status (Top) Line: {line}" if line else "")
             if phase == "song":
                 self._relabel_status_combo(activity)
         self._update_examples(settings, states, now)
 
     def _sample_states(self, now: float) -> dict[str, tuple[presence.TrackerState, presence.Extras]]:
         """A sample (state, extras) for each phase, built from the song and
-        part picked for Test Mode."""
+        part picked for Demo Mode."""
         engine = self.engine
         song = self._sample_song()
         art = ""
@@ -1055,11 +1071,11 @@ class SettingsWindow(FramelessMixin, QWidget):
                 for _label, phase in PHASES}
 
     def _sample_song(self) -> chdata.SongInfo:
-        """The previews and "Shows:" examples use the song picked for Test Mode."""
+        """The previews and "Shows:" examples use the song picked for Demo Mode."""
         return samples.builtin_song(self.cfg.get("test.song") or "")
 
     def _sample_part(self) -> tuple[str, str, list[str]]:
-        """...and Test Mode's part, so a guitarist's previews show guitar."""
+        """...and Demo Mode's part, so a guitarist's previews show guitar."""
         instrument = self.cfg.get("test.instrument") or "ProDrums"
         modifier = self.cfg.get("test.modifier") or ""
         return (instrument, self.cfg.get("test.difficulty") or "Expert",
@@ -1084,7 +1100,7 @@ class SettingsWindow(FramelessMixin, QWidget):
     # ---------------------------------------------------------------- status refresh
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        self._refresh_status()          # also restarts the Test Mode countdown if a test is running
+        self._refresh_status()          # also restarts the Demo Mode countdown if a demo is running
 
     def hideEvent(self, event) -> None:
         super().hideEvent(event)
@@ -1134,9 +1150,10 @@ class SettingsWindow(FramelessMixin, QWidget):
                             f"{'Running' if running else 'Not running'}  ·  {engine.data_dir}", "Change…")
             self.ch_dir_label.setText(engine.data_dir)
         else:
-            not_found = "Start Clone Hero or choose its folder."
+            not_found = "Start Clone Hero to detect its folder automatically, or choose it manually."
             self.row_ch.set(C["warn"], not_found, "Choose…")
             self.ch_dir_label.setText(not_found)
+        self.btn_detect.setVisible(bool(self.cfg.get("ch_data_dir")))
 
     def _refresh_export_row(self) -> None:
         engine = self.engine
@@ -1150,7 +1167,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         elif export.enabled:
             kind = ("enhanced" if export.fmt == chdata.ENHANCED_EXPORT_FORMAT
                     else "default" if export.fmt == chdata.DEFAULT_EXPORT_FORMAT else "custom")
-            self.row_export.set(C["ok"], f"On ({kind} format).")
+            self.row_export.set(C["ok"], "On.")
             custom = f": <code>{html.escape(export.fmt)}</code>" if kind == "custom" else "."
             self.export_label.setText(f"On ({kind} format){custom}")
         else:
@@ -1164,6 +1181,22 @@ class SettingsWindow(FramelessMixin, QWidget):
         self.btn_default_fmt.setEnabled(editable and export.fmt != chdata.DEFAULT_EXPORT_FORMAT)
         for button in (self.btn_export_on, self.btn_enhanced, self.btn_default_fmt):
             button.setToolTip("Close Clone Hero first" if running else "")
+        self._refresh_enhanced_row(export, can_edit, running)
+
+    def _refresh_enhanced_row(self, export: chdata.ExportSettings, can_edit: bool, running: bool) -> None:
+        """Whether Clone Hero's export carries album, year and length itself.
+        Without them the app relies on finding the song in the song library."""
+        if not export.found:
+            self.row_enhanced.set(C["faint"], "Waiting for Clone Hero's folder.")
+        elif not export.enabled:
+            self.row_enhanced.set(C["faint"], "Export Current Song is off.")
+        elif export.fmt == chdata.ENHANCED_EXPORT_FORMAT:
+            self.row_enhanced.set(C["ok"], "On.")
+        elif all(token in export.fmt for token in ("%b", "%y", "%l")):
+            self.row_enhanced.set(C["ok"], "Custom format with album, year and length.")
+        else:
+            self.row_enhanced.set(C["warn"], "Off. Album, year and length can be missing.", "Turn On",
+                                  "Close Clone Hero first" if running else "", can_edit)
 
     def _refresh_data_rows(self) -> None:
         engine = self.engine
@@ -1186,7 +1219,7 @@ class SettingsWindow(FramelessMixin, QWidget):
             self.pause_box.setChecked(paused)
             self.pause_box.blockSignals(False)
         if engine.test is not None:
-            self.row_now.set(C["accent"], f"Test Mode: {engine.test.label(time.time())}.", "Stop Test")
+            self.row_now.set(C["accent"], f"Demo Mode: {engine.test.label(time.time())}.", "Stop Demo")
         elif paused:
             self.row_now.set(C["warn"], "Sharing is paused.", "Resume")
         elif state.phase == "song" and state.song:
@@ -1194,15 +1227,15 @@ class SettingsWindow(FramelessMixin, QWidget):
         elif state.phase == "results" and state.result:
             self.row_now.set(C["ok"], f"Results for {state.result.song}.", "Pause")
         elif state.phase == "menu" and not self.cfg.get("menu.enabled", True):
-            self.row_now.set(C["faint"], "Browsing isn't shared.", "Pause")
+            self.row_now.set(C["faint"], "Menus aren't shared.", "Pause")
         elif state.phase == "menu":
-            self.row_now.set(C["accent"], "Browsing songs.", "Pause")
+            self.row_now.set(C["accent"], "In the menus.", "Pause")
         else:
             self.row_now.set(C["faint"], "Clone Hero isn't running.", "Pause")
 
     # ---------------------------------------------------------------- actions
     def _toggle_pause(self) -> None:
-        if self.engine.test is not None:       # the button reads "Stop Test" meanwhile
+        if self.engine.test is not None:       # the button reads "Stop Demo" meanwhile
             self.engine.stop_test()
             return
         self.engine.set_paused(not self.cfg.get("paused"))

@@ -148,7 +148,7 @@ def template_optional_groups():
     ctx["instrument"] = "Pro Drums"
     eq(templates.render("{artist}[ · {difficulty} {instrument}]", ctx), "Band · Expert Pro Drums")
     eq(templates.render("{nope} x", ctx), "{nope} x")
-    eq(templates.render("q={artist}+{instrument}", ctx, url=True), "q=Band+Pro+Drums")
+    eq(templates.render("q={artist}+{instrument}", ctx, url=True), "q=Band+Pro%20Drums", "spaces in values become %20")
 
 
 @test
@@ -394,7 +394,7 @@ def test_mode_timeline():
     act = presence.build_activity(c, run.tracker.s, run.extras(), t0 + 1)
     eq(act["details"], "Choosing Song (5 Plays This Session)", "a pretend session part-way through")
     eq(act["state"], "Hard · Drums · 2x Kick")
-    assert "Browsing" in run.label(t0 + 1)
+    assert "In menus" in run.label(t0 + 1)
 
     t_song = run.song_start + 10
     run.step(t_song)
@@ -749,7 +749,7 @@ def config_v6_defaults():
         eq(c.get("song.details"), "{song} – {artist}")
         eq(c.get("results.details"), "Finished {song}", "a different choice stays")
         eq(c.get("menu.large_text"), presets.LAST_PLAYED)
-        eq(c.get("test.modifier"), "", "a saved Test Mode part keeps No Modifier")
+        eq(c.get("test.modifier"), "", "a saved Demo Mode part keeps No Modifier")
         eq(c.get("settings_version"), SETTINGS_VERSION)
         eq(DEFAULTS["test"]["modifier"], "DoubleKick")
     finally:
@@ -760,7 +760,7 @@ def config_v6_defaults():
 def builtin_song_covers():
     from chpresence import samples
     eq(len(samples.BUILTIN_ART), 18)
-    eq({s.song for s in samples.BUILTIN_SONGS}, set(samples.BUILTIN_ART), "Test Mode only offers songs with a cover")
+    eq({s.song for s in samples.BUILTIN_SONGS}, set(samples.BUILTIN_ART), "Demo Mode only offers songs with a cover")
     assert all(u.startswith("https://coverartarchive.org/release/") and u.endswith("-500.jpg")
                for u in samples.BUILTIN_ART.values()), "covers come from the Cover Art Archive"
     assert samples.builtin_art("DragonForce", "Troopers of the Stars").startswith("https://")
@@ -770,7 +770,7 @@ def builtin_song_covers():
     eq(samples.builtin_art("APG", "Embrace"), "", "a built-in song with no cover there isn't offered")
     eq(samples.builtin_song("Embrace"), samples.SAMPLE_SONG, "and a saved choice of it falls back")
     from chpresence.config import DEFAULTS
-    eq(DEFAULTS["test"]["song"], samples.SAMPLE_SONG.song, "the fallback is the default Test Mode song")
+    eq(DEFAULTS["test"]["song"], samples.SAMPLE_SONG.song, "the fallback is the default Demo Mode song")
 
 
 @test
@@ -778,7 +778,7 @@ def config_v7_test_songs():
     from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
     d = tempfile.mkdtemp()
     try:
-        for saved, want, why in (("Embrace", "Saurian King", "a song Test Mode no longer offers moves to the default"),
+        for saved, want, why in (("Embrace", "Saurian King", "a song Demo Mode no longer offers moves to the default"),
                                  ("Revenge", "Revenge", "one it still offers stays")):
             p = os.path.join(d, f"{saved}.json")
             with open(p, "w", encoding="utf-8") as f:
@@ -790,6 +790,82 @@ def config_v7_test_songs():
             eq(c.get("settings_version"), SETTINGS_VERSION)
         eq(DEFAULTS["test"]["song"], "Saurian King")
     finally:
+        shutil.rmtree(d)
+
+
+@test
+def config_v8_defaults():
+    from chpresence import presets
+    from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
+    spotify = {"enabled": False, "label": "Find on Spotify", "url": "https://open.spotify.com/search/{artist}%20{song}"}
+    eq(DEFAULTS["buttons"][1], spotify)
+    eq((DEFAULTS["results"]["seconds"], DEFAULTS["start_hidden"], DEFAULTS["log_file"]), (30, False, True))
+    eq(templates.render(spotify["url"], {"artist": "Shadow of Intent", "song": "Saurian King"}, url=True),
+       "https://open.spotify.com/search/Shadow%20of%20Intent%20Saurian%20King", "a search Spotify can read")
+    youtube = {"enabled": True, "label": "Find on YouTube", "url": "https://www.youtube.com/results?search_query={artist}+{song}"}
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "old-defaults.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 7, "results": {"seconds": 60}, "start_hidden": True,
+                       "buttons": [youtube, {"enabled": False, "label": "", "url": ""}],
+                       "menu": {"large_text": "Last Played: {last_song} · {last_accuracy} "
+                                              "({difficulty} · {instrument} · {modifiers})"}}, f)
+        c = Config(p)
+        eq(c.get("results.seconds"), 30, "results at the old default follow the new one")
+        eq(c.get("start_hidden"), False, "so does opening the window on launch")
+        eq(c.get("buttons"), [youtube, spotify], "an untouched Button 2 gets the Spotify search; Button 1 stays")
+        eq(c.get("menu.large_text"), presets.LAST_PLAYED, "the hand-written Last Played line becomes the preset")
+        eq(presets.index_of("menu.large_text", c.get("menu.large_text")), 0, "so the dropdown shows it")
+        eq((c.get("log_file"), c.get("settings_version")), (True, SETTINGS_VERSION))
+
+        p = os.path.join(d, "choices.json")
+        mine = {"enabled": True, "label": "My Site", "url": "https://example.com"}
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 7, "results": {"seconds": 45}, "start_hidden": False, "log_file": False,
+                       "buttons": [youtube, mine], "menu": {"large_text": "Clone Hero"}}, f)
+        c = Config(p)
+        eq((c.get("results.seconds"), c.get("start_hidden"), c.get("log_file")), (45, False, False), "choices stay")
+        eq((c.get("buttons")[1], c.get("menu.large_text")), (mine, "Clone Hero"))
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def log_file_switch():
+    import logging
+
+    from chpresence import logfile
+    real_state_dir = logfile.state_dir
+    d = tempfile.mkdtemp()
+    first, second = os.path.join(d, "a"), os.path.join(d, "b")
+    os.makedirs(first)
+    os.makedirs(second)
+    logger = logging.getLogger("chpresence.test")
+    try:
+        logfile.state_dir = lambda: first
+        log = os.path.join(first, "CHPresence.log")
+        eq(logfile.path(), log)
+        logfile.enable(True)
+        assert not os.path.exists(log), "no file until there is something to write"
+        logger.warning("one")
+        logfile.enable(True)                        # the same answer again changes nothing
+        logger.warning("two")
+        with open(log, encoding="utf-8") as f:
+            text = f.read()
+        assert "one" in text and "two" in text and text.count("\n") == 2, text
+        logfile.enable(False)
+        logger.warning("three")
+        with open(log, encoding="utf-8") as f:
+            eq(f.read(), text, "nothing is written while it's off, and the old file is kept")
+        logfile.state_dir = lambda: second          # settings moved: the log follows
+        logfile.enable(True)
+        logger.warning("four")
+        with open(os.path.join(second, "CHPresence.log"), encoding="utf-8") as f:
+            assert "four" in f.read()
+    finally:
+        logfile.enable(False)
+        logfile.state_dir = real_state_dir
         shutil.rmtree(d)
 
 

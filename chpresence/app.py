@@ -8,7 +8,6 @@ one's Settings window.
 from __future__ import annotations
 
 import logging
-import logging.handlers
 import os
 import sys
 
@@ -17,8 +16,8 @@ from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-from . import APP_ID, APP_NAME, __version__, icons
-from .config import Config, state_dir
+from . import APP_ID, APP_NAME, __version__, icons, logfile
+from .config import Config
 from .engine import Engine
 from .ui import theme
 
@@ -26,12 +25,10 @@ log = logging.getLogger("chpresence")
 
 
 def _setup_logging() -> None:
-    handler = logging.handlers.RotatingFileHandler(
-        os.path.join(state_dir(), "CHPresence.log"), maxBytes=512 * 1024, backupCount=1, encoding="utf-8")
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    """The level, and the console when run from source. The log file is
+    switched on once the settings are read (logfile.enable)."""
     root = logging.getLogger()
     root.setLevel(logging.INFO)
-    root.addHandler(handler)
     if not getattr(sys, "frozen", False):
         root.addHandler(logging.StreamHandler())
 
@@ -47,6 +44,8 @@ class TrayApp:
     def __init__(self, app: QApplication, argv: list[str]):
         self.app = app
         self.cfg = Config()
+        logfile.enable(bool(self.cfg.get("log_file", True)))
+        log.info("%s %s starting", APP_NAME, __version__)
         self.engine = Engine(self.cfg)
         self.window = None
 
@@ -60,7 +59,7 @@ class TrayApp:
         self.act_pause = QAction("Pause Sharing", menu, checkable=True)
         self.act_pause.setChecked(bool(self.cfg.get("paused")))
         self.act_pause.toggled.connect(self.engine.set_paused)
-        self.act_stop_test = QAction("Stop Test", menu)
+        self.act_stop_test = QAction("Stop Demo", menu)
         self.act_stop_test.triggered.connect(self.engine.stop_test)
         self.act_stop_test.setVisible(False)
         act_settings = QAction("Settings…", menu)
@@ -91,7 +90,7 @@ class TrayApp:
             log.warning(self.cfg.load_error.replace("\n", " "))
             QMessageBox.warning(None, APP_NAME, self.cfg.load_error)
         first_run = not self.cfg.get("discord_client_id")
-        show_window = "--show" in argv or ("--tray" not in argv and not self.cfg.get("start_hidden", True))
+        show_window = "--show" in argv or ("--tray" not in argv and not self.cfg.get("start_hidden", False))
         if show_window or first_run or not QSystemTrayIcon.isSystemTrayAvailable():
             self.show_settings("Discord" if first_run else None)
 
@@ -155,12 +154,12 @@ class TrayApp:
             return "Sharing Paused"
         if state.phase == "song" and state.song:
             text = f"{state.song.song} – {state.song.artist}"
-            return f"Test Mode: {text}" if testing else text
+            return f"Demo Mode: {text}" if testing else text
         if state.phase == "results" and state.result:
             text = f"Results: {state.result.song}"
-            return f"Test Mode: {text}" if testing else text
-        text = "Clone Hero: Browsing Songs" if state.phase == "menu" else "Clone Hero Isn't Running"
-        return f"Test Mode: {text}" if testing else text
+            return f"Demo Mode: {text}" if testing else text
+        text = "Clone Hero: In Menus" if state.phase == "menu" else "Clone Hero Isn't Running"
+        return f"Demo Mode: {text}" if testing else text
 
     @staticmethod
     def _icon_state_for(discord: str | None, phase: str, paused: bool) -> str:
@@ -220,7 +219,6 @@ def main(argv: list[str] | None = None) -> int:
     server.listen(key)
 
     _setup_logging()
-    log.info("%s %s starting", APP_NAME, __version__)
     if sys.platform == "win32":
         try:
             import ctypes

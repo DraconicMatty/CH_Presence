@@ -1,8 +1,8 @@
-"""Sample data and Test Mode. Qt-free.
+"""Sample data and Demo Mode. Qt-free.
 
 * `sample()` feeds the settings preview: a song that ships with Clone Hero
-  (the one picked under Test Mode) played by a generic "Player 1".
-* `TestRun` is Test Mode: a scripted session (browsing -> a built-in song ->
+  (the one picked under Demo Mode) played by a generic "Player 1".
+* `TestRun` is Demo Mode: a scripted session (browsing -> a built-in song ->
   a 100% full-combo result) fed through the real Tracker and activity builder,
   so your actual Discord profile shows exactly what a real run would, without
   Clone Hero running. Metadata for the built-in songs is as Clone Hero's own
@@ -72,7 +72,7 @@ BUILTIN_ART: dict[str, str] = {
 }
 
 # The fallback when a song isn't named or isn't in the list (the default Test
-# Mode song); the settings preview passes Test Mode's.
+# Mode song); the settings preview passes Demo Mode's.
 SAMPLE_SONG = next(s for s in BUILTIN_SONGS if s.song == "Saurian King")
 SAMPLE_ELAPSED = 462            # seconds into the sample song, at most 40% of its length
 SAMPLE_PREV_BEST = 388_120
@@ -121,7 +121,7 @@ def sample(phase: str, now: float, art_url: str = "", library: int = 0,
            song: SongInfo | None = None,
            part: tuple[str, str, list[str]] | None = None) -> tuple[TrackerState, Extras]:
     """Preview state for a phase. `part` = (instrument, difficulty, modifiers)
-    the sample player played; the settings window passes Test Mode's part."""
+    the sample player played; the settings window passes Demo Mode's part."""
     song = song or SAMPLE_SONG
     proc = CHProcess(0, "", now - 3725)            # a 1:02:05 session
     ex = Extras(art_url=art_url, source_name=source_name, source_icon_url=source_icon_url,
@@ -138,7 +138,7 @@ def sample(phase: str, now: float, art_url: str = "", library: int = 0,
                         last=r, session_songs=5), ex
 
 
-# ------------------------------------------------------------------ Test Mode
+# ------------------------------------------------------------------ Demo Mode
 
 TEST_LENGTHS: list[tuple[str, str, int | None]] = [   # (key, label, length ms or full)
     ("full", "Full Song", None),
@@ -238,7 +238,7 @@ class TestRun:
 
     def label(self, now: float) -> str:
         if now < self.song_start:
-            return f"Browsing — song starts in {fmt_length((self.song_start - now) * 1000) or '0:00'}"
+            return f"In menus — song starts in {fmt_length((self.song_start - now) * 1000) or '0:00'}"
         if now < self.song_end:
             el = (now - self.song_start) * 1000
             return f"Playing {self.song.song} — {fmt_length(el) or '0:00'} / {fmt_length(self.song.length_ms)}"

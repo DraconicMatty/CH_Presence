@@ -26,7 +26,7 @@ these for the settings window.
 from __future__ import annotations
 
 import re
-from urllib.parse import quote_plus
+from urllib.parse import quote
 
 # (group, field, description) for the settings window's field picker.
 # "live" fields change while you play and are re-sent every few seconds.
@@ -145,7 +145,9 @@ def _value(name: str, ctx: dict[str, str], url: bool) -> str:
     if name not in ctx:
         return "{" + name + "}"         # unknown: shown as typed, so it's noticed
     val = ctx[name] or ""
-    return quote_plus(val) if url and val else val
+    # %20 for spaces, not "+": "+" only means a space in a query string, and a
+    # field can sit in the path (open.spotify.com/search/{artist}).
+    return quote(val, safe="") if url and val else val
 
 
 def _group_drops(node: list, ctx: dict[str, str], url: bool) -> bool:

@@ -8,7 +8,7 @@ checking what reaches Discord and what the window shows:
 
     1  first run, connection states, Status page, a real game flow, the tray
     2  the Card page: every control and preset, the preview pane
-    3  Test Mode, the Clone Hero, Discord, General and About pages, layouts
+    3  Demo Mode, the Clone Hero, Discord, General and About pages, layouts
     4  Discord coming and going, live fields, custom songs, odd settings files
 
 Screenshots of each step are saved to the folder named in CHP_UI_SHOTS (a temp

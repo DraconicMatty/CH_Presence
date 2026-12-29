@@ -2,13 +2,14 @@
 
 * `sample()` feeds the settings preview: a song that ships with Clone Hero
   (the one picked under Demo Mode) played by a generic "Player 1".
-* `TestRun` is Demo Mode: a scripted session (browsing -> a built-in song ->
+* `TestRun` is Demo Mode: a scripted session (in menus -> a built-in song ->
   a 100% full-combo result) fed through the real Tracker and activity builder,
   so your actual Discord profile shows exactly what a real run would, without
   Clone Hero running. Metadata for the built-in songs is as Clone Hero's own
   song cache records it.
-* `BUILTIN_ART`: the built-in songs' album covers. Clone Hero packs its own
-  copies inside encrypted .srb files, so these are the albums' covers at the
+* `BUILTIN_ART`: the built-in songs' album covers. Clone Hero's own copies
+  are inside its .srb song files, which this app never opens, so these are
+  the albums' covers at the
   Cover Art Archive (public addresses Discord can show), found with
   artwork.py's lookup and checked against each release. Built-in songs with
   no cover there are left out of BUILTIN_SONGS.
@@ -26,7 +27,7 @@ def _song(song, artist, album, year, genre, charter, length_ms) -> SongInfo:
                     playlist="Clone Hero", length_ms=length_ms, icon="ch")
 
 
-# Songs that ship with Clone Hero 1.1 and have a cover in BUILTIN_ART. Test
+# Songs that ship with Clone Hero 1.1 and have a cover in BUILTIN_ART. Demo
 # Mode offers these.
 BUILTIN_SONGS: list[SongInfo] = [
     _song("Biology", "Fox Vibes", "Mantra", "2017", "Math Rock", "Inventor, 3-UP, TheGuitarHeroNerd", 196_905),
@@ -71,10 +72,9 @@ BUILTIN_ART: dict[str, str] = {
     "Troopers of the Stars": _COVER.format("854d72fb-dc80-46cf-b297-68840e28cff4/24215606165"),
 }
 
-# The fallback when a song isn't named or isn't in the list (the default Test
+# The fallback when a song isn't named or isn't in the list (the default Demo
 # Mode song); the settings preview passes Demo Mode's.
 SAMPLE_SONG = next(s for s in BUILTIN_SONGS if s.song == "Saurian King")
-SAMPLE_ELAPSED = 462            # seconds into the sample song, at most 40% of its length
 SAMPLE_PREV_BEST = 388_120
 
 
@@ -82,8 +82,7 @@ def _norm(s: str) -> str:
     return "".join(c for c in (s or "").lower() if c.isalnum())
 
 
-_ART_BY_KEY = {(_norm(s.artist), _norm(s.song)): BUILTIN_ART[s.song]
-               for s in BUILTIN_SONGS if s.song in BUILTIN_ART}
+_ART_BY_KEY = {(_norm(s.artist), _norm(s.song)): BUILTIN_ART[s.song] for s in BUILTIN_SONGS}
 
 
 def builtin_art(artist: str, title: str) -> str:
@@ -133,7 +132,7 @@ def sample(phase: str, now: float, art_url: str = "", library: int = 0,
                             result=r, result_time=now - 5, last=r, session_songs=6), ex
     if phase == "menu":
         return TrackerState(phase="menu", proc=proc, last=r, session_songs=6), ex
-    elapsed = min(SAMPLE_ELAPSED, song.length_ms / 1000 * 0.4)
+    elapsed = song.length_ms / 1000 * 0.4            # the sample is 40% through the song
     return TrackerState(phase="song", proc=proc, song=song, song_started=now - elapsed,
                         last=r, session_songs=5), ex
 
@@ -145,8 +144,8 @@ TEST_LENGTHS: list[tuple[str, str, int | None]] = [   # (key, label, length ms o
     ("60", "1 Minute", 60_000),
     ("30", "30 Seconds", 30_000),
 ]
-TEST_MENU_SECONDS = 8.0          # browsing before the song starts
-TEST_SESSION_SONGS = 5           # songs "already played" when a test starts
+TEST_MENU_SECONDS = 8.0          # in the menus before the song starts
+TEST_SESSION_SONGS = 5           # songs "already played" when a demo starts
 
 
 def _player(instrument: str, difficulty: str, modifiers: list[str], score: int, hit: int,
@@ -160,15 +159,11 @@ def _player(instrument: str, difficulty: str, modifiers: list[str], score: int, 
 class TestRun:
     """A scripted session on a timeline starting at t0:
 
-        [t0, song_start)          browsing (a previous song in history)
+        [t0, song_start)          in the menus (a previous song in history)
         [song_start, song_end)    playing the song
         [song_end, end)           results: 100%, full combo, a new best
     """
     song: SongInfo                 # length already shortened if requested
-    full_length_ms: int
-    instrument: str
-    difficulty: str
-    modifiers: list[str]
     t0: float
     results_secs: float
     result: ScoreStats
@@ -179,7 +174,7 @@ class TestRun:
     def __post_init__(self) -> None:
         self.tracker = Tracker(results_seconds=self.results_secs)
         # Clone Hero "open for 30 minutes" (step()'s fake process, pid 0) with
-        # a few songs played, so session counts show while browsing.
+        # a few songs played, so session counts show in the menus.
         self.tracker.prime(self.t0 - 60, self.previous, session=(0, TEST_SESSION_SONGS))
 
     @classmethod
@@ -194,16 +189,15 @@ class TestRun:
         result = ScoreStats(song=song.song, artist=song.artist, charter=song.charter, speed=100,
                             mode="Quickplay", timestamp=f"test-{now:.0f}",
                             players=[_player(instrument, difficulty, modifiers, score, total, total, 7, True)])
-        # "Last played" while browsing: the next built-in song, same part.
-        i = BUILTIN_SONGS.index(base) if base in BUILTIN_SONGS else 0
+        # "Last played" in the menus: the next built-in song, same part.
+        i = BUILTIN_SONGS.index(base)
         prev_song = BUILTIN_SONGS[(i + 1) % len(BUILTIN_SONGS)]
         p_total = max(60, int(prev_song.length_ms / 1000 * 4.4))
         previous = ScoreStats(song=prev_song.song, artist=prev_song.artist, charter=prev_song.charter,
                               speed=100, mode="Quickplay", timestamp=f"test-prev-{now:.0f}",
                               players=[_player(instrument, difficulty, modifiers, p_total * 180,
                                                int(p_total * 0.964), p_total, 5, False)])
-        return cls(song=song, full_length_ms=base.length_ms, instrument=instrument, difficulty=difficulty,
-                   modifiers=list(modifiers), t0=now, results_secs=results_secs, result=result,
+        return cls(song=song, t0=now, results_secs=results_secs, result=result,
                    previous=previous, prev_best=int(score * 0.92))
 
     # timeline -------------------------------------------------------------
@@ -242,4 +236,4 @@ class TestRun:
         if now < self.song_end:
             el = (now - self.song_start) * 1000
             return f"Playing {self.song.song} — {fmt_length(el) or '0:00'} / {fmt_length(self.song.length_ms)}"
-        return f"Results — test ends in {fmt_length(max(0.0, self.end - now) * 1000) or '0:00'}"
+        return f"Results — demo ends in {fmt_length(max(0.0, self.end - now) * 1000) or '0:00'}"

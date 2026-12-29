@@ -8,8 +8,8 @@ not in a public issue.
 
 ## Scope
 
-- **Files.** Writing outside the app's folder, changing a Clone Hero file other
-  than `settings.ini`, or a crafted song or data file the app mishandles.
+- **Files.** Writing files it has no reason to, changing a Clone Hero file
+  other than `settings.ini`, or a crafted song or data file the app mishandles.
 - **Discord IPC.** The local pipe and socket client.
 - **Network.** Album art lookups, preview images and the webhook upload:
   anything that sends more than an artist, song title and album, or exposes

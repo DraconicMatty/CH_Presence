@@ -186,7 +186,7 @@ QRadioButton::indicator:hover {{ border-color: {dim}; }}
 QRadioButton::indicator:checked {{ border-color: {accent}; image: url("{dot}"); }}
 """
 
-_GLYPH_SIZE = 48        # 4x the drawn size, so glyphs stay crisp at any DPI
+_GLYPH_SIZE = 48        # several times the drawn size, so glyphs stay crisp at any DPI
 
 
 def _stroke_pen(colour: str, width: float) -> QPen:

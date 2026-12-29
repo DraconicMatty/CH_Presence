@@ -18,10 +18,10 @@ length + UTF-8):
         string icon; u16 album track; u16 playlist track; 5 bytes;
         u32 song length ms; 8 timestamp; 16 checksum
 
-The walk self-checks: if a record doesn't end where the next path begins we
-stop and keep what parsed, and a file that is cut short (Clone Hero is still
-writing it) or laid out differently gives an empty list. A future format
-change therefore degrades to "no metadata" rather than wrong metadata.
+The walk self-checks: if a record doesn't end where the next path begins, or
+the file ends inside one (Clone Hero is still writing it), we stop and keep
+what parsed; string tables laid out differently give an empty list. A future
+format change therefore degrades to "no metadata" rather than wrong metadata.
 """
 from __future__ import annotations
 
@@ -145,8 +145,8 @@ def _norm(s: str) -> str:
 
 
 class SongIndex:
-    """Lookup by (song, artist, charter), falling back to (song, artist) and
-    then by the chart path CH wrote (if the export format includes %f)."""
+    """Lookup by the chart path CH wrote (if the export format includes %f),
+    then by (song, artist, charter), then by (song, artist)."""
 
     def __init__(self, entries: list[CacheEntry], source: str = "", mtime: float = 0.0):
         self.source = source

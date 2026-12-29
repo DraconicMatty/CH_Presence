@@ -12,8 +12,9 @@ scoredata.bin layout:
 The checksum is the same one songcache.bin and scorestats.json carry, so the
 song you're playing joins straight to its saved records.
 
-Instrument ids: only Pro Drums = 9 is confirmed. Rather than trust guesses for
-the rest, `learn()` calibrates from your own plays: when a song ends,
+Instrument ids: Pro Drums = 9 is confirmed and Drums = 8 is a best guess.
+Rather than guess the rest, `learn()` calibrates from your own plays (and
+corrects a wrong guess the same way): when a song ends,
 scorestats.json says "ProDrums / Expert scored N" and the matching scoredata
 record with score N reveals the id. Learned ids persist in settings.
 
@@ -120,13 +121,15 @@ class ScoreBook:
         """Best saved record for this song + part. None if never saved, or if
         we don't know the instrument's id yet (better blank than wrong)."""
         song = self.song(checksum)
-        if song is None:
-            return None
+        return self.best_of(song.records, instrument, difficulty) if song else None
+
+    def best_of(self, records: list[Record], instrument: str, difficulty: str) -> Record | None:
+        """The best of `records` for this part (see best())."""
         inst = self.ids.get((instrument or "").lower())
         diff = DIFFICULTY_IDS.get((difficulty or "").lower())
         if inst is None or diff is None:
             return None
-        hits = [r for r in song.records if r.instrument == inst and r.difficulty == diff]
+        hits = [r for r in records if r.instrument == inst and r.difficulty == diff]
         return max(hits, key=lambda r: r.score) if hits else None
 
     def learn(self, checksum: str, instrument: str, difficulty: str, score: int) -> int | None:

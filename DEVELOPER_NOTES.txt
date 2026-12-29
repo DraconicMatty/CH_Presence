@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.18: everything below is implemented and tested on Windows against
+State at v0.1.19: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Demo Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -36,7 +36,7 @@ hasn't been automated, so reports from real play are the true test.
     python tools/e2e.py         a fake Clone Hero + the mock Discord + the
                                 real Engine, with scripted file writes
     python tools/test_ui.py     drives the real window and tray with clicks
-                                and typing (tools/ui/part*.py, ~430 checks,
+                                and typing (tools/ui/part*.py, ~460 checks,
                                 ~5 min): every page, control and preset,
                                 Demo Mode, reconnects. Screenshots of each
                                 step go to %CHP_UI_SHOTS% or a temp folder
@@ -49,10 +49,10 @@ hasn't been automated, so reports from real play are the true test.
     python -m ruff check .      lint; must stay clean (settings in ruff.toml)
 
 The tests other than test_core.py are Windows only, and need Discord closed:
-the mock takes Discord's pipe name. tools/staging.py holds what they share (the fake Clone
-Hero, the sandbox for files the app writes, generated artwork);
-tools/fixtures.py writes Clone Hero's binary files; tools/mock_discord.py is
-the pipe.
+the mock takes Discord's pipe name. tools/staging.py holds what they share
+(the fake Clone Hero, the sandbox for files the app writes, generated
+artwork); tools/fixtures.py writes Clone Hero's binary files;
+tools/mock_discord.py is the pipe.
 
 
 --------------------------------------------------------------------------------
@@ -103,14 +103,14 @@ the pipe.
       logfile.py              CHPresence.log on or off (General page's Write
                               Log File; on by default)
       samples.py              preview sample data + Demo Mode (TestRun: a
-                              scripted browsing -> built-in song -> 100% FC
+                              scripted menus -> built-in song -> 100% FC
                               session fed through its own Tracker; Engine
                               swaps it in for real CH polling while active).
                               BUILTIN_SONGS / BUILTIN_ART: the 18 built-in
                               songs with a cover at the Cover Art Archive,
                               and its address. The other ten aren't offered
-                              (CH's own copies are inside encrypted .srb
-                              files: don't try to extract them)
+                              (CH's own copies are inside its .srb song
+                              files, which the app never opens)
       autostart.py            login item: Startup .lnk / LaunchAgent / XDG
       app.py                  tray icon/menu, single instance, logging
       ui/settings_window.py   the window: one method per page (Status, Card,
@@ -132,9 +132,8 @@ UI updates: Engine.changed is the one signal the tray and window listen to.
 _publish() emits it when the Discord activity changes; _announce_state() emits
 it for everything else the UI shows (pause, Clone Hero's folder, export
 settings, the process, Demo Mode). A new piece of engine state shown in the
-UI must be
-added to _announce_state's tuple, or the UI goes stale whenever nothing is
-being shared.
+UI must be added to _announce_state's tuple, or the UI goes stale whenever
+nothing is being shared.
 
 Threading: polling on the GUI thread (cheap stat() calls); songcache/scoredata
 parsing and art lookups in a ThreadPoolExecutor, results back via a Qt signal;
@@ -147,8 +146,16 @@ PeekNamedPipe for non-blocking checks. Don't add a reader thread.
 4. Clone Hero Facts (Verified: Don't "Fix")
 --------------------------------------------------------------------------------
 
-Verified by running Clone Hero v1.1.0.6085 (standalone) and by parsing real
-save files. Details are in the module docstrings.
+Seen by running Clone Hero v1.1.0.6085 (standalone) and by parsing real save
+files. Details are in the module docstrings; how each fact was learned is at
+the end of this section.
+
+What the app reads: currentsong.txt, scorestats.json, settings.ini,
+songcache.bin, scoredata.bin, sources.txt and icons.json, and, only with
+Local Album Art on, album.png / .jpg / .jpeg in a song's folder. What it
+writes: settings.ini, on a button press while Clone Hero is closed (two keys
+under [streamer], after a one-time settings.ini.chpresence.bak). It never
+opens the game's program files, .srb or .sng songs, charts or song.ini.
 
 currentsong.txt
   - Lives in the data folder: the folder holding settings.ini. Standalone
@@ -159,7 +166,7 @@ currentsong.txt
   - Format = [streamer] custom_song_export (default %s%n%a%n%c). Tokens:
     %s song, %a artist, %b album, %c charter, %g genre, %y year, %p playlist,
     %l length in ms, %f chart path (lowercased), %n newline. %v / %x are NOT
-    tokens (printed literally); the wiki only lists eight.
+    tokens (printed literally); the wiki only lists eight (not %l or %f).
   - A file older than the running CH process is a crash leftover: ignore it.
   - mtime = song start; a rewrite with the same content = a restart.
 
@@ -172,17 +179,18 @@ scorestats.json (data folder)
   - There is NO live source for instrument/difficulty/score. That's why
     part_source exists ("last" / "fixed" / "hide").
 
-songcache.bin (Unity data dir: %USERPROFILE%\AppData\LocalLow\srylain Inc_\
-Clone Hero, even for the standalone build)
+songcache.bin (<install>\GameData, or the Unity data dir %USERPROFILE%\
+AppData\LocalLow\srylain Inc_\Clone Hero; both were seen with the standalone
+build, and the newer file is used)
   - Version u32 + 16-byte hash, 7 interned string tables (names, artists,
     albums, genres, years, charters, playlists), then records. Full layout in
     songcache.py; verified on a 15,213-song cache (every record parsed, walk
     ended exactly at EOF, fields matched song.ini).
 
 scoredata.bin (<install>\GameData for the standalone build)
-  - Layout in scoredata.py. Keyed by the same
-    16-byte checksum as songcache records and scorestats.json.
-  - Instrument ids: only ProDrums = 9 confirmed (Drums = 8 likely). Unknown
+  - Layout in scoredata.py. Keyed by the
+    same 16-byte checksum as songcache records and scorestats.json.
+  - Instrument ids: only ProDrums = 9 confirmed (Drums = 8 is a guess). Other
     ids are LEARNED from results (ScoreBook.learn) rather than guessed.
   - No-Fail runs aren't saved here (CH's rule).
 
@@ -196,6 +204,28 @@ exit, so they're useless live.
 
 CH rewrites settings.ini only when its own settings change; editing it while
 CH is closed is safe. Editing while CH runs gets overwritten.
+
+How the Formats Were Learned
+  All of it once, during development (December 2026), on the maintainer's own
+  copy of Clone Hero v1.1.0.6085. The app itself does none of this.
+  - Running the game: where and when currentsong.txt and scorestats.json are
+    written, and what each export token prints (a probe format in a copy's
+    settings.ini).
+  - Reading its data files: songcache.bin's layout was worked out from the
+    file and checked against the song.ini files of a 15,213-song library.
+    scoredata.bin's layout was already known to the author from earlier
+    work.
+  - Listing strings in its program files: the string literals and enum
+    member names in Clone Hero_Data/il2cpp_data/Metadata/global-metadata.dat,
+    and a keyword search of the Unity asset files for the export setting's
+    help text. From those: the export tokens %l and %f, the instrument and
+    modifier names scorestats.json uses, and the icon server's address.
+  - Not done: no disassembly or decompiling of GameAssembly.dll or the exe,
+    no reading of the game's memory, no network capture, and no .srb song
+    file was opened.
+  Clone Hero's EULA bars reverse engineering "any part of the Application".
+  Whether the above is acceptable is for Clone Hero's developers to say.
+  Don't do more of it, and take out whatever they object to.
 
 
 --------------------------------------------------------------------------------
@@ -261,7 +291,7 @@ CH is closed is safe. Editing while CH runs gets overwritten.
   - The text defaults were chosen by testing on a real Discord profile:
     "Song – Artist" second lines, "Choosing Song (N Plays This Session)",
     "[{difficulty} · {instrument} · {modifiers}]" part lines, "Result: 96.4%
-    (…)", a "Last Played: …" hover while browsing (presets.LAST_PLAYED), Demo
+    (…)", a "Last Played: …" hover in the menus (presets.LAST_PLAYED), Demo
     Mode song "Saurian King" on Pro Drums with 2x Kick. part_source defaults to
     "last": a fixed Pro Drums part would mislead guitarists. Results stay up
     30 seconds, Button 2 is a Spotify search (off until ticked), the window
@@ -273,9 +303,9 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     (details), "Third Line" (state), "Big Image Hover". On a Listening card
     the name is in the header and the big image's hover text is drawn as a
     line: "Status Line", "First Line", "Second Line", "Third Line / Big
-    Image Hover". The phases are "Playing a Song",
-    "Results Screen" and "In Menus"; "Demo Mode" is what the code calls test
-    (TestRun, the "test" setting, engine.start_test).
+    Image Hover". The phases are "Playing a Song", "Results Screen" and "In
+    Menus"; "Demo Mode" is what the code calls test (TestRun, the "test"
+    setting, engine.start_test).
   - Button links: field values are encoded with %20 for spaces, never "+",
     because a field can sit in a URL's path (the Spotify search).
   - Version: every change bumps it, in chpresence.__version__, the README
@@ -288,61 +318,39 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     dependencies go in licenses.py + LICENSES/ + the README table.
   - The Clone Hero logo and source icons are NOT in the repo or the builds:
     the card links to https://sources.clonehero.net/icons/<file> (presence.
-    CH_ICON_URL, scoredata.ICON_BASE). Checked 2026-12-28: the icons' GitLab
-    project (clonehero/sources) shows no license, and clonehero.net has only
-    the game's EULA, which doesn't mention the logo or third-party tools. So
-    there is no written permission and nothing found that prohibits it. The
-    decision was to keep linking and say so in the README's Icons section.
-    Keep it that way: never commit those icons, and keep README screenshots
-    on generated art (tools/staging.use_generated_art).
-  - Album covers come from MusicBrainz + the Cover Art Archive, not iTunes or
-    Deezer (used until v0.1.9). Checked 2026-12-29: Apple's Search API terms
-    allow album art only to promote store content, next to a store badge;
-    Deezer's developer terms (updated 2026-10-27) reserve the API for approved
-    developers. Don't add either back. What MusicBrainz asks, and artwork.py
-    does: a User-Agent naming the app and a contact (the repo URL, the
-    maintainer's choice), at most one request a second, and waiting out its
-    search servers' 503 + Retry-After. Its data is CC0. The Cover Art Archive
-    has no rate limit and says "use the images at your own risk": covers
-    still belong to artists and labels. The maintainer registered with
-    MetaBrainz as a non-commercial user on 2026-12-29 (the non-profit tier's
-    form is for organizations). The README and About page credit both
-    services; nothing of theirs is bundled, so LICENSES/ has no entry.
-  - Legal review, 2026-12-29 (a reading of the published terms, not legal
-    advice). Checked and fine: the build holds no GPL-only Qt module (Core,
-    Gui, Network, OpenGL, Svg, Widgets and their plugins); pywin32 is kept
-    out by chpresence.spec, so every bundled component is in licenses.py;
-    the git history holds no token, e-mail address, Application ID or PC
-    name; nothing was copied from other presence tools. What it raised,
-    and what the maintainer decided:
-      1. Clone Hero's EULA bars reverse engineering "any part of the
-         Application". songcache.bin and scoredata.bin are read through
-         layouts worked out from the files themselves. Accepted: the game's
-         binary isn't touched. The .srb songs are never decrypted: keep it
-         that way.
-      2. Setup tells users to name their Discord application "Clone Hero",
-         and Discord's Developer Policy bars impersonating other
-         applications. Accepted: the card only shows while Clone Hero runs,
-         so it relays what Discord's own game detection would say.
-      3. Discord's brand guidelines bar its marks in a product name, so the
-         repository became CH_Presence (it was CH_Discord_Rich_Presence).
-         They also list imitating the app's look and feel as a don't; the
-         preview cards stay as they are.
-      4. Notices for the code inside Qt and Python now ship: LICENSES/
-         third_party/, written by tools/third_party_notices.py from Qt's
-         qt_attribution.json files and Python's Doc/license.rst, and shown
-         in the Open-Source Licenses dialog under "Inside Qt" and "Inside
-         Python". Run the tool again when the PySide6 or Python version of
-         the builds changes.
+    CH_ICON_URL, scoredata.ICON_BASE). No written permission exists for
+    them: their GitLab project (clonehero/sources) shows no license, and the
+    game's EULA doesn't mention the logo or third-party tools. Link only;
+    never commit them, keep README screenshots on generated art
+    (tools/staging.use_generated_art), and remove the links if Clone Hero's
+    developers ask.
+  - Album covers come from MusicBrainz + the Cover Art Archive. Don't add
+    iTunes or Deezer (used until v0.1.9): their API terms don't fit this
+    use. artwork.py sends a User-Agent with the app's name and the repo URL,
+    at most one MusicBrainz request a second, and waits out 503 +
+    Retry-After. MusicBrainz's data is CC0; covers still belong to artists
+    and labels. Nothing of theirs is bundled, so LICENSES/ has no entry.
+  - Bundled code: the Windows build holds no GPL-only Qt module (Core, Gui,
+    Network, OpenGL, Svg, Widgets and their plugins) and no pywin32
+    (chpresence.spec), so every bundled component is in licenses.py.
+    requirements.txt asks for PySide6-Essentials, not PySide6: the Addons
+    wheel is where Qt's GPL-only modules (the virtual keyboard, for one)
+    live, and build.sh has no filter like the spec's. The macOS and Linux
+    bundles have not been listed to confirm it. Notices for the code inside
+    Qt and Python ship in LICENSES/third_party/ (tools/
+    third_party_notices.py; run it again when the builds' PySide6 or Python
+    version changes, and keep release.yml's pins in step).
+  - Discord: the user creates and names their own application ("Clone
+    Hero"), and the card shows only while Clone Hero runs. The repository's
+    name carries no Discord mark. The preview cards are drawn to match what
+    Discord shows, so a design can be checked before it is live.
   - Window frame (ui/frameless.py, Windows): the window is frameless to Qt
     but keeps a normal window's styles, so Windows still rounds, shadows,
     snaps and animates it. Rules that keep that working: maximise only
     through toggle_maximized() (Qt's showMaximized() sizes a frameless
     window differently); mark anything the window should drag by with the
     "caption" property; the maximise button gets its mouse from Windows,
-    not Qt (that is what offers snap layouts). A process started hidden
-    (Start-Process -WindowStyle Hidden) never really shows its first window,
-    so real-mouse tests must run from a visible session.
+    not Qt (that is what offers snap layouts).
   - Tests and tools never touch the real thing: tools/staging.sandbox()
     redirects the settings, caches and Startup shortcut, and lookups are
     stubbed. A new tool that launches the app must use it.
@@ -363,9 +371,12 @@ untested on real hardware:
     it on every OS.
   - CH process names: "Clone Hero", "clonehero", "Clone Hero.x86_64" (guesses
     for non-Windows builds).
-  - CH data folder: exe-relative PlayerData, Documents/Clone Hero, ~/.clonehero;
-    Unity data dir on macOS checks both com.srylain.CloneHero and
-    "srylain Inc_/Clone Hero". Manual "Choose..." is the fallback.
+  - CH data folder: exe-relative PlayerData, Documents/Clone Hero, ~/Clone
+    Hero, ~/.clonehero; Unity data dir on macOS checks both
+    com.srylain.CloneHero and "srylain Inc_/Clone Hero". Manual "Choose..."
+    is the fallback.
+  - Settings folder: next to the app, except in a macOS .app bundle (replaced
+    on update), where it is ~/Library/Application Support/CHPresence.
   - No tray (GNOME without AppIndicator): closing the window quits the app.
   - Title bar: macOS and Linux keep their own. Only Windows gets ours, since
     a frameless window elsewhere would lose its shadow and corners.

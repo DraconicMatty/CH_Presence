@@ -1,6 +1,8 @@
-"""Everything we read from (and the little we write to) Clone Hero. Qt-free.
+"""Clone Hero's process, folders and text files: settings.ini (the one file
+the app writes), currentsong.txt and scorestats.json. Qt-free. The binary
+files have their own readers: songcache.py and scoredata.py.
 
-What CH 1.1 exposes, verified by running it:
+What CH 1.1 exposes, as seen by running it:
 
 * ``currentsong.txt`` in the data folder (the one holding settings.ini; for the
   standalone build that's ``<install>/PlayerData``). Written when a song's
@@ -8,7 +10,9 @@ What CH 1.1 exposes, verified by running it:
   truncated to 0 bytes when the song is left. Only exists while
   ``[streamer] song_export = 1`` ("Export Current Song" in CH's settings).
   Tokens: %s song, %a artist, %b album, %c charter, %g genre, %y year,
-  %p playlist, %l length in ms, %f chart path, %n newline.
+  %p playlist, %l length in ms, %f chart path, %n newline. (%l and %f aren't
+  on Clone Hero's wiki: see "How the Formats Were Learned" in
+  DEVELOPER_NOTES.txt.)
 * ``scorestats.json`` in the same folder, rewritten at the end of every song
   with instrument, difficulty, speed, score, stars, notes hit, FC...
 
@@ -195,7 +199,7 @@ def candidate_data_dirs(exe: str = "", remembered_exe: str = "") -> list[str]:
             out += [os.path.join(base, "PlayerData"), base]
     out.append(os.path.join(documents_dir(), "Clone Hero"))
     if sys.platform != "win32":
-        out.append(os.path.expanduser("~/.clonehero"))
+        out += [os.path.expanduser("~/Clone Hero"), os.path.expanduser("~/.clonehero")]
     seen, uniq = set(), []
     for d in out:
         key = os.path.normcase(os.path.abspath(d))
@@ -266,8 +270,8 @@ def read_settings_ini(path: str) -> dict[str, dict[str, str]]:
 
 
 def write_settings_ini(path: str, updates: dict[str, dict[str, str]]) -> None:
-    """Change specific keys in place, preserving everything else byte-for-byte
-    where possible. Adds missing keys/sections. Backs up once beforehand.
+    """Change specific keys in place and keep every other line as it was.
+    Adds missing keys/sections. Backs up once beforehand.
 
     Only call while CH is closed: CH keeps settings in memory and rewrites the
     file whenever its own settings change, which would undo this edit."""
@@ -284,7 +288,11 @@ def write_settings_ini(path: str, updates: dict[str, dict[str, str]]) -> None:
     text = text[len(bom):]
     newline = "\r\n" if "\r\n" in text else "\n"
     pending = {s.lower(): {k.lower(): v for k, v in kv.items()} for s, kv in updates.items()}
-    lines = text.splitlines()
+    # Not splitlines(): it also breaks on form feeds and Unicode separators,
+    # which would cut a value in two.
+    lines = [line.rstrip("\r") for line in text.split("\n")]
+    if lines and not lines[-1]:
+        lines.pop()                      # the file's final newline
     out: list[str] = []
     section = ""
 
@@ -317,9 +325,16 @@ def write_settings_ini(path: str, updates: dict[str, dict[str, str]]) -> None:
         if kv:
             out += ["", f"[{sec}]"] + [f"{k} = {v}" for k, v in kv.items()]
     tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
-        f.write((bom + newline.join(out) + newline).encode("utf-8", "surrogateescape"))
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as f:
+            f.write((bom + newline.join(out) + newline).encode("utf-8", "surrogateescape"))
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)               # leave nothing behind in Clone Hero's folder
+        except OSError:
+            pass
+        raise
 
 
 @dataclass
@@ -479,7 +494,6 @@ class ScoreStats:
     speed: int = 100
     mode: str = ""
     timestamp: str = ""
-    band_score: int = 0
     players: list[PlayerResult] = field(default_factory=list)
 
     def player(self, profile_name: str = "") -> PlayerResult | None:
@@ -526,7 +540,6 @@ def parse_scorestats(path: str) -> ScoreStats | None:
         speed=_int(raw.get("playback_speed"), 100) or 100,
         mode=str(raw.get("game_mode") or ""),
         timestamp=str(raw.get("score_timestamp") or ""),
-        band_score=_int(raw.get("band_score")),
     )
     for p in _list(raw.get("players")):
         if not isinstance(p, dict):

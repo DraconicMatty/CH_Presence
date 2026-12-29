@@ -429,17 +429,20 @@ def scorebook_learning():
     eq(book.learn("AA", "SixFret", "Expert", 1234), 4)
     eq(book.best("aa", "SixFret", "Expert").score, 1234)
     eq(book.learn("aa", "SixFret", "Expert", 1234), None, "already known")
+    hard = scoredata.Record(instrument=4, difficulty=2, accuracy=80, speed=100, stars=4, score=500)
+    eq(book.best_of([hard, rec], "SixFret", "Expert").score, 1234, "best_of picks the part asked for")
+    eq(book.best_of([hard, rec], "SixFret", "Hard").score, 500)
+    eq(book.best_of([], "SixFret", "Expert"), None, "no records: blank")
 
 
-# ------------------------------------------------------------------ test mode
+# ------------------------------------------------------------------ demo mode
 
 @test
-def test_mode_timeline():
+def demo_mode_timeline():
     from chpresence import samples
     t0 = 10_000.0
     run = samples.TestRun.create("Revenge", "Drums", "Hard", ["DoubleKick"], "30", 12, t0)
     eq(run.song.length_ms, 30_000, "shortened to 30 s")
-    eq(run.full_length_ms, 122_255)
     c = cfg(part_source="last")
 
     run.step(t0 + 1)
@@ -780,6 +783,37 @@ def config_survives_wrong_types():
            "a junk button row gets its default; a good one is kept")
         st = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0))
         assert presence.build_activity(c.data, st, now=2000.0), "and the card still builds"
+        # JSON allows NaN and Infinity; an ID pasted without quotes is a number
+        with open(p, "w", encoding="utf-8") as f:
+            f.write('{"live_refresh_seconds": NaN, "results": {"seconds": Infinity}, '
+                    '"discord_client_id": 1234567890123456789, "fixed_instrument": "Banjo", '
+                    '"fixed_difficulty": "Impossible", "test": {"instrument": "Banjo", "length": "9"}}')
+        c = Config(p)
+        eq(c.load_error, "", "the file still loads")
+        eq(c.get("live_refresh_seconds"), 5, "NaN: default")
+        eq(c.get("results.seconds"), 30, "Infinity: default")
+        eq(c.get("discord_client_id"), "1234567890123456789", "an unquoted Application ID is kept")
+        eq((c.get("fixed_instrument"), c.get("fixed_difficulty")), ("ProDrums", "Expert"), "unknown part: default")
+        eq((c.get("test.instrument"), c.get("test.length")), ("ProDrums", "full"), "and for Demo Mode's part")
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def settings_ini_edit_is_safe():
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "settings.ini")
+        # a form feed and a Unicode line separator inside values: not line breaks
+        original = "[game]\r\nname = a\x0cb\r\nnote = c\u2028d\r\n[streamer]\r\nsong_export = 0\r\n"
+        with open(p, "w", encoding="utf-8", newline="") as f:
+            f.write(original)
+        chdata.write_settings_ini(p, {"streamer": {"song_export": "1"}})
+        with open(p, encoding="utf-8", newline="") as f:
+            eq(f.read(), original.replace("song_export = 0", "song_export = 1"), "only the one value changed")
+        with open(p + ".chpresence.bak", encoding="utf-8", newline="") as f:
+            eq(f.read(), original, "the backup is the original")
+        eq(sorted(os.listdir(d)), ["settings.ini", "settings.ini.chpresence.bak"], "nothing else is left behind")
     finally:
         shutil.rmtree(d)
 
@@ -979,8 +1013,14 @@ def log_file_switch():
         logfile.state_dir = lambda: second          # settings moved: the log follows
         logfile.enable(True)
         logger.warning("four")
+        home = os.path.expanduser("~")
+        logger.warning("couldn't open %s", os.path.join(home, "Games", "x.ini"))
+        logger.warning("or %s", home.replace("\\", "/") + "/y.ini")
         with open(os.path.join(second, "CHPresence.log"), encoding="utf-8") as f:
-            assert "four" in f.read()
+            text = f.read()
+        assert "four" in text
+        assert home not in text and home.replace("\\", "/") not in text, "the home folder is written as ~"
+        assert "~" + os.sep + os.path.join("Games", "x.ini") in text and "~/y.ini" in text, text
     finally:
         logfile.enable(False)
         logfile.state_dir = real_state_dir
@@ -1385,9 +1425,9 @@ def _real(path):
 
 @test
 def real_songcache_and_scores_join():
-    cache = _real(os.path.join("GameData", "songcache.bin"))
+    cache = _real(os.path.join("GameData", "songcache.bin")) if CH_INSTALL else None
     if not cache:
-        print("        (skipped: no Clone Hero install given)")
+        print("        (skipped: no Clone Hero install given, or it has no GameData\\songcache.bin)")
         return
     entries = songcache.parse(cache)
     assert entries, "the song cache parsed"
@@ -1406,7 +1446,7 @@ def real_songcache_and_scores_join():
 
 @test
 def real_scorestats():
-    p = _real(os.path.join("PlayerData", "scorestats.json"))
+    p = _real(os.path.join("PlayerData", "scorestats.json")) if CH_INSTALL else None
     if not p:
         print("        (skipped)")
         return
@@ -1419,8 +1459,8 @@ def real_scorestats():
 
 @test
 def real_sources():
-    unity = chdata.unity_data_dir()
-    if not os.path.exists(os.path.join(unity, "sources.txt")):
+    unity = chdata.unity_data_dir()             # only read when a real install was asked for
+    if not CH_INSTALL or not os.path.exists(os.path.join(unity, "sources.txt")):
         print("        (skipped)")
         return
     src = scoredata.Sources(unity)

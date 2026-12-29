@@ -1,7 +1,8 @@
 """CH Presence: Discord Rich Presence for Clone Hero.
 
-    python run.py            start in the tray (opens Settings on first run)
+    python run.py            start, and open Settings unless that is turned off
     python run.py --show     start and open Settings
+    python run.py --tray     start in the tray
 """
 import sys
 

@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication
-from staging import FakeCloneHero, fake_cover, pump, sandbox, start_mock_discord, stub_art_lookup, use_generated_art
+from staging import FakeCloneHero, pump, sandbox, start_mock_discord, stub_art_lookup, use_generated_art
 
 from chpresence import app as appmod
 from chpresence import chdata, icons, presence, samples, scoredata
@@ -123,30 +123,31 @@ def main() -> int:
         except OSError:
             pass
     unity = os.path.join(tmp, "unity")
-    game = FakeCloneHero(folder, unity, filler=2_497)
-    game.finish(2, score=389_120, ago=600)              # an earlier song this session: gives the part
-    mock = start_mock_discord()
-    game.start()
-    # The fake game "has been open" for an hour, so a song started 97 s ago is
-    # newer than the process (the tracker rightly ignores older files).
-    session_start = time.time() - 3725
-    real_find = chdata.find_process
-    chdata.find_process = lambda: (lambda p: p and replace(p, started=session_start))(real_find())
-
-    app = QApplication(sys.argv[:1])
-    app.setStyle("Fusion")
-    app.setPalette(theme.palette())
-    app.setStyleSheet(theme.stylesheet())
-    use_generated_art()
-    state = sandbox(tmp, unity)
-    cfg = Config(os.path.join(state, "settings.json"))
-    cfg.set("discord_client_id", "123456789012345678")
-    appmod.Config = lambda: cfg
-    tray = appmod.TrayApp(app, ["--tray"])
-    eng = tray.engine
-    eng.sources = scoredata.Sources(unity)
-    stub_art_lookup(eng)
+    game = mock = tray = None           # whatever got started is stopped in the finally below
     try:
+        game = FakeCloneHero(folder, unity, filler=2_497)
+        game.finish(2, score=389_120, ago=600)              # an earlier song this session: gives the part
+        mock = start_mock_discord()
+        game.start()
+        # The fake game "has been open" for an hour, so a song started 97 s ago is
+        # newer than the process (the tracker rightly ignores older files).
+        session_start = time.time() - 3725
+        real_find = chdata.find_process
+        chdata.find_process = lambda: (lambda p: p and replace(p, started=session_start))(real_find())
+
+        app = QApplication(sys.argv[:1])
+        app.setStyle("Fusion")
+        app.setPalette(theme.palette())
+        app.setStyleSheet(theme.stylesheet())
+        use_generated_art()
+        state = sandbox(tmp, unity)
+        cfg = Config(os.path.join(state, "settings.json"))
+        cfg.set("discord_client_id", "123456789012345678")
+        appmod.Config = lambda: cfg
+        tray = appmod.TrayApp(app, ["--tray"])
+        eng = tray.engine
+        eng.sources = scoredata.Sources(unity)
+        stub_art_lookup(eng)
         end = time.time() + 20
         while time.time() < end and not (eng.proc and eng.index and eng.book):
             pump(0.25)
@@ -184,7 +185,7 @@ def main() -> int:
         combo.setCurrentIndex(0)
         print("saved card_text")
 
-        # the four card styles, side by side
+        # four example cards, side by side
         now = time.time()
         cards = []
         for title, act in (
@@ -192,7 +193,7 @@ def main() -> int:
             ("Listening to Clone Hero (Progress Bar)",
              presence.build_activity(dict(cfg.data, activity_type="listening"), eng.tracker.s, eng.extras, now)),
             ("Results Screen", presence.build_activity(cfg.data, *samples.sample(
-                "results", now, art_url=fake_cover("ExileLord", "Coalescence"), library=2_500), now)),
+                "results", now, art_url=samples.BUILTIN_ART["Saurian King"], library=2_500), now)),
             ("In Menus", presence.build_activity(cfg.data, *samples.sample("menu", now, library=2_500), now)),
         ):
             c = PreviewCard(win.images)
@@ -210,10 +211,13 @@ def main() -> int:
         badge_sheet().save(os.path.join(out, "badges.png"))
         print("saved badges")
     finally:
-        tray.tray.hide()
-        eng.shutdown()
-        game.stop()
-        mock.stop()
+        if tray:
+            tray.tray.hide()
+            tray.engine.shutdown()
+        if game:
+            game.stop()
+        if mock:
+            mock.stop()
         shutil.rmtree(tmp, ignore_errors=True)
         if folder.startswith(r"C:\Games"):
             shutil.rmtree(folder, ignore_errors=True)

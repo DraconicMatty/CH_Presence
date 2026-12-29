@@ -1,6 +1,6 @@
 """Ready-made choices for each line of the card. Qt-free.
 
-The card builder shows each line as a dropdown of nine presets plus "Custom…",
+The Card page's Text tabs show each line as a dropdown of nine presets plus "Custom…",
 which reveals the template editor (templates.py syntax). Presets ARE templates,
 so settings keep storing a plain template string: picking a preset writes its
 template, and a saved template that matches a preset shows as that preset.
@@ -28,7 +28,7 @@ APP_NAME_CHOICE = ("Clone Hero (Application Name)", "")
 
 # (setting key) -> [(label, template)], exactly nine each.
 PRESETS: dict[str, list[tuple[str, str]]] = {
-    # ------------------------------------------------------------ in a song
+    # ------------------------------------------------------------ playing a song
     "song.name": [
         APP_NAME_CHOICE,
         ("Song – Artist", "{song} – {artist}"),

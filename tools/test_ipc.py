@@ -71,6 +71,15 @@ def main() -> int:
     assert w.status == {"state": "connected", "user": "Test User"}, w.status
     print("ok  the Status Line is sent as the activity's name")
 
+    # 4b2. a named activity Discord rejects for another reason leaves the name alone
+    w.set_activity(dict(named, details="Bad", assets={"large_image": "reject"}))
+    assert wait_for(lambda: "rejected" in w.status.get("message", ""), 10), w.status
+    again = dict(named, details="Song E2")
+    w.set_activity(again)
+    assert wait_for(lambda: mock.activities[-1][1] == again, 10), mock.activities[-1]
+    assert wait_for(lambda: w.status == {"state": "connected", "user": "Test User"}, 5), w.status
+    print("ok  a rejection that isn't about the name keeps the Status Line")
+
     # 4c. Discord turns the name down -> the activity goes again without it, and stays without it
     mock.refuse_name = True
     refused = dict(named, details="Song F")

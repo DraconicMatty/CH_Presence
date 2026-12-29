@@ -2,7 +2,7 @@
 import os
 
 from harness import (Stage, check, click, eq, pump, section, shot, summary, type_into, wait)
-from PySide6.QtWidgets import QCheckBox, QPushButton
+from PySide6.QtWidgets import QCheckBox, QMessageBox, QPushButton
 
 from chpresence import chdata
 from chpresence.ui.theme import C
@@ -148,9 +148,26 @@ try:
         f.write("[streamer]\ncustom_song_export = %s - %a (%b, %y) %l\nsong_export = 1\n")
     pump(1.5)
     eq(win.row_enhanced.detail.text(), "Custom format with album, year and length.", "a custom format with them counts")
-    win._set_format(chdata.DEFAULT_EXPORT_FORMAT)
+    custom = "%s - %a (%b, %y) %l"
+    st.messages.clear()
+    st.answer = QMessageBox.No
+    click(win.btn_enhanced)
     pump(1.2)
-    eq(eng.export.fmt, chdata.DEFAULT_EXPORT_FORMAT, "back on the default format for the rest of the run")
+    check(st.messages and st.messages[-1][0] == "question" and custom in st.messages[-1][1],
+          "replacing a custom format asks first, and shows it", str(st.messages))
+    eq(eng.export.fmt, custom, "answering No keeps the custom format")
+    st.answer = QMessageBox.Yes
+    win._apply_export(chdata.DEFAULT_EXPORT_FORMAT)
+    pump(1.2)
+    eq(eng.export.fmt, chdata.DEFAULT_EXPORT_FORMAT, "Yes replaces it: back on the default format for the rest of the run")
+    st.messages.clear()
+    click(win.btn_enhanced)
+    pump(1.2)
+    check(not st.messages, "the app's own formats are swapped without asking", str(st.messages))
+    click(win.btn_default_fmt)
+    pump(1.2)
+    eq(eng.export.fmt, chdata.DEFAULT_EXPORT_FORMAT, "default format again")
+    check(not os.path.exists(st.ini + ".tmp"), "no temporary file left in Clone Hero's folder")
 
     # ------------------------------------------------------------------
     section("Clone Hero starts -> browsing")
@@ -161,7 +178,7 @@ try:
     check(a and "state" not in a, "nothing played yet: no part line", str(a))
     pump(0.5)
     check(win.row_ch.detail.text().startswith("Running"), "status: running", win.row_ch.detail.text())
-    eq(win.row_now.detail.text(), "In the menus.", "status: in the menus")
+    eq(win.row_now.detail.text(), "In menus.", "status: in the menus")
     eq(tray.act_now.text(), "Clone Hero: In Menus", "tray: in the menus")
     eq(tray._icon_state, "on", "tray icon: connected")
     win.show_page("Clone Hero")
@@ -258,7 +275,7 @@ try:
     ok = wait(lambda: st.last_activity() is None, 8)
     check(ok, "nothing is sent while browsing")
     pump(0.3)
-    eq(win.row_now.detail.text(), "Menus aren't shared.", "Now Sharing says so instead of \"In the menus.\"")
+    eq(win.row_now.detail.text(), "Menus aren't shared.", "Now Sharing says so instead of \"In menus.\"")
     browsing.setChecked(True)
     st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song"), 8)
 

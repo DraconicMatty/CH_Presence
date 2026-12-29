@@ -274,7 +274,7 @@ class TypeDemo(QWidget):
         p.drawText(width - 34, 52, "5:26")
         left, right = 78, width - 40
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#4E5058"))
+        p.setBrush(QColor(C["dc_btn"]))
         p.drawRoundedRect(left, 47, right - left, 4, 2, 2)
         p.setBrush(QColor("#FFFFFF"))
         p.drawRoundedRect(left, 47, int((right - left) * 0.33), 4, 2, 2)

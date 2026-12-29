@@ -7,4 +7,4 @@ Be respectful.
 - No harassment or discrimination.
 
 Maintainers may remove comments, lock issues or block contributors who break
-this code. Report concerns through the channel in [`SECURITY.md`](SECURITY.md).
+this code. Report concerns with GitHub's **Report content** option.

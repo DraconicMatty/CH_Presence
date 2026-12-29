@@ -4,11 +4,14 @@ payload we send (or would send), so what you design is what Discord gets.
 Layout matched against real Discord screenshots (desktop client, late 2026):
 
   Playing                  header: just the verb ("Playing")
-                           text:   APP NAME (bold) / details / state /
+                           text:   name (bold) / details / state /
                                    timer: hourglass + time left when there's an
                                    end timestamp, else gamepad + time elapsed
-  Listening                header: "Listening to <app>"
-                           text:   details (bold) / state / progress bar
+  Listening                header: "Listening to <name>"
+                           text:   details (bold) / state / the big image's
+                                   text / progress bar
+
+The name is the Status Line, or the Discord application's name without one.
 
 Every text line is a single line, cut with an ellipsis, as Discord does. The
 small image sits on the big image's bottom-right corner. Buttons are drawn
@@ -29,7 +32,7 @@ from ..config import state_dir
 from .theme import C
 
 VERBS = {0: "Playing", 2: "Listening to"}      # by Discord activity type
-PLAYING_STYLE = (0,)       # activity types drawn with the app name and a timer
+PLAYING = 0                # the activity type drawn with the name as its first line, and a timer
 TIMER_GREEN = QColor("#3BA55D")
 
 
@@ -242,7 +245,7 @@ class PreviewCard(QWidget):
         """The verb line ("Playing") and the "..." menu Discord draws top-right."""
         activity_type = activity.get("type", 0)
         verb = VERBS.get(activity_type, "Playing")
-        header = verb if activity_type in PLAYING_STYLE else f"{verb} {activity.get('name') or self.app_name}"
+        header = verb if activity_type == PLAYING else f"{verb} {activity.get('name') or self.app_name}"
         y = card.top() + 12
         p.setPen(QColor(C["dc_text"]))
         p.setFont(_font(12, bold=True))
@@ -309,7 +312,7 @@ class PreviewCard(QWidget):
         return lines
 
     def _paint_text(self, p: QPainter, activity: dict, area: QRectF, centred: bool) -> None:
-        playing_style = activity.get("type", 0) in PLAYING_STYLE
+        playing_style = activity.get("type", 0) == PLAYING
         lines = self._text_lines(activity, playing_style)
         timestamps = activity.get("timestamps") or {}
         timer_height = 18 if (playing_style or timestamps.get("start")) else 0
@@ -332,7 +335,7 @@ class PreviewCard(QWidget):
 
     @staticmethod
     def _paint_progress_bar(p: QPainter, x: float, y: float, width: float, start: float, end: float) -> None:
-        """Listening / Watching: elapsed, a bar, and the total."""
+        """Listening: elapsed, a bar, and the total."""
         total = max(1.0, end - start)
         elapsed = min(max(0.0, time.time() - start), total)
         p.setFont(_font(12, mono=True))
@@ -345,7 +348,7 @@ class PreviewCard(QWidget):
                    total_text)
         bar = QRectF(x + elapsed_w + 8, y + 5, max(10, width - elapsed_w - total_w - 16), 4)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#4E5058"))
+        p.setBrush(QColor(C["dc_btn"]))
         p.drawRoundedRect(bar, 2, 2)
         p.setBrush(QColor("#FFFFFF"))
         p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * elapsed / total, bar.height()), 2, 2)

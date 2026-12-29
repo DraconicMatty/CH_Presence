@@ -115,10 +115,13 @@ class Stage:
         self.opened: list[str] = []
         self.messages: list[tuple[str, str]] = []
         self.dialog_dir = ""
+        self.answer = QMessageBox.Yes               # what a yes/no question is answered with
         QDesktopServices.openUrl = staticmethod(lambda url: self.opened.append(url.toString()) or True)
         QFileDialog.getExistingDirectory = staticmethod(lambda *a, **k: self.dialog_dir)
         QMessageBox.information = staticmethod(lambda p, t, m, *a, **k: self.messages.append(("info", m)))
         QMessageBox.warning = staticmethod(lambda p, t, m, *a, **k: self.messages.append(("warning", m)))
+        QMessageBox.question = staticmethod(
+            lambda p, t, m, *a, **k: self.messages.append(("question", m)) or self.answer)
         use_generated_art()
 
         self.app = QApplication.instance() or QApplication(sys.argv[:1])

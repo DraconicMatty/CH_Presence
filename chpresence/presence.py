@@ -57,7 +57,7 @@ class Tracker:
     resets the clock, and starting this app mid-song still shows the true
     elapsed time."""
 
-    def __init__(self, results_seconds: float = 60.0):
+    def __init__(self, results_seconds: float = 30.0):
         self.s = TrackerState()
         self.results_seconds = results_seconds
         self._stats_seen: float | None = None    # mtime already processed

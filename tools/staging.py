@@ -2,9 +2,9 @@
 a fake Clone Hero install, the mock Discord pipe, generated artwork, and a
 sandbox for the files the app writes.
 
-Used by tools/e2e.py, tools/readme_shots.py and the UI tests (tools/ui/), so
-none of them touches a real Clone Hero install, the real settings file, the
-Startup folder or the web. Windows only: the fake game is a renamed ping.exe
+Used by tools/e2e.py, tools/test_ipc.py, tools/readme_shots.py and the UI
+tests (tools/ui/), so none of them touches a real Clone Hero install, the real
+settings file or log, the Startup folder or the web. Windows only: the fake game is a renamed ping.exe
 and the mock Discord is a named pipe.
 """
 from __future__ import annotations
@@ -69,11 +69,12 @@ def sandbox(folder: str, unity: str = "") -> str:
     import chpresence.app as app_mod
     import chpresence.config as config_mod
     import chpresence.engine as engine_mod
+    import chpresence.logfile as logfile_mod
     from chpresence import autostart, chdata
 
     state = os.path.join(folder, "state")
     os.makedirs(state, exist_ok=True)
-    for module in (config_mod, engine_mod, app_mod):
+    for module in (config_mod, engine_mod, app_mod, logfile_mod):
         module.state_dir = lambda: state
     try:        # the window's modules, when Qt widgets are in play
         import chpresence.ui.preview as preview_mod
@@ -84,6 +85,7 @@ def sandbox(folder: str, unity: str = "") -> str:
     startup = os.path.join(folder, "startup")
     os.makedirs(startup, exist_ok=True)
     autostart.entry_path = lambda: os.path.join(startup, "CH Presence.lnk")
+    chdata.documents_dir = lambda: folder       # an installed Clone Hero's Documents folder stays out of it
     if unity:
         chdata.unity_data_dir = lambda: unity
         chdata.unity_data_dirs = lambda: [unity]

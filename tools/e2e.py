@@ -22,8 +22,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import fixtures
 from PySide6.QtCore import QCoreApplication
-from staging import FakeCloneHero, fake_cover, pump, sandbox, start_mock_discord, stub_art_lookup
+from staging import SONGS, FakeCloneHero, fake_cover, pump, sandbox, start_mock_discord, stub_art_lookup
 
 from chpresence import samples, scoredata
 from chpresence.config import Config
@@ -45,6 +46,10 @@ def main() -> int:
     unity = os.path.join(tmp, "unity")
     game = FakeCloneHero(os.path.join(tmp, "Clone Hero"), unity)
     game.finish(2, instrument="Drums", difficulty="Hard", ago=3600)      # a result from an earlier session
+    # Saved bests for the first song: 412,880 on Expert Pro Drums (id 9) and 50,000 on Hard Drums (id 8).
+    first = fixtures.checksum_for(SONGS[0]["song"], SONGS[0]["artist"], SONGS[0]["charter"])
+    fixtures.write_scoredata(os.path.join(game.gdata, "scoredata.bin"),
+                             {first: (7, [(9, 3, 93, 100, 6, 412_880), (8, 2, 80, 100, 4, 50_000)])})
     mock = start_mock_discord()
     game.start()
     _app = QCoreApplication(sys.argv[:1])      # kept alive for the Engine's timers and signals
@@ -87,6 +92,9 @@ def main() -> int:
         assert "timestamps" not in a
         assert a["state"] == "Result: 95% (Expert · Pro Drums · 2x Kick)", a["state"]
         assert a["assets"]["small_text"] == "Full stats: 95% · ★★★★★ · 123,456", a["assets"]
+        # The card guessed Hard Drums during the song; the result was Expert Pro Drums.
+        # "New Best" is judged against the part actually played: 123,456 is no best there.
+        assert eng.extras.prev_best_score == 412_880, eng.extras
 
         game.leave_song()
         a = wait_activity(mock, lambda a: a and a.get("details") == "Choosing Song (1 Play This Session)",
@@ -122,20 +130,20 @@ def main() -> int:
         samples.TEST_LENGTHS.append(("6", "6 Seconds", 6_000))
         eng.start_test("Revenge", "ProDrums", "Expert", ["DoubleKick"], "6")
         a = wait_activity(mock, lambda a: a and (a.get("details") or "").startswith(("Choosing Song", "Revenge")),
-                          what="test: browsing or song")
-        log("test", a["details"], "|", a.get("state"))
+                          what="demo: in menus or song")
+        log("demo", a["details"], "|", a.get("state"))
         a = wait_activity(mock, lambda a: a and a.get("details") == "Revenge – Adrenalized" and "timestamps" in a,
-                          what="test: song")
+                          what="demo: song")
         assert a["timestamps"]["end"] - a["timestamps"]["start"] == 6_000, a["timestamps"]
         assert a["state"] == "Expert · Pro Drums · 2x Kick", a["state"]
         assert a["assets"]["large_image"] == samples.BUILTIN_ART["Revenge"], "built-in cover, no lookup"
-        log("test", "song:", a["state"])
-        a = wait_activity(mock, lambda a: a and "100%" in (a.get("state") or ""), what="test: results")
+        log("demo", "song:", a["state"])
+        a = wait_activity(mock, lambda a: a and "100%" in (a.get("state") or ""), what="demo: results")
         assert a["state"] == "Result: 100% (Expert · Pro Drums · 2x Kick)", a["state"]
-        log("test", "results:", a["state"])
-        wait_activity(mock, lambda a: a is None, timeout=30, what="test ends by itself")
+        log("demo", "results:", a["state"])
+        wait_activity(mock, lambda a: a is None, timeout=30, what="demo ends by itself")
         assert eng.test is None
-        log("test", "finished by itself, back to the real state (cleared)")
+        log("demo", "finished by itself, back to the real state (cleared)")
         ok = True
     finally:
         game.stop()

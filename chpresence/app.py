@@ -117,11 +117,11 @@ class TrayApp:
         state = engine.view_state()
         testing = engine.test is not None
         pause_set = bool(self.cfg.get("paused"))
-        paused = pause_set and not testing                         # a test ignores Pause
+        paused = pause_set and not testing                         # a demo ignores Pause
         discord = engine.discord.get("state")
 
         self.act_stop_test.setVisible(testing)
-        self.act_pause.setEnabled(not testing)      # it would only take effect after the test
+        self.act_pause.setEnabled(not testing)      # it would only take effect after the demo
         if self.act_pause.isChecked() != pause_set:
             self.act_pause.blockSignals(True)
             self.act_pause.setChecked(pause_set)
@@ -158,8 +158,9 @@ class TrayApp:
         if state.phase == "results" and state.result:
             text = f"Results: {state.result.song}"
             return f"Demo Mode: {text}" if testing else text
-        text = "Clone Hero: In Menus" if state.phase == "menu" else "Clone Hero Isn't Running"
-        return f"Demo Mode: {text}" if testing else text
+        if testing:
+            return "Demo Mode: In Menus"
+        return "Clone Hero: In Menus" if state.phase == "menu" else "Clone Hero Isn't Running"
 
     @staticmethod
     def _icon_state_for(discord: str | None, phase: str, paused: bool) -> str:
@@ -189,8 +190,8 @@ class TrayApp:
         self.engine.shutdown()          # clears your Discord activity
         try:
             self.cfg.save()
-        except OSError:
-            log.exception("couldn't save settings")
+        except OSError as exc:
+            log.error("couldn't save settings: %s", exc)
 
 
 def main(argv: list[str] | None = None) -> int:

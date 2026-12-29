@@ -395,7 +395,9 @@ try:
     check("musicbrainz.org" in texts and "coverartarchive.org" in texts and "CC0" in texts,
           "MusicBrainz and the Cover Art Archive are credited, with links")
     check("to MusicBrainz. Discord and this window's previews load covers from the Cover Art Archive and icons from "
-          "Clone Hero's server. There are no analytics and no update checks." in texts, "privacy names every service")
+          "Clone Hero's server. Local Album Art, off by default, posts covers from your song folders to your "
+          "Discord channel. There are no analytics and no update checks." in texts,
+          "privacy names every service, and the optional cover upload")
     check("Clone Hero, Discord, MusicBrainz, the Cover Art Archive, YouTube or Spotify. Their names" in texts,
           "the trademark line names every service the app mentions")
     shot(win, "48_about")

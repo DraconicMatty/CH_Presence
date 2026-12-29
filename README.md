@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.18-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.19-success)](#)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -137,6 +137,9 @@ experimental option on the Discord page shows covers from your song folders.
 - Album art lookups send the artist, song title and album to MusicBrainz.
 - Discord and the app's previews load covers from the Cover Art Archive and
   icons from Clone Hero's server.
+- Local Album Art, off by default, posts covers from your song folders to a
+  Discord channel you choose.
+- Pause Sharing stops the lookups and uploads too.
 - There are no analytics and no update checks.
 - A log file is written next to the settings. Turn it off on the **General**
   page.
@@ -191,13 +194,14 @@ and in the same dialog.
 ### Icons and Album Covers
 
 The Clone Hero icon and source icons on the card are loaded from Clone Hero's
-servers at run time. Album covers are found through
+server at run time. Album covers are found through
 [MusicBrainz](https://musicbrainz.org), whose core data is released under
 [CC0](https://creativecommons.org/publicdomain/zero/1.0/), and loaded from the
 [Cover Art Archive](https://coverartarchive.org). They belong to their owners,
-and none are included in this repository or the builds. As of December 2026 we
-found no Clone Hero terms that prohibit linking to its icons. Rights holders
-who want something changed can
+and none are included in this repository or the builds. We have no written
+permission for the Clone Hero icons; as of December 2026 we found no Clone Hero
+terms that prohibit linking to them. Rights holders who want something changed
+or removed can
 [open an issue](https://github.com/DraconicMatty/CH_Presence/issues).
 
 Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz, the Cover

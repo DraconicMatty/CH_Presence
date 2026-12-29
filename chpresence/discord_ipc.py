@@ -300,21 +300,25 @@ class PresenceWorker(threading.Thread):
         well. A rejected payload (a bad image URL, say) keeps the connection.
 
         The Status Line is the activity's `name`, which Discord documents for
-        its own SDK but not for this connection. If Discord turns it down,
-        the activity goes again without it, and every later one does too."""
-        activity = desired
-        if self._name_refused and activity and "name" in activity:
-            activity = {key: value for key, value in activity.items() if key != "name"}
+        its own SDK but not for this connection. If Discord turns down an
+        activity that goes through without its name, the name was the reason:
+        every later activity is sent without one (until the app restarts)."""
+        named = bool(desired and "name" in desired)
+        nameless = {key: value for key, value in desired.items() if key != "name"} if named else desired
         try:
-            ipc.set_activity(activity)
+            ipc.set_activity(nameless if self._name_refused else desired)
         except IPCError as exc:
-            if not (activity and "name" in activity):
+            if self._name_refused or not named:
                 log.warning("Discord rejected the activity: %s", exc)
                 return f"Discord rejected the update: {exc}"
+            try:
+                ipc.set_activity(nameless)
+            except IPCError as again:        # not the name's fault: it fails without it too
+                log.warning("Discord rejected the activity: %s", again)
+                return f"Discord rejected the update: {again}"
             log.warning("Discord rejected the Status Line text: %s", exc)
             self._name_refused = True
-            return self._send(ipc, desired)
-        return NAME_REFUSED if self._name_refused and desired and "name" in desired else ""
+        return NAME_REFUSED if self._name_refused and named else ""
 
     def _report(self, **st) -> None:
         if st != self.status:

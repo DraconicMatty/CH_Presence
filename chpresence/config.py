@@ -8,7 +8,7 @@ folder so saving never silently fails.
 Defaults are deep-merged under whatever is on disk, so a setting added in a
 later version just appears with its default. Only a CHANGED default needs a
 migration: bump SETTINGS_VERSION and move values that still equal the old
-default (see _migrate). Text the user typed is never rewritten.
+default (see _migrate). Text that isn't in a migration table is never rewritten.
 
 The file is hand-editable, so loading trusts nothing: a value of the wrong
 type or outside its choices falls back to the default, and a file that can't
@@ -17,13 +17,15 @@ be read at all is kept as "<name>.bad" before defaults are saved over it.
 from __future__ import annotations
 
 import copy
+import functools
 import json
+import math
 import os
 import shutil
 import sys
 import tempfile
 
-from . import APP_ID
+from . import APP_ID, chdata
 from .presets import LAST_PLAYED, PART, RESULTS_HOVER, SONG_HOVER
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
@@ -170,8 +172,30 @@ _V5_UPGRADES: dict[str, dict[str, str]] = dict.fromkeys(
     ("song.large_text", "results.state", "results.small_text", "menu.details", "menu.state", "menu.large_text"),
     _TITLE_CASE_V5)
 
-# v7 -> v8: the Last Played hover as first written by hand, without its
-# brackets, becomes the preset (same text; it hides until a song is played).
+# v5 -> v6: "Song – Artist" first lines and the Last Played hover.
+_V6_UPGRADES: dict[str, dict[str, str]] = {
+    "song.details": {"{song}": "{song} – {artist}"},
+    "results.details": {"{song}": "{song} – {artist}"},
+    "menu.large_text": {"[{session_songs} Songs Played This Session]": LAST_PLAYED},
+}
+
+# v6 -> v7: Demo Mode stopped offering the built-in songs that have no album
+# cover at the Cover Art Archive. A saved choice of one moves to the default.
+_V7_REMOVED_TEST_SONGS = (
+    "Coalescence & Segmentation",
+    "Discovery",
+    "Embrace",
+    "Flamewall",
+    "Fool Around",
+    "Gone (feat. Rasmus Bom Andersen)",
+    "i ws nvr yr grlfrnd",
+    "Power On (feat. Charlie N Thompson & Nic Zayas)",
+    "Resurrection",
+    "The Paranoia",
+)
+
+# v7 -> v8: the Last Played hover without its brackets becomes the preset
+# (same text; it hides until a song is played). Button 2 was empty until v8.
 _V8_UPGRADES: dict[str, dict[str, str]] = {
     "menu.large_text": {
         "Last Played: {last_song} · {last_accuracy} ({difficulty} · {instrument} · {modifiers})": LAST_PLAYED},
@@ -179,7 +203,7 @@ _V8_UPGRADES: dict[str, dict[str, str]] = {
 _BUTTON_2_V7 = {"enabled": False, "label": "", "url": ""}
 
 # v8 -> v9: the small image hovers say how often a song was played and its
-# best result, and the full result. Also the same lines typed without brackets.
+# best result, and the full result. Also the same lines without brackets.
 _V9_UPGRADES: dict[str, dict[str, str]] = {
     "song.small_text": {
         "[{instrument}][ · {difficulty}][ · {modifiers}][ · Best {best_accuracy}]": SONG_HOVER,
@@ -187,13 +211,6 @@ _V9_UPGRADES: dict[str, dict[str, str]] = {
     "results.small_text": {
         "[{accuracy}][ · {stars}]": RESULTS_HOVER,
         "Full stats: {accuracy} · {stars} · {score}": RESULTS_HOVER},
-}
-
-# v5 -> v6: "Song – Artist" top lines and the Last Played hover.
-_V6_UPGRADES: dict[str, dict[str, str]] = {
-    "song.details": {"{song}": "{song} – {artist}"},
-    "results.details": {"{song}": "{song} – {artist}"},
-    "menu.large_text": {"[{session_songs} Songs Played This Session]": LAST_PLAYED},
 }
 
 
@@ -213,13 +230,19 @@ def _writable(folder: str) -> bool:
         return False
 
 
+@functools.lru_cache(maxsize=1)
 def state_dir() -> str:
-    """Folder for settings, art cache and log: next to the app if writable."""
+    """Folder for settings, art cache and log: next to the app if writable.
+    Decided once per run, so the files can't move mid-session."""
     here = app_dir()
-    if _writable(here):
+    in_bundle = sys.platform == "darwin" and getattr(sys, "frozen", False)   # replaced on update
+    if not in_bundle and _writable(here):
         return here
-    base = (os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME")
-            or os.path.expanduser("~/.config"))
+    if sys.platform == "darwin":
+        base = os.path.expanduser("~/Library/Application Support")
+    else:
+        base = (os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME")
+                or os.path.expanduser("~/.config"))
     folder = os.path.join(base, APP_ID)
     os.makedirs(folder, exist_ok=True)
     return folder
@@ -249,22 +272,6 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
-# v7: Demo Mode stopped offering the built-in songs that have no album cover
-# at the Cover Art Archive. A saved choice of one moves to the default.
-_V7_REMOVED_TEST_SONGS = (
-    "Coalescence & Segmentation",
-    "Discovery",
-    "Embrace",
-    "Flamewall",
-    "Fool Around",
-    "Gone (feat. Rasmus Bom Andersen)",
-    "i ws nvr yr grlfrnd",
-    "Power On (feat. Charlie N Thompson & Nic Zayas)",
-    "Resurrection",
-    "The Paranoia",
-)
-
-
 # Settings with a fixed set of values, and numbers with a range (the same
 # ones the settings window offers). A hand-edit outside them falls back to the
 # default or the nearest limit, so the window and the card can't disagree.
@@ -273,6 +280,11 @@ _CHOICES: dict[str, tuple[str, ...]] = {
     "large_image": ("album", "source", "clonehero", "custom", "none"),
     "small_image": ("instrument", "source", "none"),
     "part_source": ("last", "fixed", "hide"),
+    "fixed_instrument": tuple(chdata.INSTRUMENT_CHOICES),
+    "fixed_difficulty": tuple(chdata.DIFFICULTIES),
+    "test.instrument": tuple(chdata.INSTRUMENT_CHOICES),
+    "test.difficulty": tuple(chdata.DIFFICULTIES),
+    "test.length": ("full", "60", "30"),
 }
 _RANGES: dict[str, tuple[int, int]] = {"live_refresh_seconds": (5, 120), "results.seconds": (5, 600)}
 
@@ -310,6 +322,8 @@ class Config:
             if kept:
                 self.load_error += f"\n\nThe old file was kept as {os.path.basename(kept)}."
             return
+        if isinstance(on_disk.get("discord_client_id"), int):      # pasted without quotes
+            on_disk["discord_client_id"] = str(on_disk["discord_client_id"])
         self.data = _merge(DEFAULTS, on_disk)
         version = on_disk.get("settings_version", 1)
         self._migrate(version if isinstance(version, int) and not isinstance(version, bool) else 1)
@@ -329,7 +343,10 @@ class Config:
             if self.get(key) not in allowed:
                 self.set(key, _default(key))
         for key, (low, high) in _RANGES.items():
-            self.set(key, int(min(max(self.get(key), low), high)))
+            value = self.get(key)
+            if not math.isfinite(value):         # NaN and Infinity are valid in a JSON file
+                value = _default(key)
+            self.set(key, int(min(max(value, low), high)))
         # "buttons" is a list, so _merge took it wholesale: check each entry
         # and pad back to two rows.
         buttons = []

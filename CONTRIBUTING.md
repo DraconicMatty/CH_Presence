@@ -48,13 +48,14 @@ in the pull request that AI tools were used.
   injection.
 - **Read-only.** The one exception is `settings.ini`: on a button press, with
   Clone Hero closed, backed up first.
-- **Qt-free core.** Qt belongs in `engine`, `app` and `ui/` only.
+- **Qt-free core.** Qt belongs in `engine`, `icons`, `app` and `ui/` only.
 - **JSON settings.** No registry. When a default changes, migrate only values
-  equal to the old default; never rewrite text the user typed.
+  equal to the old default.
 - **Presets.** Each card line's default is its first preset.
 - **Interface text.** Title Case for headings, buttons, labels and menu items.
   Explanations are one short sentence, or left out.
-- **Artwork is drawn in code.** No emoji, font glyphs or image files.
+- **Artwork is drawn in code.** No emoji, font glyphs or image files from
+  elsewhere.
 - **Discord's limits.** 5 updates per 20 seconds, 2 to 128 characters per
   field, two buttons.
 

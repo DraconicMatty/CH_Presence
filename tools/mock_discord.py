@@ -42,8 +42,8 @@ class MockDiscord(threading.Thread):
         self.activities: list = []
         self.handshakes: list[str] = []
         self.verbose = verbose
-        self._handle = None
-        self._stop = False
+        self._pipe = None
+        self._stopping = False
         self.kick_next = False          # drop the client after the next frame
         self.refuse_name = False        # answer an activity that has a `name` with an error
         self.ready = threading.Event()
@@ -54,7 +54,7 @@ class MockDiscord(threading.Thread):
         got = wintypes.DWORD(0)
         out = b""
         while len(out) < n:
-            if not k32.ReadFile(self._handle, buf, n - len(out), ctypes.byref(got), None) or got.value == 0:
+            if not k32.ReadFile(self._pipe, buf, n - len(out), ctypes.byref(got), None) or got.value == 0:
                 raise ConnectionError("client gone")
             out += buf.raw[:got.value]
         return out
@@ -63,7 +63,7 @@ class MockDiscord(threading.Thread):
         body = json.dumps(payload).encode()
         data = struct.pack("<II", op, len(body)) + body
         n = wintypes.DWORD(0)
-        if not k32.WriteFile(self._handle, data, len(data), ctypes.byref(n), None):
+        if not k32.WriteFile(self._pipe, data, len(data), ctypes.byref(n), None):
             raise ConnectionError("write failed")
 
     def _serve_client(self) -> None:
@@ -74,7 +74,7 @@ class MockDiscord(threading.Thread):
             self._write(2, {"code": 4000, "message": "Invalid Client ID"})
             return
         self._write(1, {"cmd": "DISPATCH", "evt": "READY", "data": {"v": 1, "user": TEST_USER}})
-        while not self._stop:
+        while not self._stopping:
             op, ln = struct.unpack("<II", self._read(8))
             msg = json.loads(self._read(ln)) if ln else {}
             if op == 2:
@@ -100,12 +100,12 @@ class MockDiscord(threading.Thread):
                     return
 
     def run(self) -> None:
-        while not self._stop:
-            self._handle = k32.CreateNamedPipeW(PIPE, 3, 0, 1, 65536, 65536, 0, None)  # duplex, byte, wait
-            if self._handle == INVALID:
+        while not self._stopping:
+            self._pipe = k32.CreateNamedPipeW(PIPE, 3, 0, 1, 65536, 65536, 0, None)  # duplex, byte, wait
+            if self._pipe == INVALID:
                 raise OSError(ctypes.get_last_error(), "CreateNamedPipe failed (is Discord running?)")
             self.ready.set()
-            k32.ConnectNamedPipe(self._handle, None)
+            k32.ConnectNamedPipe(self._pipe, None)
             try:
                 self._serve_client()
             except (ConnectionError, struct.error, ValueError):
@@ -113,12 +113,12 @@ class MockDiscord(threading.Thread):
             finally:
                 # Flush first: DisconnectNamedPipe throws away anything the
                 # client hasn't read yet (e.g. our CLOSE frame).
-                k32.FlushFileBuffers(self._handle)
-                k32.DisconnectNamedPipe(self._handle)
-                k32.CloseHandle(self._handle)
+                k32.FlushFileBuffers(self._pipe)
+                k32.DisconnectNamedPipe(self._pipe)
+                k32.CloseHandle(self._pipe)
 
     def stop(self) -> None:
-        self._stop = True
+        self._stopping = True
         try:                     # unblock ConnectNamedPipe
             open(PIPE, "r+b", buffering=0).close()
         except OSError:

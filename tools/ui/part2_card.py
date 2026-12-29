@@ -55,6 +55,8 @@ try:
        ["Status Line", "First Line", "Second Line", "Third Line / Big Image Hover", "Small Image Hover"],
        "a Listening card's lines are named for where Discord draws them")
     eq(win._line_labels["menu.large_text"].text(), "Third Line / Big Image Hover", "on every tab")
+    eq(win._line_labels["results.large_text"].text(), "Third Line / Big Image Hover",
+       "the Results tab names the line it borrows from Playing a Song")
     check(win._preset_rows["song.large_text"][2].text().startswith("Shows: "), "the big image hover's example reads as a line",
           win._preset_rows["song.large_text"][2].text())
     card, a = win.cards["song"], act(win, "song")
@@ -74,6 +76,10 @@ try:
        ["Status Line / First Line", "Second Line", "Third Line", "Big Image Hover", "Small Image Hover"],
        "a Playing card's lines: the Status Line is its first")
     check(win._preset_rows["song.large_text"][2].text().startswith("Hover shows: "), "and its big image text is a hover again")
+    eq(win._line_labels["results.large_text"].text(), "Big Image Hover", "the Results tab's borrowed line follows")
+    points = {kind: [lab.text() for lab in card.findChildren(QLabel)] for kind, card in win.type_cards.items()}
+    check({"Song Timer", "No Progress Bar"} <= set(points["playing"]) and "Progress Bar" in points["listening"],
+          "the pros and cons are in Title Case", str(points))
 
     # ------------------------------------------------------------------
     section("status line")

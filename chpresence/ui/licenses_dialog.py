@@ -69,8 +69,9 @@ class LicensesDialog(FramelessMixin, QDialog):
         super().__init__(parent)
         self.init_frameless(can_maximize=False)
         self.setWindowTitle("Open-Source Licenses")
-        self.resize(940, 640)
-        self.setMinimumSize(720, 460)
+        screen = self.screen().availableGeometry()      # never taller or wider than the screen
+        self.setMinimumSize(min(720, screen.width()), min(460, screen.height()))
+        self.resize(min(940, screen.width() - 40), min(640, screen.height() - 60))
 
         # One per list row: (name, license id, path to the text, note), or a
         # group's name for a heading row.

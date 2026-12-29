@@ -237,7 +237,8 @@ class SettingsWindow(FramelessMixin, QWidget):
             self.nav.setCurrentRow(self._pages.index(name))
 
     def show_phase(self, phase: str) -> None:
-        """Select a text tab on the Card page: "song", "results" or "menu"."""
+        """Select a text tab on the Card page: "song", "results" or "menu".
+        For the tools that drive the window."""
         index = [key for _label, key in PHASES].index(phase)
         self.phase_group.button(index).setChecked(True)
         self.phase_stack.setCurrentIndex(index)
@@ -263,7 +264,7 @@ class SettingsWindow(FramelessMixin, QWidget):
     def _changed(self) -> None:
         self._save_timer.start()
         self.engine.settings_changed()
-        self.refresh_preview()
+        self._refresh_status()          # rows that describe a setting, then the previews
 
     def _save(self) -> None:
         try:
@@ -294,7 +295,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         self._typing.append((timer, apply))
         return edit
 
-    def _choices(self, items: list[tuple[str, str]], current, min_chars: int = 0) -> QComboBox:
+    def _plain_combo(self, items: list[tuple[str, str]], current, min_chars: int = 0) -> QComboBox:
         """A dropdown of (label, value) with `current` selected (the first
         choice if it isn't one of them)."""
         combo = NoWheelComboBox()
@@ -315,7 +316,7 @@ class SettingsWindow(FramelessMixin, QWidget):
 
     def _combo(self, key: str, items: list[tuple[str, str]], min_chars: int = 12) -> QComboBox:
         """A dropdown bound to a setting."""
-        combo = self._choices(items, self.cfg.get(key), min_chars)
+        combo = self._plain_combo(items, self.cfg.get(key), min_chars)
         combo.currentIndexChanged.connect(lambda _i, k=key, c=combo: self._set(k, c.currentData()))
         return combo
 
@@ -337,7 +338,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         self.row_export = StatusRow("Export Current Song")
         self.row_export.button.clicked.connect(self._enable_export)
         self.row_enhanced = StatusRow("Enhanced Format")
-        self.row_enhanced.button.clicked.connect(lambda: self._set_format(chdata.ENHANCED_EXPORT_FORMAT))
+        self.row_enhanced.button.clicked.connect(lambda: self._apply_export(chdata.ENHANCED_EXPORT_FORMAT))
         self.row_cache = StatusRow("Song Library")
         self.row_scores = StatusRow("Saved Scores")
         self.row_now = StatusRow("Now Sharing")
@@ -365,13 +366,13 @@ class SettingsWindow(FramelessMixin, QWidget):
         saved = self.cfg.get("test") or {}
         songs = [(f"{song.song} · {song.artist} ({presence.fmt_length(song.length_ms)})", song.song)
                  for song in samples.BUILTIN_SONGS]
-        self.test_song = self._choices(songs, saved.get("song"), min_chars=16)
-        self.test_inst = self._choices(self._instrument_choices(), saved.get("instrument"))
-        self.test_diff = self._choices([(d, d) for d in chdata.DIFFICULTIES], saved.get("difficulty"))
+        self.test_song = self._plain_combo(songs, saved.get("song"), min_chars=16)
+        self.test_inst = self._plain_combo(self._instrument_choices(), saved.get("instrument"))
+        self.test_diff = self._plain_combo([(d, d) for d in chdata.DIFFICULTIES], saved.get("difficulty"))
         self.test_mod = NoWheelComboBox()
         self.test_mod.setToolTip(MODIFIER_TIP)
         fill_modifiers(self.test_mod, self.test_inst.currentData(), saved.get("modifier", ""))
-        self.test_len = self._choices([(label, key) for key, label, _ms in samples.TEST_LENGTHS],
+        self.test_len = self._plain_combo([(label, key) for key, label, _ms in samples.TEST_LENGTHS],
                                       saved.get("length"))
 
         grid = QGridLayout()
@@ -497,10 +498,10 @@ class SettingsWindow(FramelessMixin, QWidget):
         row.setSpacing(12)
         self.type_cards = {
             "playing": OptionCard("Playing Clone Hero", "playing",
-                                  pros=["Song timer"],
-                                  cons=["No progress bar", "Combined Status / First Line"]),
+                                  pros=["Song Timer"],
+                                  cons=["No Progress Bar", "Combined Status / First Line"]),
             "listening": OptionCard("Listening to Clone Hero", "listening",
-                                    pros=["Progress bar", "Separate Status / First Line"],
+                                    pros=["Progress Bar", "Separate Status / First Line"],
                                     cons=["Says \u201cListening to\u201d"]),
         }
         group = QButtonGroup(self)
@@ -562,6 +563,11 @@ class SettingsWindow(FramelessMixin, QWidget):
         self._preset_row(form, f"{phase}.state")
         if phase in ("song", "menu"):
             self._preset_row(form, f"{phase}.large_text")
+        else:
+            # The results card keeps the song's big image text.
+            borrowed = hint("Set on the Playing a Song tab.")
+            form.addRow(self._line_label("results.large_text"), borrowed)
+            self._line_labels["results.large_text"] = form.labelForField(borrowed)
         if phase in ("song", "results"):
             self._preset_row(form, f"{phase}.small_text")
         if switch is not None:
@@ -587,7 +593,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         Its label depends on the card style: see _relabel_lines."""
         choices = presets.PRESETS[key]
         current = self.cfg.get(key, "") or ""
-        combo = self._choices([*choices, (presets.CUSTOM, None)], None, min_chars=18)
+        combo = self._plain_combo([*choices, (presets.CUSTOM, None)], None, min_chars=18)
 
         edit = QLineEdit(current)
         edit.setPlaceholderText("Text, {fields} and [optional parts]")
@@ -646,21 +652,29 @@ class SettingsWindow(FramelessMixin, QWidget):
                 label.setText(text)
 
     def preset_combo(self, key: str) -> QComboBox:
-        """The dropdown for a card line, e.g. "song.state"."""
+        """The dropdown for a card line, e.g. "song.state". For the tools
+        that drive the window."""
         return self._preset_rows[key][0]
 
-    def _update_examples(self, settings: dict, states: dict, now: float) -> None:
+    def _update_examples(self, settings: dict, states: dict, activities: dict, now: float) -> None:
         """The "Shows: …" line under each card line, rendered with the sample
-        states (see _sample_states)."""
+        states (see _sample_states). `activities` are the sample cards: an
+        image's text only shows while the card has that image."""
         contexts = {phase: presence.build_context(settings, state, extras, now)
                     for phase, (state, extras) in states.items()}
         listening = self.cfg.get("activity_type") == "listening"
         for key, (_combo, _edit, example, warning) in self._preset_rows.items():
+            phase, line = key.split(".")
             template = self.cfg.get(key, "") or ""
-            text = render(template, contexts[key.split(".")[0]])
+            text = render(template, contexts[phase])
             # On a Listening card the big image's hover text is a line too.
-            is_hover = key.endswith("small_text") or (key.endswith("large_text") and not listening)
-            if text:
+            is_hover = line == "small_text" or (line == "large_text" and not listening)
+            activity = activities.get(phase)
+            image_off = (line in ("small_text", "large_text") and activity is not None
+                         and line not in (activity.get("assets") or {}))
+            if text and image_off:
+                example.setText("Shows nothing while its image is off.")
+            elif text:
                 example.setText(("Hover shows: " if is_hover else "Shows: ") + text)
             elif key.endswith(".name"):
                 example.setText("Shows your Discord application's name.")
@@ -713,7 +727,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         choose.clicked.connect(self._choose_ch_folder)
         # Only for a folder chosen by hand: detection is automatic otherwise.
         self.btn_detect = QPushButton("Auto-Detect")
-        self.btn_detect.setToolTip("Forget the folder you chose and find Clone Hero's automatically")
+        self.btn_detect.setToolTip("Forget the chosen folder and detect it again")
         self.btn_detect.clicked.connect(lambda: self._set("ch_data_dir", ""))
         row = QHBoxLayout()
         row.setSpacing(8)
@@ -730,11 +744,11 @@ class SettingsWindow(FramelessMixin, QWidget):
         self.btn_export_on.setObjectName("Primary")
         self.btn_export_on.clicked.connect(self._enable_export)
         self.btn_enhanced = QPushButton("Use Enhanced Format")
-        self.btn_enhanced.clicked.connect(lambda: self._set_format(chdata.ENHANCED_EXPORT_FORMAT))
+        self.btn_enhanced.clicked.connect(lambda: self._apply_export(chdata.ENHANCED_EXPORT_FORMAT))
         self.btn_default_fmt = QPushButton("Restore Default Format")
-        self.btn_default_fmt.clicked.connect(lambda: self._set_format(chdata.DEFAULT_EXPORT_FORMAT))
+        self.btn_default_fmt.clicked.connect(lambda: self._apply_export(chdata.DEFAULT_EXPORT_FORMAT))
         lay.addLayout(_button_row(self.btn_export_on, self.btn_enhanced, self.btn_default_fmt))
-        lay.addWidget(hint("Needed to detect songs; Enhanced adds album, year and length."))
+        lay.addWidget(hint("Needed to detect songs. Enhanced Format adds album, year and length."))
 
         lay.addWidget(section("Your Part"))
         lay.addWidget(hint("Until Clone Hero reports your part at the end of a song, show:"))
@@ -903,8 +917,8 @@ class SettingsWindow(FramelessMixin, QWidget):
         if url:
             self.webhook_status.setText(f"<span style='color:{C['ok']}'>Test image posted.</span>")
         else:
-            self.webhook_status.setText(f"<span style='color:{C['bad']}'>Couldn't post;</span> "
-                                        "check the URL and your connection.")
+            self.webhook_status.setText(f"<span style='color:{C['bad']}'>Couldn't post.</span> "
+                                        "Check the URL and your connection.")
 
     # ---------------------------------------------------------------- General
     def _general_page(self) -> QWidget:
@@ -929,7 +943,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         folder = QPushButton("Open Settings Folder")
         folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(state_dir())))
         log_file = QPushButton("Open Log")
-        log_file.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(logfile.path())))
+        log_file.clicked.connect(self._open_log)
         lay.addWidget(self._check("log_file", "Write Log File"))
         lay.addLayout(_button_row(folder, log_file))
         lay.addWidget(hint(html.escape(self.cfg.path)))
@@ -993,14 +1007,20 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addWidget(hint("Clone Hero's files are only read; settings.ini changes only when you click a "
                            "button. Album art lookups send the artist, song title and album to "
                            "MusicBrainz. Discord and this window's previews load covers from the Cover Art "
-                           "Archive and icons from Clone Hero's server. There are no analytics and no "
-                           "update checks."))
+                           "Archive and icons from Clone Hero's server. Local Album Art, off by default, "
+                           "posts covers from your song folders to your Discord channel. There are no "
+                           "analytics and no update checks."))
 
         lay.addWidget(section("Trademarks"))
         lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz, the Cover Art "
                            "Archive, YouTube or Spotify. Their names and logos belong to their owners."))
         lay.addStretch(1)
         return page
+
+    def _open_log(self) -> None:
+        """The log, or its folder while there is no log yet."""
+        path = logfile.path()
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path if os.path.exists(path) else state_dir()))
 
     def _show_licenses(self) -> None:
         dialog = LicensesDialog(self)
@@ -1063,6 +1083,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         now = time.time()
         settings = dict(self.cfg.data, paused=False)
         states = self._sample_states(now)
+        activities = {}
         for phase, (state, extras) in states.items():
             card = self.cards[phase]
             card.empty_text = {"menu": "Menus aren't shared.",
@@ -1070,20 +1091,19 @@ class SettingsWindow(FramelessMixin, QWidget):
             activity = presence.build_activity(settings, state, extras, now)
             if phase == "results" and not self.cfg.get("results.enabled", True):
                 activity = None                 # the engine skips the results phase entirely
+            activities[phase] = activity
             card.set_activity(activity)
             line = status_line(activity)
             self.status_lines[phase].setText(f"Status Line: {line}" if line else "")
         self._relabel_lines()
-        self._update_examples(settings, states, now)
+        self._update_examples(settings, states, activities, now)
 
     def _sample_states(self, now: float) -> dict[str, tuple[presence.TrackerState, presence.Extras]]:
         """A sample (state, extras) for each phase, built from the song and
         part picked for Demo Mode."""
         engine = self.engine
-        song = self._sample_song()
-        art = ""
-        if self.cfg.get("large_image") == "album":
-            art = engine.lookup_art(song.artist, song.song, song.album) or ""
+        song = self._sample_song()                  # always a built-in song, so its cover is known
+        art = samples.builtin_art(song.artist, song.song) if self.cfg.get("large_image") == "album" else ""
         library = engine.index.count if engine.index else 0
         source_icon = engine.sources.icon_url("ch") or presence.CH_ICON_URL
         return {phase: samples.sample(phase, now, art_url=art, library=library, source_icon_url=source_icon,
@@ -1137,7 +1157,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         self._refresh_data_rows()
         self._refresh_sharing_row()
         self._update_test_ui()
-        self.refresh_preview()      # the live card mirrors Discord; samples pick up fetched art
+        self.refresh_preview()      # the live card mirrors Discord
 
     def _refresh_discord_row(self) -> None:
         discord = self.engine.discord
@@ -1243,15 +1263,20 @@ class SettingsWindow(FramelessMixin, QWidget):
         elif paused:
             self.row_now.set(C["warn"], "Sharing is paused.", "Resume")
         elif state.phase == "song" and state.song:
-            self.row_now.set(C["ok"], f"Playing {state.song.song} by {state.song.artist}.", "Pause")
+            self.row_now.set(self._live(C["ok"]), f"Playing {state.song.song} by {state.song.artist}.", "Pause")
         elif state.phase == "results" and state.result:
-            self.row_now.set(C["ok"], f"Results for {state.result.song}.", "Pause")
+            self.row_now.set(self._live(C["ok"]), f"Results for {state.result.song}.", "Pause")
         elif state.phase == "menu" and not self.cfg.get("menu.enabled", True):
             self.row_now.set(C["faint"], "Menus aren't shared.", "Pause")
         elif state.phase == "menu":
-            self.row_now.set(C["accent"], "In the menus.", "Pause")
+            self.row_now.set(self._live(C["accent"]), "In menus.", "Pause")
         else:
             self.row_now.set(C["faint"], "Clone Hero isn't running.", "Pause")
+
+    def _live(self, colour: str) -> str:
+        """`colour` while Discord is connected; the "off" colour otherwise,
+        since nothing reaches Discord then (the Discord row says why)."""
+        return colour if self.engine.discord.get("state") == "connected" else C["faint"]
 
     # ---------------------------------------------------------------- actions
     def _toggle_pause(self) -> None:
@@ -1261,9 +1286,23 @@ class SettingsWindow(FramelessMixin, QWidget):
         self.engine.set_paused(not self.cfg.get("paused"))
 
     def _enable_export(self) -> None:
-        self._set_format(None)
+        self._apply_export(None)
 
-    def _set_format(self, fmt: str | None) -> None:
+    def _apply_export(self, fmt: str | None) -> None:
+        """Turn Export Current Song on, with `fmt` as its format (None keeps
+        the format). A format someone wrote themselves is only replaced after
+        asking: another tool may be reading currentsong.txt in that shape."""
+        export = self.engine.export
+        own_format = export.found and export.fmt not in (chdata.DEFAULT_EXPORT_FORMAT,
+                                                        chdata.ENHANCED_EXPORT_FORMAT)
+        if fmt is not None and own_format and fmt != export.fmt:
+            answer = QMessageBox.question(
+                self, APP_NAME,
+                f"Clone Hero has a custom export format:\n\n{export.fmt}\n\n"
+                "Replace it? Other tools that read currentsong.txt may depend on it.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer != QMessageBox.Yes:
+                return
         error = self.engine.apply_ch_export(fmt)
         if error:
             QMessageBox.warning(self, APP_NAME, error)
@@ -1273,6 +1312,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         folder = QFileDialog.getExistingDirectory(self, "Choose Clone Hero's Folder", start)
         if not folder:
             return
+        folder = os.path.normpath(folder)       # the dialog answers with "/" on every platform
         for candidate in (os.path.join(folder, "PlayerData"), folder, os.path.join(folder, "Clone Hero")):
             if os.path.isfile(os.path.join(candidate, "settings.ini")):
                 self._set("ch_data_dir", candidate)
@@ -1284,7 +1324,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         folder = QFileDialog.getExistingDirectory(self, "Save Badges To…", os.path.expanduser("~/Desktop"))
         if not folder:
             return
-        target = os.path.join(folder, f"{APP_NAME} Badges")
+        target = os.path.join(os.path.normpath(folder), f"{APP_NAME} Badges")
         try:
             saved = icons.save_badges(target)
         except OSError:

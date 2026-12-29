@@ -31,11 +31,6 @@ profiles.ini
 settings.ini
 *.chpresence.bak
 
-# --- Local reference files ---
-/example_*.png
-/currentsong.html
-/songWatcher.js
-
 # --- Dev / editor / OS cruft ---
 Thumbs.db
 .DS_Store

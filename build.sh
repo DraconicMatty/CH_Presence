@@ -3,8 +3,10 @@
 #   macOS  -> dist/chpresence.app
 #   Linux  -> dist/chpresence
 # Windows uses build.bat (chpresence.spec) instead. The excluded modules below
-# are the spec's: keep the two in step.
+# are the spec's: keep the two in step. Run it inside a virtual environment:
+# it installs its dependencies with pip.
 set -euo pipefail
+cd "$(dirname "$0")"
 
 PY="${PYTHON:-python3}"
 
@@ -34,8 +36,9 @@ ARGS=(
     --clean
     --noconfirm
     --collect-submodules chpresence
-    --add-data "LICENSE:."
-    --add-data "LICENSES:LICENSES"
+    --add-data "$PWD/LICENSE:."
+    --add-data "$PWD/LICENSES:LICENSES"
+    --specpath "$PWD/build"         # the generated spec must not replace chpresence.spec
 )
 for module in "${EXCLUDES[@]}"; do
     ARGS+=(--exclude-module "$module")

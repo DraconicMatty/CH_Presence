@@ -53,7 +53,7 @@ class Engine(QObject):
         self._art_pending: set[str] = set()
         self._art_retry_at: dict[str, float] = {}     # lookups that failed (network): try again later
         self.webart = localart.WebhookArt(os.path.join(state_dir(), "webhook_art_cache.json"))
-        self.local_art_urls: dict[str, str | None] = {}
+        self._local_failed: set[str] = set()          # covers the webhook wouldn't take
         self._local_pending: set[str] = set()
         self._hook_seen = (cfg.get("local_art") or {}).get("webhook_url", "")
 
@@ -74,7 +74,8 @@ class Engine(QObject):
         self._cur_sig: tuple | None = None
         self._cur_song: chdata.SongInfo | None = None
         self._song_started_seen = 0.0
-        self.prev_best_score = 0
+        self._prev_records: list[scoredata.Record] = []   # the song's saved scores when it started
+        self._prev_known = False                          # ...taken with the scores and checksum at hand
         self._result_seen = ""
         self._pending_learn: chdata.ScoreStats | None = None
 
@@ -83,6 +84,7 @@ class Engine(QObject):
         self._live_now = 0.0
         self.discord: dict = {"state": "idle"}
         self._primed = False
+        self._closing = False
         self._ui_seen: tuple | None = None
 
         self.worker = PresenceWorker(on_status=self.discordStatus.emit)
@@ -101,6 +103,7 @@ class Engine(QObject):
         self.timer.start()
 
     def shutdown(self) -> None:
+        self._closing = True             # results still on their way from the pool are dropped
         self.timer.stop()
         self.worker.stop(clear=True, timeout=2.0)
         self.pool.shutdown(wait=False, cancel_futures=True)
@@ -109,7 +112,7 @@ class Engine(QObject):
         """How long results stay up; 0 when "Show Results After a Song" is off."""
         if not self.cfg.get("results.enabled", True):
             return 0.0
-        return float(self.cfg.get("results.seconds", 60) or 0)
+        return float(self.cfg.get("results.seconds", 30) or 0)
 
     def settings_changed(self) -> None:
         """Called by the UI after any setting change: re-push immediately."""
@@ -119,7 +122,7 @@ class Engine(QObject):
         hook = (self.cfg.get("local_art") or {}).get("webhook_url", "")
         if hook != self._hook_seen:      # a corrected webhook gets a fresh try
             self._hook_seen = hook
-            self.local_art_urls = {path: url for path, url in self.local_art_urls.items() if url}
+            self._local_failed.clear()
         self._ini_mtime = None           # data folder may have changed
         self._live_now = time.time()
         self.poll(force=True, rescan=False)
@@ -133,7 +136,7 @@ class Engine(QObject):
     def _announce_state(self) -> None:
         """Tell the UI about changes that leave the Discord activity alone:
         pausing with nothing shared, Clone Hero starting or closing, its
-        folder or export settings, a test starting or ending. _publish() only
+        folder or export settings, a demo starting or ending. _publish() only
         signals when the activity itself changes."""
         seen = (bool(self.cfg.get("paused")), self.data_dir, self.export.found, self.export.enabled,
                 self.export.fmt, self.proc.pid if self.proc else None, self.test is not None)
@@ -159,7 +162,7 @@ class Engine(QObject):
             if not self.test.finished(now):
                 self._poll_test(now, force)
                 return
-            log.info("test run finished")
+            log.info("demo finished")
             self.test = None                 # auto-off at the fake song's end
             force = rescan = True
         if rescan or now - self._proc_checked >= PROCESS_CHECK_SECONDS:
@@ -206,9 +209,14 @@ class Engine(QObject):
         changed = self.tracker.update(now, self.proc, self._cur_song, cur_m, stats_m,
                                       lambda: chdata.parse_scorestats(stats_path))
         st = self.tracker.s
-        if st.song is not None and st.song_started != self._song_started_seen:
+        if st.song is not None and st.phase == "song" and (
+                st.song_started != self._song_started_seen or not self._prev_known):
+            # Scores as they stood before this run, for "New Best". Taken again
+            # while the song plays if the scores or its checksum weren't in yet.
             self._song_started_seen = st.song_started
-            self.prev_best_score = self._best_for(st.song)[0]
+            entry = self.book.song(st.song.checksum) if self.book and st.song.checksum else None
+            self._prev_records = list(entry.records) if entry else []
+            self._prev_known = bool(self.book and st.song.checksum)
         if st.result is not None and st.result.timestamp != self._result_seen:
             self._result_seen = st.result.timestamp
             self._pending_learn = st.result       # calibrate once scoredata is rewritten
@@ -241,25 +249,25 @@ class Engine(QObject):
         now = time.time()
         self.test = samples.TestRun.create(title, instrument, difficulty, modifiers, length_key,
                                            results_secs, now)
-        log.info("test run started: %s (%s %s)", title, difficulty, instrument)
+        log.info("demo started: %s (%s %s)", title, difficulty, instrument)
         self._live_now = now
         self.poll(force=True)
 
     def stop_test(self) -> None:
         if self.test is not None:
             self.test = None
-            log.info("test run stopped")
+            log.info("demo stopped")
             self.poll(force=True)
 
     def view_state(self) -> presence.TrackerState:
-        """What the UI should describe: the test run while one is active."""
+        """What the UI should describe: the demo while one is running."""
         return self.test.tracker.s if self.test is not None else self.tracker.s
 
     def _poll_test(self, now: float, force: bool) -> None:
         run = self.test
         changed = run.step(now)
         extras = run.extras(self._cover_for(run.song), self.index.count if self.index else 0)
-        # Starting a test is a deliberate "show this on Discord", so it ignores Pause.
+        # Starting a demo is a deliberate "show this on Discord", so it ignores Pause.
         settings = dict(self.cfg.data, paused=False)
         self._publish(settings, run.tracker.s, extras, now, changed, force)
 
@@ -302,11 +310,16 @@ class Engine(QObject):
         ex.source_icon_url = self.sources.icon_url(song.icon)
         score, acc, stars, plays = self._best_for(song)
         if st.phase == "results":
-            # scoredata may already include THIS run; "previous" is the snapshot.
-            score, acc, stars = self.prev_best_score, None, 0
+            # scoredata may already include THIS run, so "previous" comes from
+            # the song-start snapshot, for the part the result itself reports
+            # (not the part guessed while the song played).
+            part = presence.resolve_part(self.cfg.data, st)
+            rec = self.book.best_of(self._prev_records, part.instrument, part.difficulty) if self.book else None
+            score, acc, stars = (rec.score, rec.accuracy, rec.stars) if rec else (0, None, 0)
+            ex.prev_best_score = score
         ex.best_score, ex.best_accuracy, ex.best_stars, ex.plays = score, acc, stars, plays
-        ex.prev_best_score = self.prev_best_score
-        ex.art_url = self._cover_for(song)
+        # Paused means nothing leaves the PC: no lookup, no cover posted.
+        ex.art_url = "" if self.cfg.get("paused") else self._cover_for(song)
         return ex
 
     def _cover_for(self, song: chdata.SongInfo) -> str:
@@ -328,13 +341,10 @@ class Engine(QObject):
         return self._art_for(song) or ""
 
     def _local_art_for(self, path: str, hook: str) -> str | None:
-        if path in self.local_art_urls:
-            return self.local_art_urls[path]
-        hit = self.webart.cached(path)
+        hit = self.webart.cached(path)       # None once the link is too old to reuse
         if hit:
-            self.local_art_urls[path] = hit
             return hit
-        if path not in self._local_pending:
+        if path not in self._local_pending and path not in self._local_failed:
             self._local_pending.add(path)
             self._submit("localart", path, self.webart.upload, hook, path)
         return None
@@ -343,14 +353,14 @@ class Engine(QObject):
         """Run `job` on the pool; its result (None if it raised) comes back on
         the GUI thread through _on_loaded(kind, key, result)."""
         def done(future) -> None:
-            if not future.cancelled():       # cancelled = the app is quitting
+            if not (self._closing or future.cancelled()):
                 self._loaded.emit(kind, key, None if future.exception() else future.result())
         self.pool.submit(job, *args).add_done_callback(done)
 
     def test_webhook(self, hook: str, image_path: str) -> None:
         """Upload `image_path` to `hook` in the background; emits webhookTested."""
         def done(future) -> None:
-            if not future.cancelled():
+            if not (self._closing or future.cancelled()):
                 self.webhookTested.emit("" if future.exception() else (future.result() or ""))
         # use_cache=False: a test always really posts.
         self.pool.submit(self.webart.upload, hook, image_path, 15.0, False).add_done_callback(done)
@@ -373,10 +383,6 @@ class Engine(QObject):
             self._art_pending.add(key)
             self._submit("art", key, self.art.lookup, song.artist, song.song, song.album)
         return None
-
-    def lookup_art(self, artist: str, title: str, album: str = "") -> str | None:
-        """For the preview's sample song: cached result now, or start a lookup."""
-        return self._art_for(chdata.SongInfo(song=title, artist=artist, album=album))
 
     def _maybe_load_index(self, data_dir: str, exe: str) -> None:
         path = chdata.find_songcache(data_dir, exe)
@@ -402,16 +408,18 @@ class Engine(QObject):
         if kind == "art":
             self._art_pending.discard(key)
             self.art_urls[key] = payload
-            # No cover: either the catalogues have none (the finder remembers
+            # No cover: either the Cover Art Archive has none (the finder remembers
             # that on disk) or the lookup failed. Ask again later; a real miss
             # is then answered from the finder's cache and sticks.
             if payload is None:
                 self._art_retry_at[key] = time.time() + ART_RETRY_SECONDS
         elif kind == "localart":
-            # None (failed upload) is remembered too, so a broken webhook doesn't
-            # retry every second; the online cover is used instead.
+            # A failed upload is remembered, so a broken webhook doesn't retry
+            # every second; the online cover is used instead. A posted cover
+            # is in the uploader's own cache.
             self._local_pending.discard(key)
-            self.local_art_urls[key] = payload
+            if payload is None:
+                self._local_failed.add(key)
         elif kind == "index":
             self._index_loading = ""
             if payload is not None:
@@ -453,8 +461,8 @@ class Engine(QObject):
     def _save_cfg(self) -> None:
         try:
             self.cfg.save()
-        except OSError:
-            log.exception("couldn't save settings")
+        except OSError as exc:
+            log.error("couldn't save settings: %s", exc)
 
     # Convenience for the UI ------------------------------------------------
     def set_paused(self, paused: bool) -> None:
@@ -468,6 +476,7 @@ class Engine(QObject):
     def apply_ch_export(self, fmt: str | None = None) -> str:
         """Turn on Export Current Song (and optionally set the format). Returns
         an error string, or "" on success."""
+        self.proc = chdata.find_process()        # checked now: a demo skips the regular scan
         if self.proc is not None:
             return "Close Clone Hero first, or it will undo this change."
         if not self.data_dir:

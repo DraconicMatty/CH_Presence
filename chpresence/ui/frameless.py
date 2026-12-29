@@ -49,7 +49,7 @@ if CUSTOM_CHROME:
     _WS_THICKFRAME = 0x00040000
     _WS_MINIMIZEBOX = 0x00020000
     _WS_MAXIMIZEBOX = 0x00010000
-    _SWP_FRAME_ONLY = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020    # no size, move, z-order or activation
+    _SWP_FRAME_ONLY = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020    # frame changed, nothing else
     _SW_MAXIMIZE, _SW_RESTORE = 3, 9
     _WM_SIZE = 0x0005
     _WM_NCCALCSIZE = 0x0083

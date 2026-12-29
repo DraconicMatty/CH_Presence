@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.19-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.20-success)](#)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -198,10 +198,9 @@ server at run time. Album covers are found through
 [MusicBrainz](https://musicbrainz.org), whose core data is released under
 [CC0](https://creativecommons.org/publicdomain/zero/1.0/), and loaded from the
 [Cover Art Archive](https://coverartarchive.org). They belong to their owners,
-and none are included in this repository or the builds. We have no written
-permission for the Clone Hero icons; as of December 2026 we found no Clone Hero
-terms that prohibit linking to them. Rights holders who want something changed
-or removed can
+and none are included in this repository or the builds. As of December 2026 we
+found no Clone Hero terms that prohibit linking to its icons. Rights holders
+who want something changed or removed can
 [open an issue](https://github.com/DraconicMatty/CH_Presence/issues).
 
 Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz, the Cover

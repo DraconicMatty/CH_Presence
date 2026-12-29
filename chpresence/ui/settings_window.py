@@ -487,7 +487,7 @@ class SettingsWindow(FramelessMixin, QWidget):
                                   pros=["Song timer"],
                                   cons=["No progress bar"]),
             "listening": OptionCard("Listening to Clone Hero", "listening",
-                                    pros=["Progress bar", "Big Image Hover shows as a line"],
+                                    pros=["Progress bar"],
                                     cons=["Says \u201cListening to\u201d"]),
         }
         group = QButtonGroup(self)
@@ -980,8 +980,8 @@ class SettingsWindow(FramelessMixin, QWidget):
                            "update checks."))
 
         lay.addWidget(section("Trademarks"))
-        lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz or the Cover "
-                           "Art Archive. Their names and logos belong to their owners."))
+        lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz, the Cover Art "
+                           "Archive, YouTube or Spotify. Their names and logos belong to their owners."))
         lay.addStretch(1)
         return page
 

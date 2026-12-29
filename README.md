@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.15-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.16-success)](#)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -200,5 +200,5 @@ found no Clone Hero terms that prohibit linking to its icons. Rights holders
 who want something changed can
 [open an issue](https://github.com/DraconicMatty/CH_Presence/issues).
 
-Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz or the
-Cover Art Archive.
+Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz, the Cover
+Art Archive, YouTube or Spotify. Their names and logos belong to their owners.

@@ -396,7 +396,8 @@ try:
           "MusicBrainz and the Cover Art Archive are credited, with links")
     check("to MusicBrainz. Discord and this window's previews load covers from the Cover Art Archive and icons from "
           "Clone Hero's server. There are no analytics and no update checks." in texts, "privacy names every service")
-    check("Clone Hero, Discord, MusicBrainz or the Cover Art Archive" in texts, "so does the trademark line")
+    check("Clone Hero, Discord, MusicBrainz, the Cover Art Archive, YouTube or Spotify. Their names" in texts,
+          "the trademark line names every service the app mentions")
     shot(win, "48_about")
     dialog = LicensesDialog(win)
     dialog.show()

@@ -185,17 +185,13 @@ class SettingsWindow(FramelessMixin, QWidget):
         return column
 
     def _brand(self) -> QWidget:
-        """The logo over the app's name, centred in a darker box. The window
-        can be dragged by it."""
+        """The logo over the app's name, centred. The window can be dragged
+        by it."""
         box = QWidget()
+        box.setObjectName("BrandHeader")
         box.setProperty("caption", True)
-        outer = QVBoxLayout(box)
-        outer.setContentsMargins(8, 12, 8, 4)           # as wide as the selected item below
-        panel = QFrame()
-        panel.setObjectName("BrandBox")
-        outer.addWidget(panel)
-        lay = QVBoxLayout(panel)
-        lay.setContentsMargins(8, 16, 8, 14)
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 18, 0, 0)
         lay.setSpacing(0)
         logo = QLabel()
         logo.setPixmap(icons.app_pixmap(LOGO_SIZE * 4))

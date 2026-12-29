@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QFormLayout,
-    QFrame,
     QLabel,
     QPushButton,
     QRadioButton,
@@ -394,20 +393,19 @@ try:
     # ------------------------------------------------------------------
     section("sidebar header")
     column = win.findChild(QWidget, "NavColumn")
-    panel = win.findChild(QFrame, "BrandBox")
+    header = win.findChild(QWidget, "BrandHeader")
     middle = column.width() / 2
 
     def off_centre(widget) -> float:
         left = widget.mapTo(column, QPoint(0, 0)).x()
         return abs(left + widget.width() / 2 - middle)
 
-    check(off_centre(panel) <= 1, "the box sits in the middle of the column", f"off by {off_centre(panel)}")
-    for label in panel.findChildren(QLabel):
+    for label in header.findChildren(QLabel):
         what = label.text().replace("\n", " ") or "logo"
         check(off_centre(label) <= 1, f"{what}: centred", f"off by {off_centre(label)}")
         if label.text():
             check(bool(label.alignment() & Qt.AlignHCenter), f"{what}: text centred in its label")
-            check(label.sizeHint().width() <= label.width(), f"{what}: fits the box")
+            check(label.sizeHint().width() <= label.width(), f"{what}: fits the column")
 
     # ------------------------------------------------------------------
     section("our own title bar")

@@ -55,7 +55,7 @@ try:
 
     # ------------------------------------------------------------------
     section("status line")
-    want = {0: (None, "Status Line: Playing Clone Hero"), 1: (2, "Status Line: Playing Embrace – APG"),
+    want = {0: (None, "Status Line: Playing Clone Hero"), 1: (2, "Status Line: Playing Saurian King – Shadow of Intent"),
             2: (1, "Status Line: Playing Expert · Pro Drums · 2x Kick")}
     for index, (kind, text) in want.items():
         win.status_combo.setCurrentIndex(index)
@@ -80,7 +80,7 @@ try:
         kind = big.currentData()
         check(url_row.isVisible() == (kind == "custom"), f"{labels[i]}: Image URL row {'shown' if kind == 'custom' else 'hidden'}")
         if kind == "album":
-            eq(large, samples.BUILTIN_ART["Embrace"], "Album Art: the song's cover")
+            eq(large, samples.BUILTIN_ART["Saurian King"], "Album Art: the song's cover")
         elif kind in ("source", "clonehero"):
             eq(large, presence.CH_ICON_URL, f"{labels[i]}: Clone Hero icon for a built-in song")
         elif kind == "custom":
@@ -180,7 +180,7 @@ try:
     section("presets under awkward data")
     now = 1_800_000_000.0
     contexts = {}
-    full_song = samples.builtin_song("Embrace")
+    full_song = samples.builtin_song("Saurian King")
     from dataclasses import replace
     bare_song = replace(full_song, album="", year="", genre="", charter="", playlist="", length_ms=0)
     for name, song, part_source in (("full", full_song, "last"), ("bare song, hidden part", bare_song, "hide")):
@@ -221,8 +221,8 @@ try:
     eq(edit.text(), "by {artist}", "editor starts from the choice you were on")
     eq(cfg.get("song.state"), "by {artist}", "choosing Custom alone changes nothing")
     type_into(edit, "{artist} on {instrument}")
-    eq(example.text(), "Shows: APG on Pro Drums", "typed text renders")
-    eq(act(win, "song").get("state"), "APG on Pro Drums", "preview card follows")
+    eq(example.text(), "Shows: Shadow of Intent on Pro Drums", "typed text renders")
+    eq(act(win, "song").get("state"), "Shadow of Intent on Pro Drums", "preview card follows")
     type_into(edit, "{artist}}{ · {sogn}")
     check(warning.isVisible(), "typos show a warning")
     note(f"warning text: {warning.text()!r}; shows: {example.text()!r}")
@@ -304,7 +304,7 @@ try:
     b1.setChecked(True)
     pump(0.15)
     buttons = act(win, "song").get("buttons")
-    eq(buttons, [{"label": "Find on YouTube", "url": "https://www.youtube.com/results?search_query=APG+Embrace"}],
+    eq(buttons, [{"label": "Find on YouTube", "url": "https://www.youtube.com/results?search_query=Shadow+of+Intent+Saurian+King"}],
        "button 1 with its default label and link")
     check(win.cards["song"].sizeHint().height() == h0 + 40, "preview card grows for the button")
     check("buttons" not in act(win, "menu"), "no buttons while browsing")
@@ -320,7 +320,7 @@ try:
     eq(len(act(win, "song").get("buttons")), 1, "button 2 without https:// isn't sent")
     type_into(url2, "https://example.com/?q={song} {artist}")
     eq(act(win, "song")["buttons"][1],
-       {"label": "Chart by XEntombmentX, Miscella…", "url": "https://example.com/?q=Embrace%20APG"},
+       {"label": "Chart by Clone Hero Charting Te…", "url": "https://example.com/?q=Saurian+King%20Shadow+of+Intent"},
        "button 2: fields filled in, label cut to 32 characters, typed space encoded")
     shot(win, "31_buttons")
     b1.setChecked(False)

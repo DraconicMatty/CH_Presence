@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.9-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.10-success)](#)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -130,7 +130,7 @@ experimental option on the Discord page shows covers from your song folders.
 
 - Clone Hero's files are only read. `settings.ini` changes only when you click
   a button, and the original is backed up.
-- Album art lookups send the artist, song title and album to iTunes and Deezer.
+- Album art lookups send the artist, song title and album to MusicBrainz.
 - Settings are stored in `CHPresence_settings.json`, next to the app when that
   folder can be written to.
 
@@ -179,10 +179,12 @@ app against your own Qt.
 ### Icons and Album Covers
 
 The Clone Hero icon and source icons on the card are loaded from Clone Hero's
-servers at run time, and album covers from Apple's and Deezer's. They belong
-to their owners, and none are included in this repository or the builds. As
-of December 2026 we found no Clone Hero terms that prohibit linking to its
-icons. Rights holders who want something changed can
+servers at run time. Album covers are found through
+[MusicBrainz](https://musicbrainz.org) and loaded from the
+[Cover Art Archive](https://coverartarchive.org). They belong to their owners,
+and none are included in this repository or the builds. As of December 2026 we
+found no Clone Hero terms that prohibit linking to its icons. Rights holders
+who want something changed can
 [open an issue](https://github.com/DraconicMatty/CH_Discord_Rich_Presence/issues).
 
 Not affiliated with or endorsed by Clone Hero or Discord.

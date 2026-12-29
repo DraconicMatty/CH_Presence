@@ -14,7 +14,7 @@ from __future__ import annotations
 CUSTOM = "Custom…"
 
 PART = "[{difficulty} · {instrument} · {modifiers}]"        # Expert · Pro Drums · 2x Kick
-# Last Played: Embrace · 96.4% (Expert · Pro Drums · 2x Kick). The part is its
+# Last Played: Stigma · 96.4% (Expert · Pro Drums · 2x Kick). The part is its
 # own group, so hiding the part doesn't take the whole line with it.
 LAST_PLAYED = "[Last Played: {last_song} · {last_accuracy}[ ({difficulty} · {instrument} · {modifiers})]]"
 

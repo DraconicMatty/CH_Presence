@@ -7,11 +7,11 @@
   so your actual Discord profile shows exactly what a real run would, without
   Clone Hero running. Metadata for the built-in songs is as Clone Hero's own
   song cache records it.
-* `BUILTIN_ART`: the built-in songs' official album covers. Clone Hero packs
-  its own copies inside encrypted .srb files, so these are the releases'
-  covers on the Deezer / Apple Music CDNs (public URLs Discord can show),
-  each checked by hand against its album. Five songs have no release on
-  either catalogue; they end up with the Clone Hero icon.
+* `BUILTIN_ART`: the built-in songs' album covers. Clone Hero packs its own
+  copies inside encrypted .srb files, so these are the albums' covers at the
+  Cover Art Archive (public addresses Discord can show), found with
+  artwork.py's lookup and checked against each release. Built-in songs with
+  no cover there are left out of BUILTIN_SONGS.
 """
 from __future__ import annotations
 
@@ -26,69 +26,54 @@ def _song(song, artist, album, year, genre, charter, length_ms) -> SongInfo:
                     playlist="Clone Hero", length_ms=length_ms, icon="ch")
 
 
-# Songs that ship with Clone Hero 1.1 (those with a recorded length).
+# Songs that ship with Clone Hero 1.1 and have a cover in BUILTIN_ART. Test
+# Mode offers these.
 BUILTIN_SONGS: list[SongInfo] = [
     _song("Biology", "Fox Vibes", "Mantra", "2017", "Math Rock", "Inventor, 3-UP, TheGuitarHeroNerd", 196_905),
     _song("Chopin Waltz Op64 No.2", "Bumblefoot", "...Returns!", "2024", "Heavy Metal", "Clone Hero Charting Team", 211_793),
-    _song("Coalescence & Segmentation", "ExileLord", "Neural Noise", "2021", "Suffering", "ExileLord", 1_200_000),
     _song("Combat Mosh", "Lich King", "Born of the Bomb", "2012", "Thrash Metal", "Miscellany, OrangeHat", 281_966),
     _song("Crumbling Castle", "King Gizzard & the Lizard Wizard", "Polygondwanaland", "2017", "Progressive Rock", "XEntombmentX, Eva", 646_401),
-    _song("Discovery", "?ternity", "Discovery", "2024", "Synthetic Metal", "Clone Hero Charting Team", 249_177),
-    _song("Embrace", "APG", "This Brutal Addiction", "2007", "Alternative Metal", "XEntombmentX, Miscellany", 201_333),
     _song("Enact the Ending (2023 Redux)", "Thousand Sun Sky", "Passenger", "2023", "Progressive Metal", "Eva", 269_128),
-    _song("Flamewall", "Camellia", "Tera I/O", "2020", "Symphonic Speed Metal", "Mintorment, Miscellany", 409_200),
-    _song("Fool Around", "3-UP", "Winter Chip XVII", "2022", "Chiptune", "Clone Hero Charting Team", 168_569),
     _song("Galaxies in Harmony", "Jarod Fedele", "A Collection of Color", "2018", "Progressive Metal", "Clone Hero Charting Team", 553_000),
-    _song("Gone (feat. Rasmus Bom Andersen)", "Jacob Rabin", "Crimson Epoch", "2020", "Progressive Metal", "JRabes", 313_715),
     _song("Good Grief Retreat", "Belvedere", "Hindsight Is the Sixth Sense", "2021", "Punk Rock", "XEntombmentX, JRabes, 3-UP", 153_413),
-    _song("i ws nvr yr grlfrnd", "begin again", "Everything is changing", "2015", "Pop Punk", "Jaded, Miscellany", 231_027),
     _song("Moonhunter", "Echoflesh", "Moonhunter (Single)", "2020", "Progressive Rock", "Drihscol", 421_517),
     _song("No Known Suspects", "Synovial", "Songs of Silver", "2020", "Progressive Metalcore", "Clone Hero Team", 294_184),
     _song("Old Climb", "Coma Hole", "Coma Hole", "2022", "Stoner Metal", "Clone Hero Charting Team", 270_110),
-    _song("Power On (feat. Charlie N Thompson & Nic Zayas)", "Alice Kane Wolf", "The Story So Far...", "2020", "Djent", "Clone Hero Charting Team", 174_413),
     _song("Pressure", "Cory Hotline", "Cory Hotline", "2020", "Future Funk", "Clone Hero Charting Team", 273_467),
-    _song("Resurrection", "Pete Mathers", "Resurrection (Single)", "2024", "Metalcore", "Clone Hero Charting Team", 315_125),
     _song("Revenge", "Adrenalized", "Operation Exodus", "2019", "Hardcore Punk", "Miscellany, JRabes", 122_255),
     _song("Saurian King", "Shadow of Intent", "Elegy", "2022", "Symphonic Death Metal", "Clone Hero Charting Team", 326_368),
     _song("Stigma", "Thousand Thoughts", "Stigma (Single)", "2020", "Alternative Metal", "Miscellany", 203_210),
     _song("Stop Saying We Sound Like Dragonforce", "Fraser Edwards", "The Architect", "2020", "Power Metal", "Clone Hero Team", 283_800),
     _song("The Garden", "FOXCULT", "The Garden (Single)", "2023", "Post-Hardcore", "Clone Hero Charting Team", 246_193),
     _song("The Palace of the Kantus", "Hammer of Dawn", "Ketor", "2021", "Technical Death Metal", "Miscellany, ShadeGH, 3-UP", 307_717),
-    _song("The Paranoia", "Sorrowfuse", "Up From Here", "2023", "Alternative", "Clone Hero Charting Team", 234_179),
     _song("Troopers of the Stars", "DragonForce", "Extreme Power Metal", "2019", "Power Metal", "Clone Hero Team", 304_000),
 ]
 
-_DZ = "https://cdn-images.dzcdn.net/images/cover/{}/512x512-000000-80-0-0.jpg"
-_AM = "https://is1-ssl.mzstatic.com/image/thumb/{}/512x512bb.jpg"
+_COVER = "https://coverartarchive.org/release/{}-500.jpg"      # release id / image id
 BUILTIN_ART: dict[str, str] = {
-    "Biology": _DZ.format("cc0ab2d65912f8614bc8a63dd09e5f99"),
-    "Chopin Waltz Op64 No.2": _DZ.format("bf4646ec33be2c0307c3be5f4a1ac564"),
-    "Combat Mosh": _DZ.format("b0801b9d0271fb8f5ac8eb7f4379246e"),
-    "Crumbling Castle": _DZ.format("e8d007ea23a71fb8b7f87be8b2869083"),
-    "Embrace": _DZ.format("7dab46f305b2d9239149fab98841139d"),
-    "Enact the Ending (2023 Redux)": _DZ.format("055eaaca31433f3a2fbcf9373c0228b9"),
-    "Flamewall": _DZ.format("d070b4eb30bb63bcf05ba831adff3474"),
-    "Galaxies in Harmony": _DZ.format("21240f4c410ee4b946d9bee67b04adce"),
-    "Gone (feat. Rasmus Bom Andersen)": _DZ.format("06a021097a63525e5f9db352cc4a4234"),
-    "Good Grief Retreat": _DZ.format("72cedc2923c3e8a2ece103abb91037b2"),
-    "i ws nvr yr grlfrnd": _DZ.format("7eb2baba346c4675f3477c95481398b0"),
-    "Moonhunter": _DZ.format("0f8a1b0f25092e46d785079e5bda15e7"),
-    "No Known Suspects": _AM.format("Music123/v4/34/a8/e9/34a8e9f2-63c2-2785-8e1f-80c41fb88031/195269002978.jpg"),
-    "Old Climb": _DZ.format("c7a757847057fd8830a9dbc59df4178d"),
-    "Power On (feat. Charlie N Thompson & Nic Zayas)":
-        _AM.format("Music112/v4/34/bb/0a/34bb0af2-f7c8-0c9c-2027-5e870b35f036/artwork.jpg"),
-    "Pressure": _AM.format("Music124/v4/a0/3f/34/a03f348b-12ee-8424-83b0-ea0264b1bcd2/13655.jpg"),
-    "Revenge": _DZ.format("dbd52098f70402042738e3c530ce5181"),
-    "Saurian King": _DZ.format("310272f545cc249697e05fd5792b3e01"),
-    "Stigma": _DZ.format("35bddcc675e33816b681bddd8fb5e70d"),
-    "Stop Saying We Sound Like Dragonforce": _DZ.format("4764bc351288b79d16ae0dd79ac7c3cf"),
-    "The Garden": _DZ.format("4c7e58516b2a99d307dcb579821d7b7e"),
-    "The Palace of the Kantus": _DZ.format("6b070c2846610888aab503fff4b0c007"),
-    "Troopers of the Stars": _DZ.format("3d09b648f790825d01b291074868af46"),
+    "Biology": _COVER.format("b3fe9910-b578-46a4-a30a-3dcca53bda4b/44140059792"),
+    "Chopin Waltz Op64 No.2": _COVER.format("d9b1e883-cf41-42cf-995a-d2983a5884aa/40597201654"),
+    "Combat Mosh": _COVER.format("4fd08621-0aec-4fc1-ba1d-3ff6047d8b55/20186023414"),
+    "Crumbling Castle": _COVER.format("3358df7e-b147-4481-b8f2-0a4e5d79d213/42214401813"),
+    "Enact the Ending (2023 Redux)": _COVER.format("f5ea45fa-7cfc-46f1-967d-94c43ad95e75/28546993258"),
+    "Galaxies in Harmony": _COVER.format("f0f233f0-fa8e-440b-baab-cd3e661a0c53/37364554484"),
+    "Good Grief Retreat": _COVER.format("41fb2595-90ff-457e-896a-6ffafce2cf17/29414835472"),
+    "Moonhunter": _COVER.format("f5167e26-08c2-4f17-8ba9-711d2d9bd9dc/44348744207"),
+    "No Known Suspects": _COVER.format("121c7ec4-c99b-4efd-a7db-ffd9b156a6df/39860622496"),
+    "Old Climb": _COVER.format("3e3e90f2-900f-4f9b-a990-02847a1a40c9/32395242870"),
+    "Pressure": _COVER.format("0987a281-a854-43f2-87fb-45e1b692e3e8/28672805566"),
+    "Revenge": _COVER.format("9e9f2a86-b303-49a4-b9fe-a168dc431428/35518602783"),
+    "Saurian King": _COVER.format("35ef5f59-0847-43e0-837e-d208f826a71a/42355995412"),
+    "Stigma": _COVER.format("64ccfea1-eb43-4c7e-962e-2baae7fe77d9/38840962186"),
+    "Stop Saying We Sound Like Dragonforce": _COVER.format("6e8a5215-a6af-4418-9680-bdcb585a0176/30511133256"),
+    "The Garden": _COVER.format("b0625819-d4c6-4feb-9983-7cadf5bef1d0/35751710022"),
+    "The Palace of the Kantus": _COVER.format("b88eb69d-5c27-425b-9f8a-0249508ba6be/35890624689"),
+    "Troopers of the Stars": _COVER.format("854d72fb-dc80-46cf-b297-68840e28cff4/24215606165"),
 }
 
-# The fallback when a song isn't named; the settings preview passes Test Mode's.
-SAMPLE_SONG = next(s for s in BUILTIN_SONGS if s.song == "Troopers of the Stars")
+# The fallback when a song isn't named or isn't in the list (the default Test
+# Mode song); the settings preview passes Test Mode's.
+SAMPLE_SONG = next(s for s in BUILTIN_SONGS if s.song == "Saurian King")
 SAMPLE_ELAPSED = 462            # seconds into the sample song, at most 40% of its length
 SAMPLE_PREV_BEST = 388_120
 
@@ -104,7 +89,7 @@ _ART_BY_KEY = {(_norm(s.artist), _norm(s.song)): BUILTIN_ART[s.song]
 def builtin_art(artist: str, title: str) -> str:
     """Cover URL if this is one of Clone Hero's built-in songs, else "".
     Artist AND title must match, so a custom chart that happens to be called
-    "Embrace" or "Revenge" isn't given the built-in song's cover."""
+    "Revenge" or "Stigma" isn't given the built-in song's cover."""
     return _ART_BY_KEY.get((_norm(artist), _norm(title)), "")
 
 

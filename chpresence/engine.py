@@ -25,7 +25,8 @@ from .presence import Extras, Tracker
 log = logging.getLogger(__name__)
 
 PROCESS_CHECK_SECONDS = 2.0
-ART_RETRY_SECONDS = 300.0       # before asking again for a cover that couldn't be looked up
+ART_RETRY_SECONDS = 60.0        # before asking again for a cover that couldn't be looked up
+                                # (MusicBrainz is often busy; a song lasts a few minutes)
 
 
 def _mtime(path: str) -> float | None:

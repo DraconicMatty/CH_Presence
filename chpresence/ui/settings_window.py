@@ -345,10 +345,8 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addWidget(hint("Plays a built-in song on your Discord card without Clone Hero."))
 
         saved = self.cfg.get("test") or {}
-        songs = []
-        for song in samples.BUILTIN_SONGS:
-            note = "" if song.song in samples.BUILTIN_ART else " · No Album Art"
-            songs.append((f"{song.song} · {song.artist} ({presence.fmt_length(song.length_ms)}){note}", song.song))
+        songs = [(f"{song.song} · {song.artist} ({presence.fmt_length(song.length_ms)})", song.song)
+                 for song in samples.BUILTIN_SONGS]
         self.test_song = self._choices(songs, saved.get("song"), min_chars=16)
         self.test_inst = self._choices(self._instrument_choices(), saved.get("instrument"))
         self.test_diff = self._choices([(d, d) for d in chdata.DIFFICULTIES], saved.get("difficulty"))
@@ -959,8 +957,8 @@ class SettingsWindow(FramelessMixin, QWidget):
 
         lay.addWidget(section("Privacy"))
         lay.addWidget(hint("Clone Hero's files are only read; settings.ini changes only when you click a "
-                           "button. Album art lookups send the artist, song title and album to iTunes and "
-                           "Deezer."))
+                           "button. Album art lookups send the artist, song title and album to "
+                           "MusicBrainz."))
 
         lay.addWidget(section("Trademarks"))
         lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero or Discord."))

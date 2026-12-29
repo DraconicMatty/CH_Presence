@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.9: everything below is implemented and tested on Windows against
+State at v0.1.10: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Test Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -81,7 +81,9 @@ the pipe.
                               Discord webhook (opt-in, experimental)
       discord_ipc.py          DiscordIPC (one connection) + PresenceWorker
                               (thread: reconnect, rate limit, coalescing)
-      artwork.py              iTunes -> Deezer cover lookup, JSON cache
+      artwork.py              MusicBrainz search -> Cover Art Archive cover
+                              address, JSON cache. One MusicBrainz request
+                              a second; "busy" (503) answers are retried
       config.py               JSON settings next to the exe, deep-merged
                               defaults, migrations, atomic save. Loading
                               trusts nothing: wrong types and unknown choices
@@ -98,8 +100,9 @@ the pipe.
                               scripted browsing -> built-in song -> 100% FC
                               session fed through its own Tracker; Engine
                               swaps it in for real CH polling while active).
-                              BUILTIN_ART: hand-checked Deezer/Apple CDN
-                              cover URLs for 23 of the 28 built-in songs
+                              BUILTIN_SONGS / BUILTIN_ART: the 18 built-in
+                              songs with a cover at the Cover Art Archive,
+                              and its address. The other ten aren't offered
                               (CH's own copies are inside encrypted .srb
                               files: don't try to extract them)
       autostart.py            login item: Startup .lnk / LaunchAgent / XDG
@@ -246,7 +249,7 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     "Song – Artist" top lines, "Choosing Song (N Plays This Session)",
     "[{difficulty} · {instrument} · {modifiers}]" part lines, "Result: 96.4%
     (…)", a "Last Played: …" hover while browsing (presets.LAST_PLAYED), Test
-    Mode song "Embrace" on Pro Drums with 2x Kick. part_source defaults to
+    Mode song "Saurian King" on Pro Drums with 2x Kick. part_source defaults to
     "last": a fixed Pro Drums part would mislead guitarists.
   - Version: every change bumps it, in chpresence.__version__, the README
     badge and the "State at" line above; then regenerate the screenshots
@@ -265,6 +268,17 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     decision was to keep linking and say so in the README's Icons section.
     Keep it that way: never commit those icons, and keep README screenshots
     on generated art (tools/staging.use_generated_art).
+  - Album covers come from MusicBrainz + the Cover Art Archive, not iTunes or
+    Deezer (used until v0.1.9). Checked 2026-12-29: Apple's Search API terms
+    allow album art only to promote store content, next to a store badge;
+    Deezer's developer terms (updated 2026-10-27) reserve the API for approved
+    developers. Don't add either back. What MusicBrainz asks, and artwork.py
+    does: a User-Agent naming the app and a contact (the repo URL, the
+    maintainer's choice), at most one request a second, and waiting out its
+    search servers' 503 + Retry-After. Its data is CC0. The Cover Art Archive
+    has no rate limit and says "use the images at your own risk": covers
+    still belong to artists and labels. MetaBrainz asks open-source projects
+    to register on its free non-profit tier; that is the maintainer's to do.
   - Window frame (ui/frameless.py, Windows): the window is frameless to Qt
     but keeps a normal window's styles, so Windows still rounds, shadows,
     snaps and animates it. Rules that keep that working: maximise only

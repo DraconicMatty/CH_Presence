@@ -27,7 +27,7 @@ from . import APP_ID
 from .presets import LAST_PLAYED, PART
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
-SETTINGS_VERSION = 6
+SETTINGS_VERSION = 7
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
 # optional groups, " · " lists) is in the templates module docstring.
@@ -100,9 +100,9 @@ DEFAULTS: dict = {
     "paused": False,
     # Test Mode: last choices (Status page). length = full | 60 | 30 (seconds);
     # modifier = one of chdata.modifier_choices(instrument) or "". The preview
-    # cards use this song and part too. The default song has album art online.
+    # cards use this song and part too.
     "test": {
-        "song": "Embrace",
+        "song": "Saurian King",
         "instrument": "ProDrums",
         "difficulty": "Expert",
         "modifier": "DoubleKick",
@@ -227,6 +227,22 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
+# v7: Test Mode stopped offering the built-in songs that have no album cover
+# at the Cover Art Archive. A saved choice of one moves to the default.
+_V7_REMOVED_TEST_SONGS = (
+    "Coalescence & Segmentation",
+    "Discovery",
+    "Embrace",
+    "Flamewall",
+    "Fool Around",
+    "Gone (feat. Rasmus Bom Andersen)",
+    "i ws nvr yr grlfrnd",
+    "Power On (feat. Charlie N Thompson & Nic Zayas)",
+    "Resurrection",
+    "The Paranoia",
+)
+
+
 # Settings with a fixed set of values, and numbers with a range (the same
 # ones the settings window offers). A hand-edit outside them falls back to the
 # default or the nearest limit, so the window and the card can't disagree.
@@ -313,6 +329,8 @@ class Config:
                 self._upgrade_text(upgrades)
         if version < 4:
             self._migrate_modifier_ticks()
+        if version < 7 and self.get("test.song") in _V7_REMOVED_TEST_SONGS:
+            self.set("test.song", DEFAULTS["test"]["song"])
         self.data["settings_version"] = SETTINGS_VERSION
 
     def _upgrade_text(self, upgrades: dict[str, dict[str, str]]) -> None:

@@ -13,6 +13,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -758,16 +759,154 @@ def config_v6_defaults():
 @test
 def builtin_song_covers():
     from chpresence import samples
-    eq(len(samples.BUILTIN_ART), 23)
-    assert all(t in {s.song for s in samples.BUILTIN_SONGS} for t in samples.BUILTIN_ART)
+    eq(len(samples.BUILTIN_ART), 18)
+    eq({s.song for s in samples.BUILTIN_SONGS}, set(samples.BUILTIN_ART), "Test Mode only offers songs with a cover")
+    assert all(u.startswith("https://coverartarchive.org/release/") and u.endswith("-500.jpg")
+               for u in samples.BUILTIN_ART.values()), "covers come from the Cover Art Archive"
     assert samples.builtin_art("DragonForce", "Troopers of the Stars").startswith("https://")
     eq(samples.builtin_art("dragonforce", "TROOPERS OF THE STARS"),
        samples.builtin_art("DragonForce", "Troopers of the Stars"), "case-insensitive")
     eq(samples.builtin_art("Some Band", "Revenge"), "", "same title, different artist: no cover")
-    eq(samples.builtin_art("ExileLord", "Coalescence & Segmentation"), "", "no cover exists for this one")
-    assert samples.SAMPLE_SONG.song in samples.BUILTIN_ART, "the fallback sample song has a cover"
+    eq(samples.builtin_art("APG", "Embrace"), "", "a built-in song with no cover there isn't offered")
+    eq(samples.builtin_song("Embrace"), samples.SAMPLE_SONG, "and a saved choice of it falls back")
     from chpresence.config import DEFAULTS
-    assert DEFAULTS["test"]["song"] in samples.BUILTIN_ART, "so does the default Test Mode song"
+    eq(DEFAULTS["test"]["song"], samples.SAMPLE_SONG.song, "the fallback is the default Test Mode song")
+
+
+@test
+def config_v7_test_songs():
+    from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
+    d = tempfile.mkdtemp()
+    try:
+        for saved, want, why in (("Embrace", "Saurian King", "a song Test Mode no longer offers moves to the default"),
+                                 ("Revenge", "Revenge", "one it still offers stays")):
+            p = os.path.join(d, f"{saved}.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump({"settings_version": 6, "test": {"song": saved, "instrument": "Guitar", "difficulty": "Hard",
+                                                           "modifier": "", "length": "30"}}, f)
+            c = Config(p)
+            eq(c.get("test.song"), want, why)
+            eq((c.get("test.instrument"), c.get("test.length")), ("Guitar", "30"), "the rest of the part stays")
+            eq(c.get("settings_version"), SETTINGS_VERSION)
+        eq(DEFAULTS["test"]["song"], "Saurian King")
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def album_art_lookup():
+    import urllib.error
+    import urllib.parse
+
+    from chpresence import REPO_URL, __version__, artwork
+
+    def recording(title, credit, *releases):
+        return {"title": title, "artist-credit": credit, "releases": list(releases)}
+
+    def release(group, title, kind="Album", secondary=()):
+        return {"title": title, "status": "Official",
+                "release-group": {"id": group, "primary-type": kind, "secondary-types": list(secondary)}}
+
+    def covers(name):
+        base = f"http://coverartarchive.org/release/{name}/1"
+        return {"images": [{"front": False, "image": f"{base}0.jpg", "thumbnails": {"500": f"{base}0-500.jpg"}},
+                           {"front": True, "image": f"{base}.jpg", "thumbnails": {"500": f"{base}-500.jpg"}}]}
+
+    def busy(retry_after="0"):
+        return urllib.error.HTTPError("https://musicbrainz.org", 503, "busy", {"Retry-After": retry_after}, None)
+
+    band = [{"name": "The Band", "joinphrase": " feat. "}, {"name": "Guest"}]
+    rec_url, album_url, caa = (f"{artwork.MB_API}/recording?", f"{artwork.MB_API}/release-group?",
+                               f"{artwork.CAA}/release-group/")
+    web: dict = {}            # address prefix -> the answer, or a list of answers in turn
+    asked: list[str] = []
+
+    def fake_get(url):
+        asked.append(url)
+        for prefix, answer in web.items():
+            if url.startswith(prefix):
+                if isinstance(answer, list):
+                    answer = answer.pop(0) if len(answer) > 1 else answer[0]
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+    eq(artwork.USER_AGENT, f"CHPresence/{__version__} ( {REPO_URL} )", "MusicBrainz's format, with a contact")
+    eq(artwork._phrase('AC/DC "Live"'), '"AC\\/DC \\"Live\\""', "Lucene's special characters are escaped")
+    real_get, real_interval = artwork._get_json, artwork.MB_INTERVAL
+    artwork._get_json, artwork.MB_INTERVAL = fake_get, 0.0
+    d = tempfile.mkdtemp()
+    try:
+        def finder(name="art.json"):
+            return artwork.ArtworkFinder(os.path.join(d, name))
+
+        # the album named in the chart wins over a live album and another band's song
+        album_cover = "https://coverartarchive.org/release/rel-album/1-500.jpg"
+        live_cover = "https://coverartarchive.org/release/rel-live/1-500.jpg"
+        other = recording("Song", [{"name": "Someone Else"}], release("rg-other", "The Album"))
+        live = release("rg-live", "Live in Tokyo", secondary=["Live"])
+        web.update({rec_url: {"recordings": [recording("Song", band, live, release("rg-album", "The Album")), other]},
+                    caa + "rg-album": covers("rel-album"), caa + "rg-live": covers("rel-live"),
+                    caa + "rg-other": covers("rel-other")})
+        f = finder()
+        eq(f.lookup("The Band", "Song (2x Kick)", "The Album"), album_cover, "the front cover's 500px image, https")
+        eq(urllib.parse.parse_qs(asked[0].split("?")[1])["query"], ['recording:"Song" AND artist:"The Band"'],
+           "searched by cleaned title and artist")
+        eq(asked[1:], [caa + "rg-album"], "only the best album was asked for a cover")
+        eq(f.cached("the band", "SONG"), (True, album_cover))
+        n = len(asked)
+        f.lookup("The Band", "Song", "The Album")
+        eq(len(asked), n, "a cached song isn't looked up again")
+        eq(finder().cached("The Band", "Song")[0], True, "and the cache survives a restart")
+
+        # no cover for the best album: the next one's is used
+        del web[caa + "rg-album"]
+        eq(finder("b.json").lookup("The Band", "Song", "The Album"), live_cover)
+
+        # the recording isn't in MusicBrainz, the album is
+        web.clear()
+        web.update({rec_url: {"recordings": []},
+                    album_url: {"release-groups": [
+                        {"id": "rg-wrong", "title": "The Album", "artist-credit": [{"name": "Someone Else"}]},
+                        {"id": "rg-album", "title": "The Album", "artist-credit": band[:1]}]},
+                    caa + "rg-album": covers("rel-album"), caa + "rg-wrong": covers("rel-wrong")})
+        del asked[:]
+        eq(finder("c.json").lookup("The Band", "Deep Cut", "The Album (Deluxe)"), album_cover, "found by album")
+        eq(urllib.parse.parse_qs(asked[1].split("?")[1])["query"], ['releasegroup:"The Album" AND artist:"The Band"'])
+
+        # nothing anywhere: a miss, remembered
+        web.clear()
+        web.update({rec_url: {"recordings": []}, album_url: {"release-groups": []}})
+        f = finder("d.json")
+        eq(f.lookup("The Band", "Song", "The Album"), None)
+        eq(f.cached("The Band", "Song"), (True, None), "a real miss is remembered")
+
+        # MusicBrainz is busy: asked again, and a lookup that never got through isn't a miss
+        web.clear()
+        found = {"recordings": [recording("Song", band, release("rg-album", "The Album"))]}
+        web.update({rec_url: [busy(), busy(), found], caa + "rg-album": covers("rel-album")})
+        del asked[:]
+        eq(finder("e.json").lookup("The Band", "Song", "The Album"), album_cover, "a busy answer is asked again")
+        eq(sum(u.startswith(rec_url) for u in asked), 3)
+        web.clear()
+        web.update({rec_url: busy(), album_url: busy("999")})
+        del asked[:]
+        f = finder("f.json")
+        t0 = time.time()
+        eq(f.lookup("The Band", "Song", "The Album"), None)
+        eq(len(asked), 2 * artwork.MB_TRIES, "each search gives up after MB_TRIES")
+        eq(f.cached("The Band", "Song"), (False, None), "an outage isn't remembered as a miss")
+        assert time.time() - t0 < (artwork.MB_TRIES - 1) * artwork.MB_MAX_PAUSE + 5, "a long Retry-After is capped"
+
+        # a cache written before v0.1.10 holds other catalogues' links: looked up again
+        old = os.path.join(d, "old.json")
+        with open(old, "w", encoding="utf-8") as fh:
+            json.dump({artwork.ArtworkFinder.key("The Band", "Song"): {"url": "https://old.example/c.jpg", "t": 1}}, fh)
+        eq(artwork.ArtworkFinder(old).cached("The Band", "Song"), (False, None), "old entries are dropped")
+    finally:
+        artwork._get_json, artwork.MB_INTERVAL = real_get, real_interval
+        shutil.rmtree(d)
 
 
 @test

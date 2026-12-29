@@ -53,10 +53,10 @@ try:
     section("Test Mode: the pickers")
     win.show_page("Status")
     pump(0.5)
-    eq(win.test_song.count(), 28, "28 built-in songs")
-    without_art = [win.test_song.itemText(i) for i in range(win.test_song.count()) if "No Album Art" in win.test_song.itemText(i)]
-    eq(len(without_art), 5, "five are marked No Album Art")
-    eq(win.test_song.currentData(), "Embrace", "default song")
+    eq(win.test_song.count(), 18, "18 built-in songs")
+    offered = {win.test_song.itemData(i) for i in range(win.test_song.count())}
+    eq(offered, set(samples.BUILTIN_ART), "each one has album art")
+    eq(win.test_song.currentData(), "Saurian King", "default song")
     eq([win.test_inst.itemText(i) for i in range(win.test_inst.count())],
        [chdata.instrument_name(i) for i in chdata.INSTRUMENT_CHOICES], "instrument list")
     note("instruments: " + ", ".join(win.test_inst.itemText(i) for i in range(win.test_inst.count())))
@@ -74,10 +74,10 @@ try:
     win.test_inst.setCurrentIndex(win.test_inst.findData("Guitar"))
     win.test_diff.setCurrentIndex(win.test_diff.findData("Hard"))
     win.test_mod.setCurrentIndex(win.test_mod.findData("AllStrums"))
-    win.test_song.setCurrentIndex(win.test_song.findData("Flamewall"))
+    win.test_song.setCurrentIndex(win.test_song.findData("Old Climb"))
     pump(0.3)
     a = win.cards["song"].activity
-    eq(a.get("details"), "Flamewall – Camellia", "previews use the Test Mode song")
+    eq(a.get("details"), "Old Climb – Coma Hole", "previews use the Test Mode song")
     eq(a.get("state"), "Hard · Lead Guitar · All Strums", "previews use the Test Mode part")
     eq(a["assets"].get("small_image"), chdata.instrument_icon("Guitar"), "previews use that instrument's badge")
     shot(win, "40_test_mode_guitar")

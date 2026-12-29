@@ -498,9 +498,9 @@ class SettingsWindow(FramelessMixin, QWidget):
         self.type_cards = {
             "playing": OptionCard("Playing Clone Hero", "playing",
                                   pros=["Song timer"],
-                                  cons=["No progress bar"]),
+                                  cons=["No progress bar", "Combined Status / First Line"]),
             "listening": OptionCard("Listening to Clone Hero", "listening",
-                                    pros=["Progress bar"],
+                                    pros=["Progress bar", "Separate Status / First Line"],
                                     cons=["Says \u201cListening to\u201d"]),
         }
         group = QButtonGroup(self)

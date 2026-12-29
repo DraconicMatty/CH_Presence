@@ -42,6 +42,9 @@ try:
     # ------------------------------------------------------------------
     section("activity type")
     eq(act(win, "song").get("type", 0), 0, "default: Playing")
+    points = {kind: [lab.text() for lab in card.findChildren(QLabel)] for kind, card in win.type_cards.items()}
+    check("Combined Status / First Line" in points["playing"], "Playing card lists the combined Status / First Line")
+    check("Separate Status / First Line" in points["listening"], "Listening card lists the separate Status / First Line")
     listening = win.type_cards["listening"]
     click(listening, QPoint(listening.width() // 2, listening.height() - 20))       # the card body, not the radio
     eq(cfg.get("activity_type"), "listening", "clicking the Listening card selects it")

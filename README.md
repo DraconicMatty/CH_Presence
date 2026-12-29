@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.23-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.24-success)](#)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -74,7 +74,7 @@ Windows is the tested platform. macOS and Linux builds are untested.
 > act as your application.
 >
 > Always download software from trusted sources. This GitHub repository is the
-> only official source for this program.
+> only official source for CH Presence.
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications),
    create an application named **Clone Hero** and copy its **Application ID**.

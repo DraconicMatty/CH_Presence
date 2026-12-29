@@ -156,6 +156,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(500)
         self._save_timer.timeout.connect(self._save)
+        self.images = ImageCache(self)          # shared by every card the window draws
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -495,14 +496,16 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addStretch(1)
         return page
 
-    def _activity_type_cards(self) -> QHBoxLayout:
-        row = QHBoxLayout()
+    def _activity_type_cards(self) -> QVBoxLayout:
+        """One card per style, each showing the sample song as Discord would
+        draw it in that style (refresh_preview keeps them current)."""
+        row = QVBoxLayout()
         row.setSpacing(12)
         self.type_cards = {
-            "playing": OptionCard("Playing Clone Hero", "playing",
+            "playing": OptionCard("Playing Clone Hero", self.images,
                                   pros=["Song Timer"],
                                   cons=["No Progress Bar", "Combined Status / First Line"]),
-            "listening": OptionCard("Listening to Clone Hero", "listening",
+            "listening": OptionCard("Listening to Clone Hero", self.images,
                                     pros=["Progress Bar", "Separate Status / First Line"],
                                     cons=["Says \u201cListening to\u201d"]),
         }
@@ -513,7 +516,7 @@ class SettingsWindow(FramelessMixin, QWidget):
             card.radio.setChecked(current == kind)
             card.set_selected(current == kind)
             card.radio.toggled.connect(lambda on, k=kind: on and self._set("activity_type", k))
-            row.addWidget(card, 1)
+            row.addWidget(card)
         return row
 
     def _style_form(self) -> QFormLayout:
@@ -817,7 +820,7 @@ class SettingsWindow(FramelessMixin, QWidget):
             "Only do this with software you trust, and never share a Client Secret or Bot Token: those "
             "let others act as your application.<br><br>"
             "Always download software from trusted sources. The GitHub repository linked on the About "
-            "tab is the only official source for this program."))
+            "tab is the only official source for CH Presence."))
         lay.addSpacing(4)
         form = _form()
         # Waits for a pause in typing, so Discord never sees a half-typed ID.
@@ -1052,7 +1055,6 @@ class SettingsWindow(FramelessMixin, QWidget):
         heading.setObjectName("PageTitle")
         lay.addWidget(heading)
         lay.addWidget(hint("See examples of what Discord will show."))
-        self.images = ImageCache(self)
         self.cards: dict[str, PreviewCard] = {}
         self.status_lines: dict[str, ElidedLabel] = {}
         for caption, key in (("Live on Discord", "live"), *PHASES):
@@ -1098,6 +1100,10 @@ class SettingsWindow(FramelessMixin, QWidget):
             card.set_activity(activity)
             line = status_line(activity)
             self.status_lines[phase].setText(f"Status Line: {line}" if line else "")
+        song_state, song_extras = states["song"]        # the same song, in each card style
+        for kind, option in self.type_cards.items():
+            option.preview.set_activity(
+                presence.build_activity(dict(settings, activity_type=kind), song_state, song_extras, now))
         self._relabel_lines()
         self._update_examples(settings, states, activities, now)
 

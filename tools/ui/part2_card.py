@@ -42,6 +42,13 @@ try:
     # ------------------------------------------------------------------
     section("activity type")
     eq(act(win, "song").get("type", 0), 0, "default: Playing")
+    demos = {kind: card.preview.activity for kind, card in win.type_cards.items()}
+    eq((demos["playing"].get("type", 0), demos["listening"].get("type")), (0, 2),
+       "the Activity Type cards draw the sample song as Playing and as Listening")
+    eq(demos["playing"], act(win, "song"), "the Playing example is the Playing a Song preview card")
+    eq((demos["listening"]["details"], demos["listening"]["assets"]), (demos["playing"]["details"], demos["playing"]["assets"]),
+       "the Listening example is the same card in the other style")
+    check("end" in demos["listening"]["timestamps"], "with the timestamps Discord draws a progress bar from")
     points = {kind: [lab.text() for lab in card.findChildren(QLabel)] for kind, card in win.type_cards.items()}
     check("Combined Status / First Line" in points["playing"], "Playing card lists the combined Status / First Line")
     check("Separate Status / First Line" in points["listening"], "Listening card lists the separate Status / First Line")
@@ -49,6 +56,8 @@ try:
     click(listening, QPoint(listening.width() // 2, listening.height() - 20))       # the card body, not the radio
     eq(cfg.get("activity_type"), "listening", "clicking the Listening card selects it")
     eq(act(win, "song").get("type"), 2, "sample card: Listening")
+    eq((win.type_cards["playing"].preview.activity.get("type", 0), win.type_cards["listening"].preview.activity["type"]),
+       (0, 2), "the two examples keep their own styles whichever is chosen")
     check(listening.property("selected") and not win.type_cards["playing"].property("selected"), "selection highlight moves")
     eq(win.status_lines["song"].text(), "Status Line: Listening to Clone Hero", "status under the sample card")
     eq([win._line_labels[f"song.{line}"].text() for line in ("name", "details", "state", "large_text", "small_text")],

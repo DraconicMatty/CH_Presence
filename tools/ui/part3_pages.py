@@ -262,7 +262,7 @@ try:
     pump(0.3)
     labels = [w.text() for w in win.findChildren(QLabel)]
     check(any(text.startswith("CH Presence requires you to create a Discord application for it to bind to. A Discord")
-              and text.endswith("About tab is the only official source for this program.") for text in labels),
+              and text.endswith("About tab is the only official source for CH Presence.") for text in labels),
           "the caution opens and closes as written")
     for title in ("1. Create Your Discord Application", "2. Use Instrument Badges (Optional)",
                   "3. Use Local Album Art Instead of MusicBrainz Lookup (Experimental)"):

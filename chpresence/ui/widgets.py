@@ -1,7 +1,7 @@
 """Small reusable widgets and helpers for the settings window."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QComboBox,
@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from .. import chdata
 from ..templates import FIELDS
-from .preview import TIMER_GREEN, draw_hourglass
+from .preview import ImageCache, PreviewCard
 from .theme import C
 
 # ------------------------------------------------------------------ labels
@@ -220,75 +220,12 @@ class StatusRow(QFrame):
 
 # ------------------------------------------------------------------ activity type
 
-class TypeDemo(QWidget):
-    """A miniature of what Discord draws for an activity type: a song timer
-    (Playing) or a progress bar (Listening)."""
-
-    def __init__(self, kind: str, parent=None):
-        super().__init__(parent)
-        self.kind = kind
-        self.setFixedHeight(64)
-
-    def paintEvent(self, _event) -> None:
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = self.rect().adjusted(0, 0, -1, -1)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(C["dc_card"]))
-        p.drawRoundedRect(r, 8, 8)
-        font = self.font()
-        font.setPixelSize(11)
-        font.setBold(True)
-        p.setFont(font)
-        p.setPen(QColor(C["dc_text"]))
-        p.drawText(12, 18, "Playing" if self.kind == "playing" else "Listening to Clone Hero")
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#3A3C42"))                 # album art placeholder
-        p.drawRoundedRect(12, 26, 30, 30, 6, 6)
-        if self.kind == "playing":
-            self._paint_timer(p, font)
-        else:
-            self._paint_progress_bar(p, font, r.width())
-        p.end()
-
-    @staticmethod
-    def _paint_timer(p: QPainter, font) -> None:
-        font.setPixelSize(12)
-        p.setFont(font)
-        p.setPen(QColor(C["dc_text"]))
-        p.drawText(52, 38, "Clone Hero")
-        draw_hourglass(p, QRectF(52, 43, 10, 11), TIMER_GREEN)
-        font.setBold(False)
-        font.setPixelSize(11)
-        p.setFont(font)
-        p.setPen(TIMER_GREEN)
-        p.drawText(66, 53, "3:43")
-
-    @staticmethod
-    def _paint_progress_bar(p: QPainter, font, width: int) -> None:
-        font.setBold(False)
-        font.setPixelSize(10)
-        p.setFont(font)
-        p.setPen(QColor(C["dc_sub"]))
-        p.drawText(52, 52, "1:46")
-        p.drawText(width - 34, 52, "5:26")
-        left, right = 78, width - 40
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(C["dc_btn"]))
-        p.drawRoundedRect(left, 47, right - left, 4, 2, 2)
-        p.setBrush(QColor("#FFFFFF"))
-        p.drawRoundedRect(left, 47, int((right - left) * 0.33), 4, 2, 2)
-        font.setBold(True)
-        font.setPixelSize(12)
-        p.setFont(font)
-        p.setPen(QColor(C["dc_text"]))
-        p.drawText(52, 36, "Saurian King")
-
-
 class OptionCard(QFrame):
-    """A selectable card: a radio title, a demo, and its pros and cons."""
+    """A selectable card: a radio title, then the sample song's card drawn in
+    this style (`preview`, fed by the settings window) beside its pros and
+    cons."""
 
-    def __init__(self, title: str, kind: str, pros: list[str], cons: list[str], parent=None):
+    def __init__(self, title: str, images: ImageCache, pros: list[str], cons: list[str], parent=None):
         super().__init__(parent)
         self.setObjectName("Option")
         self.setCursor(Qt.PointingHandCursor)
@@ -298,7 +235,8 @@ class OptionCard(QFrame):
         self.radio = QRadioButton(title)
         self.radio.setObjectName("OptionTitle")
         lay.addWidget(self.radio)
-        lay.addWidget(TypeDemo(kind))
+        self.preview = PreviewCard(images)
+        self.preview.setFixedWidth(PreviewCard.W)
         # A green tick per pro, an amber dash per con. One label each: in a
         # single rich-text label Qt drew some of the dashes without their colour.
         bullets = QGridLayout()
@@ -315,8 +253,12 @@ class OptionCard(QFrame):
             bullets.addWidget(sign, row, 0)
             bullets.addWidget(point, row, 1)
         bullets.setColumnStretch(1, 1)
-        lay.addLayout(bullets)
-        lay.addStretch(1)
+        bullets.setRowStretch(len(marked), 1)
+        body = QHBoxLayout()
+        body.setSpacing(18)
+        body.addWidget(self.preview, 0, Qt.AlignTop)
+        body.addLayout(bullets, 1)
+        lay.addLayout(body)
         self.radio.toggled.connect(self.set_selected)
 
     def mousePressEvent(self, event) -> None:

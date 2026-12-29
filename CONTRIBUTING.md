@@ -30,6 +30,8 @@ Contributions are accepted under the project's MIT license.
 
 - New code, assets and dependencies must be MIT-compatible and credited in
   `chpresence/licenses.py`, `LICENSES/` and the README.
+- After changing the PySide6 or Python version of the builds, run
+  `python tools/third_party_notices.py` and commit `LICENSES/third_party/`.
 - Nothing copied from Clone Hero, Discord or the web: no logos, icons, album
   art, fonts or code.
 - No personal data: settings files, save files, logs, or screenshots of a real

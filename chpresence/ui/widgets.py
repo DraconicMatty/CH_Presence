@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -298,13 +299,23 @@ class OptionCard(QFrame):
         self.radio.setObjectName("OptionTitle")
         lay.addWidget(self.radio)
         lay.addWidget(TypeDemo(kind))
-        lines = [f"<span style='color:{C['ok']}'>&#10003;</span>&nbsp; {text}" for text in pros]
-        lines += [f"<span style='color:{C['warn']}'>&#8211;</span>&nbsp; {text}" for text in cons]
-        bullets = QLabel("<br>".join(lines))
-        bullets.setWordWrap(True)
-        bullets.setTextFormat(Qt.RichText)
-        bullets.setObjectName("Dim")
-        lay.addWidget(bullets)
+        # A green tick per pro, an amber dash per con. One label each: in a
+        # single rich-text label Qt drew some of the dashes without their colour.
+        bullets = QGridLayout()
+        bullets.setHorizontalSpacing(8)
+        bullets.setVerticalSpacing(2)
+        marked = [("\u2713", C["ok"], text) for text in pros] + [("\u2013", C["warn"], text) for text in cons]
+        for row, (mark, colour, text) in enumerate(marked):
+            sign = QLabel(mark)
+            sign.setStyleSheet(f"color: {colour};")
+            sign.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
+            point = QLabel(text)
+            point.setObjectName("Dim")
+            point.setWordWrap(True)
+            bullets.addWidget(sign, row, 0)
+            bullets.addWidget(point, row, 1)
+        bullets.setColumnStretch(1, 1)
+        lay.addLayout(bullets)
         lay.addStretch(1)
         self.radio.toggled.connect(self.set_selected)
 

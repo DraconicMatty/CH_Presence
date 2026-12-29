@@ -110,20 +110,20 @@ def _mb_search(entity: str, query: str, limit: int) -> dict:
     global _mb_last
     q = urllib.parse.urlencode({"query": query, "fmt": "json", "limit": limit})
     with _mb_lock:
-        pause = 0.0
-        for attempt in range(MB_TRIES):
+        pause, tries = 0.0, 0
+        while True:
             wait = _mb_last + max(MB_INTERVAL, pause) - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
+            tries += 1
             try:
                 return _get_json(f"{MB_API}/{entity}?{q}")
             except urllib.error.HTTPError as exc:
-                if exc.code != 503 or attempt == MB_TRIES - 1:
+                if exc.code != 503 or tries >= MB_TRIES:
                     raise
                 pause = _retry_after(exc)
             finally:
                 _mb_last = time.monotonic()
-    raise AssertionError("unreachable")
 
 
 def _retry_after(exc: urllib.error.HTTPError) -> float:
@@ -175,6 +175,9 @@ def _first_cover(ranked: dict[str, float]) -> str | None:
 
 
 def _by_recording(artist: str, title: str, album: str) -> str | None:
+    """The cover of an album the song is on: the one named in the chart if
+    MusicBrainz has it, otherwise a studio album before a live one or a
+    compilation."""
     data = _mb_search("recording", f"recording:{_phrase(_clean_title(title))} AND artist:{_phrase(artist)}", 15)
     want_album = _norm(_clean_title(album))
     ranked: dict[str, float] = {}
@@ -198,6 +201,8 @@ def _by_recording(artist: str, title: str, album: str) -> str | None:
 
 
 def _by_album(artist: str, _title: str, album: str) -> str | None:
+    """The cover of the album named in the chart, for a song MusicBrainz
+    doesn't list on it."""
     name = _clean_title(album)
     if not name:
         return None

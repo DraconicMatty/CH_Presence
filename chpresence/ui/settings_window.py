@@ -487,7 +487,7 @@ class SettingsWindow(FramelessMixin, QWidget):
                                   pros=["Song timer"],
                                   cons=["No progress bar"]),
             "listening": OptionCard("Listening to Clone Hero", "listening",
-                                    pros=["Progress bar"],
+                                    pros=["Progress bar", "Big Image Hover shows as a line"],
                                     cons=["Says \u201cListening to\u201d"]),
         }
         group = QButtonGroup(self)

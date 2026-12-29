@@ -22,9 +22,24 @@ LAST_PLAYED = "[Last Played: {last_song} · {last_accuracy}[ ({difficulty} · {i
 SONG_HOVER = "[Played {plays} times.][ (Best result: {best_accuracy} · {best_stars} · {best_score})]"
 RESULTS_HOVER = "[Full stats: {accuracy} · {stars} · {score}]"      # Full stats: 96.4% · ★★★★★ · 423,240
 
+# The Status Line left empty: Discord then shows the application's own name,
+# which the setup steps have the user call "Clone Hero".
+APP_NAME_CHOICE = ("Clone Hero (Application Name)", "")
+
 # (setting key) -> [(label, template)], exactly nine each.
 PRESETS: dict[str, list[tuple[str, str]]] = {
     # ------------------------------------------------------------ in a song
+    "song.name": [
+        APP_NAME_CHOICE,
+        ("Song – Artist", "{song} – {artist}"),
+        ("Song", "{song}"),
+        ("Artist – Song", "{artist} – {song}"),
+        ("Song by Artist", "{song} by {artist}"),
+        ("Clone Hero: Song", "Clone Hero: {song}"),
+        ("Clone Hero · Instrument", "Clone Hero[ · {instrument}]"),
+        ("Artist", "{artist}"),
+        ("Song · Difficulty · Instrument", "{song}[ · {difficulty} · {instrument}]"),
+    ],
     "song.details": [
         ("Song – Artist", "{song} – {artist}"),
         ("Song", "{song}"),
@@ -71,6 +86,17 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Source Game or Pack", "[{source}]"),
     ],
     # ------------------------------------------------------------ results
+    "results.name": [
+        APP_NAME_CHOICE,
+        ("Song – Artist", "{song} – {artist}"),
+        ("Song", "{song}"),
+        ("Artist – Song", "{artist} – {song}"),
+        ("Clone Hero: Song", "Clone Hero: {song}"),
+        ("Song · Accuracy", "{song}[ · {accuracy}]"),
+        ("Song · Stars", "{song}[ · {stars}]"),
+        ("Song · FC", "{song}[ · {fc}]"),
+        ("Clone Hero · Accuracy", "Clone Hero[ · {accuracy}]"),
+    ],
     "results.details": [
         ("Song – Artist", "{song} – {artist}"),
         ("Song", "{song}"),
@@ -105,7 +131,18 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Modifiers", "[{modifiers}]"),
         ("New Best (+Margin)", "[{new_best}][ {best_delta}]"),
     ],
-    # ------------------------------------------------------------ browsing
+    # ------------------------------------------------------------ in the menus
+    "menu.name": [
+        APP_NAME_CHOICE,
+        ("Clone Hero: In Menus", "Clone Hero: In Menus"),
+        ("Clone Hero (Choosing a Song)", "Clone Hero (Choosing a Song)"),
+        ("Clone Hero · N Songs", "Clone Hero[ · {library} Songs]"),
+        ("Clone Hero · Session Time", "Clone Hero[ · {session_time}]"),
+        ("Clone Hero · Songs Played", "Clone Hero[ · {session_songs} Songs Played]"),
+        ("Clone Hero · Last Song", "Clone Hero[ · Last: {last_song}]"),
+        ("Clone Hero · Difficulty · Instrument", "Clone Hero[ · {difficulty} · {instrument}]"),
+        ("Clone Hero · Profile", "Clone Hero[ · {profile}]"),
+    ],
     "menu.details": [
         ("Choosing Song (N Plays This Session)", "Choosing Song[ ({session_songs} Plays This Session)]"),
         ("Choosing Song (Previous: Song)", "Choosing Song[ (Previous: {last_song})]"),

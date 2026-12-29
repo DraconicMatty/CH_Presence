@@ -25,7 +25,6 @@ from .scoredata import ICON_BASE
 from .templates import KNOWN_FIELDS, render
 
 ACTIVITY_TYPES = {"playing": 0, "listening": 2}       # the two the Card page offers
-STATUS_DISPLAY = {"name": 0, "state": 1, "details": 2}
 
 CH_ICON_URL = ICON_BASE + "ch.png"
 # Fields whose value changes as time passes; templates using them get
@@ -346,21 +345,22 @@ def build_activity(cfg: dict, state: TrackerState, extras: Extras | None = None,
     templates = phase_templates(cfg, phase)
 
     activity: dict = {}
+    # The Status Line: the name after "Playing" in the member list, and the
+    # card's title. Left out, Discord uses the application's own name.
+    name = _clip(render(templates.get("name", ""), ctx))
     details = _clip(render(templates.get("details", ""), ctx))
     state_line = _clip(render(templates.get("state", ""), ctx))
+    if name:
+        activity["name"] = name
     if details:
         activity["details"] = details
     if state_line:
         activity["state"] = state_line
 
-    # Playing (0) and the app-name status line (0) are Discord's defaults, so
-    # they're left out of the payload.
+    # Playing (0) is Discord's default, so it's left out of the payload.
     activity_type = ACTIVITY_TYPES.get(cfg.get("activity_type", "playing"), 0)
     if activity_type:
         activity["type"] = activity_type
-    status_display = STATUS_DISPLAY.get(cfg.get("status_display", "name"), 0)
-    if status_display:
-        activity["status_display_type"] = status_display
 
     timestamps = _timestamps(cfg, state, part)
     if timestamps:

@@ -88,6 +88,18 @@ LOGO_SIZE = 64
 # (label, phase) for the Card page's text tabs and the preview captions.
 PHASES = (("Playing a Song", "song"), ("Results Screen", "results"), ("In Menus", "menu"))
 
+# What each card text is called, by where Discord draws it: (on a Playing card,
+# on a Listening card). A Playing card's first line is the name the Status
+# Line sets; a Listening card puts the name in its header and shows the big
+# image's hover text as a third line.
+LINE_LABELS = {
+    "name": ("Status Line / First Line", "Status Line"),
+    "details": ("Second Line", "First Line"),
+    "state": ("Third Line", "Second Line"),
+    "large_text": ("Big Image Hover", "Third Line / Big Image Hover"),
+    "small_text": ("Small Image Hover", "Small Image Hover"),
+}
+
 
 def _steps(items: list[str]) -> QLabel:
     """A numbered how-to list (rich text)."""
@@ -137,6 +149,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         self.resize(min(1380, screen.width() - 40), min(920, screen.height() - 60))
         self._building = True           # suppresses saves while widgets are created
         self._preset_rows: dict[str, tuple[QComboBox, QLineEdit, QLabel, QLabel]] = {}
+        self._line_labels: dict[str, QLabel] = {}       # the form label of each card text, by setting
         self._typing: list[tuple[QTimer, Callable[[], None]]] = []     # text boxes waiting for a pause
 
         self._save_timer = QTimer(self)
@@ -502,9 +515,6 @@ class SettingsWindow(FramelessMixin, QWidget):
 
     def _style_form(self) -> QFormLayout:
         form = _form()
-        self.status_combo = self._combo("status_display", [("", "name"), ("", "details"), ("", "state")])
-        self._relabel_status_combo()
-        form.addRow("Status (Top) Line", self.status_combo)
         large = self._combo("large_image", [
             ("Album Art", "album"),
             ("Source Icon", "source"),
@@ -547,12 +557,13 @@ class SettingsWindow(FramelessMixin, QWidget):
             form.addRow("", switch)
             form.addRow("", self._check("menu.show_elapsed", "Show Session Timer"))
             form.addRow("", self._check("menu.show_logo", "Show Clone Hero Icon"))
-        self._preset_row(form, "Second Line", f"{phase}.details")
-        self._preset_row(form, "Third Line", f"{phase}.state")
+        self._preset_row(form, f"{phase}.name")
+        self._preset_row(form, f"{phase}.details")
+        self._preset_row(form, f"{phase}.state")
         if phase in ("song", "menu"):
-            self._preset_row(form, "Big Image Hover", f"{phase}.large_text")
+            self._preset_row(form, f"{phase}.large_text")
         if phase in ("song", "results"):
-            self._preset_row(form, "Small Image Hover", f"{phase}.small_text")
+            self._preset_row(form, f"{phase}.small_text")
         if switch is not None:
             self._gate_rows(form, switch)
         return box
@@ -570,9 +581,10 @@ class SettingsWindow(FramelessMixin, QWidget):
         switch.toggled.connect(apply)
         apply(switch.isChecked())
 
-    def _preset_row(self, form: QFormLayout, label: str, key: str) -> None:
+    def _preset_row(self, form: QFormLayout, key: str) -> None:
         """One line of the card: nine ready-made choices plus "Custom…", which
-        reveals the template editor (pre-filled, so a preset can be tweaked)."""
+        reveals the template editor (pre-filled, so a preset can be tweaked).
+        Its label depends on the card style: see _relabel_lines."""
         choices = presets.PRESETS[key]
         current = self.cfg.get(key, "") or ""
         combo = self._choices([*choices, (presets.CUSTOM, None)], None, min_chars=18)
@@ -619,7 +631,19 @@ class SettingsWindow(FramelessMixin, QWidget):
         combo.currentIndexChanged.connect(on_choice)
         edit.textChanged.connect(lambda text: self._set(key, text))
         self._preset_rows[key] = (combo, edit, example, warning)
-        form.addRow(label, box)
+        form.addRow(self._line_label(key), box)
+        self._line_labels[key] = form.labelForField(box)
+
+    def _line_label(self, key: str) -> str:
+        listening = self.cfg.get("activity_type") == "listening"
+        return LINE_LABELS[key.split(".")[1]][1 if listening else 0]
+
+    def _relabel_lines(self) -> None:
+        """Name the card texts for the chosen card style (LINE_LABELS)."""
+        for key, label in self._line_labels.items():
+            text = self._line_label(key)
+            if label.text() != text:
+                label.setText(text)
 
     def preset_combo(self, key: str) -> QComboBox:
         """The dropdown for a card line, e.g. "song.state"."""
@@ -630,12 +654,16 @@ class SettingsWindow(FramelessMixin, QWidget):
         states (see _sample_states)."""
         contexts = {phase: presence.build_context(settings, state, extras, now)
                     for phase, (state, extras) in states.items()}
+        listening = self.cfg.get("activity_type") == "listening"
         for key, (_combo, _edit, example, warning) in self._preset_rows.items():
             template = self.cfg.get(key, "") or ""
             text = render(template, contexts[key.split(".")[0]])
-            is_hover = key.endswith(("large_text", "small_text"))
+            # On a Listening card the big image's hover text is a line too.
+            is_hover = key.endswith("small_text") or (key.endswith("large_text") and not listening)
             if text:
                 example.setText(("Hover shows: " if is_hover else "Shows: ") + text)
+            elif key.endswith(".name"):
+                example.setText("Shows your Discord application's name.")
             else:
                 example.setText("Shows nothing.")
             issues = problems(template)
@@ -664,17 +692,6 @@ class SettingsWindow(FramelessMixin, QWidget):
             grid.addWidget(FieldButton(url), n, 3)
         grid.setColumnStretch(2, 1)
         return grid
-
-    def _relabel_status_combo(self, activity: dict | None = None) -> None:
-        """Each Status (Top) Line choice shows what it reads for the sample
-        song. Discord offers exactly these three: the app's name or one of
-        the two lines under it on the card."""
-        names = ("App Name", "Second Line", "Third Line")
-        for index, (name, kind) in enumerate(zip(names, (0, 2, 1), strict=True)):
-            text = status_line(dict(activity, status_display_type=kind)) if activity else ""
-            label = f"{name}: \u201c{text}\u201d" if text else name
-            if self.status_combo.itemText(index) != label:
-                self.status_combo.setItemText(index, label)
 
     def _set_link_button(self, n: int, field: str, value) -> None:
         buttons = copy.deepcopy(self.cfg.get("buttons") or [{}, {}])
@@ -1055,9 +1072,8 @@ class SettingsWindow(FramelessMixin, QWidget):
                 activity = None                 # the engine skips the results phase entirely
             card.set_activity(activity)
             line = status_line(activity)
-            self.status_lines[phase].setText(f"Status (Top) Line: {line}" if line else "")
-            if phase == "song":
-                self._relabel_status_combo(activity)
+            self.status_lines[phase].setText(f"Status Line: {line}" if line else "")
+        self._relabel_lines()
         self._update_examples(settings, states, now)
 
     def _sample_states(self, now: float) -> dict[str, tuple[presence.TrackerState, presence.Extras]]:

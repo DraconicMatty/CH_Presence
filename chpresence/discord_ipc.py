@@ -252,6 +252,9 @@ def user_label(user: dict) -> str:
     return name
 
 
+NAME_REFUSED = "Discord didn't accept the Status Line text, so your application's name is shown."
+
+
 class PresenceWorker(threading.Thread):
     """Owns the connection: reconnects, rate-limits, always sends the LATEST
     desired activity (intermediate states are coalesced), and reports status
@@ -267,6 +270,7 @@ class PresenceWorker(threading.Thread):
         self._clear_on_stop = True
         self._kick = False
         self._on_status = on_status or (lambda st: None)
+        self._name_refused = False      # Discord turned down an activity `name`; see _send
         self.status: dict = {"state": "idle"}
 
     def set_client_id(self, client_id: str) -> None:
@@ -290,6 +294,27 @@ class PresenceWorker(threading.Thread):
             self._clear_on_stop = clear
             self._cond.notify()
         self.join(timeout)
+
+    def _send(self, ipc: DiscordIPC, desired: dict | None) -> str:
+        """Send the activity. Returns a message for the UI, "" when all is
+        well. A rejected payload (a bad image URL, say) keeps the connection.
+
+        The Status Line is the activity's `name`, which Discord documents for
+        its own SDK but not for this connection. If Discord turns it down,
+        the activity goes again without it, and every later one does too."""
+        activity = desired
+        if self._name_refused and activity and "name" in activity:
+            activity = {key: value for key, value in activity.items() if key != "name"}
+        try:
+            ipc.set_activity(activity)
+        except IPCError as exc:
+            if not (activity and "name" in activity):
+                log.warning("Discord rejected the activity: %s", exc)
+                return f"Discord rejected the update: {exc}"
+            log.warning("Discord rejected the Status Line text: %s", exc)
+            self._name_refused = True
+            return self._send(ipc, desired)
+        return NAME_REFUSED if self._name_refused and desired and "name" in desired else ""
 
     def _report(self, **st) -> None:
         if st != self.status:
@@ -349,15 +374,11 @@ class PresenceWorker(threading.Thread):
                 if sent_rev != rev:
                     remaining = MIN_SEND_INTERVAL - (now - last_send)
                     if remaining <= 0 or sent_rev == -1:
-                        try:
-                            ipc.set_activity(desired)
-                            self._report(state="connected", user=user_label(ipc.user))
-                        except IPCError as exc:
-                            # Payload rejected (e.g. a bad image URL). Keep the
-                            # connection; surface the reason in the UI.
-                            log.warning("Discord rejected the activity: %s", exc)
-                            self._report(state="connected", user=user_label(ipc.user),
-                                         message=f"Discord rejected the update: {exc}")
+                        status = {"state": "connected", "user": user_label(ipc.user)}
+                        message = self._send(ipc, desired)
+                        if message:
+                            status["message"] = message
+                        self._report(**status)
                         sent_rev, last_send = rev, time.monotonic()
                     else:
                         wait_for = remaining     # wake exactly when allowed

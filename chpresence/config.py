@@ -27,7 +27,7 @@ from . import APP_ID
 from .presets import LAST_PLAYED, PART, RESULTS_HOVER, SONG_HOVER
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
-SETTINGS_VERSION = 9
+SETTINGS_VERSION = 10
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
 # optional groups, " · " lists) is in the templates module docstring.
@@ -37,12 +37,12 @@ DEFAULTS: dict = {
     # playing | listening. "Playing Clone Hero" shows a timer (time left in
     # the song); "listening" is the type Discord draws a progress bar for.
     "activity_type": "playing",
-    # What your member-list status line names: the app ("Playing Clone Hero"),
-    # the details line (the song) or the state line.
-    "status_display": "name",
     # Text defaults, settled on after testing on a real Discord profile. Each
     # is the first preset of its line (presets.py).
+    # "name" is the Status Line: what follows "Playing" in the member list and
+    # heads the card. Empty means the Discord application's own name.
     "song": {
+        "name": "",
         "details": "{song} – {artist}",
         "state": PART,
         "large_text": "[{album}][ ({year})]",
@@ -50,6 +50,7 @@ DEFAULTS: dict = {
     },
     "menu": {
         "enabled": True,
+        "name": "",
         "details": "Choosing Song[ ({session_songs} Plays This Session)]",
         "state": PART,
         "large_text": LAST_PLAYED,
@@ -59,6 +60,7 @@ DEFAULTS: dict = {
     "results": {
         "enabled": True,
         "seconds": 30,
+        "name": "",
         "details": "{song} – {artist}",
         "state": "Result: [{accuracy} ({difficulty} · {instrument} · {modifiers})]",
         "small_text": RESULTS_HOVER,
@@ -268,7 +270,6 @@ _V7_REMOVED_TEST_SONGS = (
 # default or the nearest limit, so the window and the card can't disagree.
 _CHOICES: dict[str, tuple[str, ...]] = {
     "activity_type": ("playing", "listening"),
-    "status_display": ("name", "details", "state"),
     "large_image": ("album", "source", "clonehero", "custom", "none"),
     "small_image": ("instrument", "source", "none"),
     "part_source": ("last", "fixed", "hide"),
@@ -353,6 +354,8 @@ class Config:
             self.set("test.song", DEFAULTS["test"]["song"])
         if version < 8:
             self._migrate_v8_defaults()
+        if version < 10:
+            self._migrate_status_line()
         self.data["settings_version"] = SETTINGS_VERSION
 
     def _upgrade_text(self, upgrades: dict[str, dict[str, str]]) -> None:
@@ -360,6 +363,18 @@ class Config:
             replacement = table.get(self.get(key))
             if replacement is not None:
                 self.set(key, replacement)
+
+    def _migrate_status_line(self) -> None:
+        """v10: the Status Line became a line of its own (<phase>.name). It
+        used to be a choice of the app's name or one of the card's two lines;
+        a file that chose a line gets that line's text, so the status reads
+        as it did."""
+        followed = self.data.pop("status_display", "name")
+        if followed not in ("details", "state"):
+            return
+        for phase in ("song", "results", "menu"):
+            if not self.get(f"{phase}.name"):
+                self.set(f"{phase}.name", self.get(f"{phase}.{followed}") or "")
 
     def _migrate_v8_defaults(self) -> None:
         """v8: results stay up 30 seconds, the window opens on launch and

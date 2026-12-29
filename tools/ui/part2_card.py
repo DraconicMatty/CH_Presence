@@ -47,9 +47,13 @@ try:
     eq(cfg.get("activity_type"), "listening", "clicking the Listening card selects it")
     eq(act(win, "song").get("type"), 2, "sample card: Listening")
     check(listening.property("selected") and not win.type_cards["playing"].property("selected"), "selection highlight moves")
-    check(win.status_combo.itemText(0).startswith("App Name: “Listening to Clone Hero"), "Status Line labels follow",
-          win.status_combo.itemText(0))
-    eq(win.status_lines["song"].text(), "Status (Top) Line: Listening to Clone Hero", "status under the sample card")
+    eq(win.status_lines["song"].text(), "Status Line: Listening to Clone Hero", "status under the sample card")
+    eq([win._line_labels[f"song.{line}"].text() for line in ("name", "details", "state", "large_text", "small_text")],
+       ["Status Line", "First Line", "Second Line", "Third Line / Big Image Hover", "Small Image Hover"],
+       "a Listening card's lines are named for where Discord draws them")
+    eq(win._line_labels["menu.large_text"].text(), "Third Line / Big Image Hover", "on every tab")
+    check(win._preset_rows["song.large_text"][2].text().startswith("Shows: "), "the big image hover's example reads as a line",
+          win._preset_rows["song.large_text"][2].text())
     card, a = win.cards["song"], act(win, "song")
     eq([text for text, _font, _colour in card._text_lines(a, playing_style=False)],
        ["Saurian King – Shadow of Intent", "Expert · Pro Drums · 2x Kick", "Elegy (2022)"],
@@ -63,19 +67,37 @@ try:
     shot(win, "20_card_listening")
     click(win.type_cards["playing"].radio, QPoint(8, 8))
     eq(cfg.get("activity_type"), "playing", "clicking the Playing radio selects it")
+    eq([win._line_labels[f"song.{line}"].text() for line in ("name", "details", "state", "large_text", "small_text")],
+       ["Status Line / First Line", "Second Line", "Third Line", "Big Image Hover", "Small Image Hover"],
+       "a Playing card's lines: the Status Line is its first")
+    check(win._preset_rows["song.large_text"][2].text().startswith("Hover shows: "), "and its big image text is a hover again")
 
     # ------------------------------------------------------------------
     section("status line")
-    want = {0: (None, "Status (Top) Line: Playing Clone Hero"), 1: (2, "Status (Top) Line: Playing Saurian King – Shadow of Intent"),
-            2: (1, "Status (Top) Line: Playing Expert · Pro Drums · 2x Kick")}
-    for index, (kind, text) in want.items():
-        win.status_combo.setCurrentIndex(index)
-        pump(0.1)
-        eq(act(win, "song").get("status_display_type"), kind, f"choice {index}: status_display_type")
-        eq(win.status_lines["song"].text(), text, f"choice {index}: sample status text")
-    eq(win.status_lines["menu"].text(), "Status (Top) Line: Playing Expert · Pro Drums · 2x Kick", "browsing sample status")
-    eq(win.status_lines["results"].text(), "Status (Top) Line: Playing Result: 96.4% (Expert · Pro Drums · 2x Kick)", "results sample status")
-    win.status_combo.setCurrentIndex(0)
+    status = win.preset_combo("song.name")
+    eq(status.count(), 10, "nine choices and Custom…, like the other lines")
+    eq(status.itemText(0), "Clone Hero (Application Name)", "the default leaves the name to Discord")
+    check("name" not in act(win, "song"), "so no name is sent")
+    eq(win.status_lines["song"].text(), "Status Line: Playing Clone Hero", "sample status text")
+    eq(win._preset_rows["song.name"][2].text(), "Shows your Discord application's name.", "and its example says so")
+    status.setCurrentIndex(1)
+    pump(0.1)
+    eq(act(win, "song").get("name"), "Saurian King – Shadow of Intent", "Song – Artist: sent as the activity's name")
+    check("status_display_type" not in act(win, "song"), "the old status choice isn't sent")
+    eq(win.status_lines["song"].text(), "Status Line: Playing Saurian King – Shadow of Intent", "sample status follows")
+    eq(win.cards["song"]._text_lines(act(win, "song"), playing_style=True)[0][0], "Saurian King – Shadow of Intent",
+       "and it is the Playing card's first line")
+    eq(win.status_lines["results"].text(), "Status Line: Playing Clone Hero", "each tab has its own: results unchanged")
+    status.setCurrentIndex(status.count() - 1)                      # Custom…
+    type_into(win._preset_rows["song.name"][1], "{artist} Live")
+    eq(act(win, "song").get("name"), "Shadow of Intent Live", "typed text works like any other line")
+    win.preset_combo("menu.name").setCurrentIndex(1)
+    pump(0.1)
+    eq(win.status_lines["menu"].text(), "Status Line: Playing Clone Hero: In Menus", "In Menus has its own status line")
+    win.preset_combo("menu.name").setCurrentIndex(0)
+    status.setCurrentIndex(0)
+    pump(0.1)
+    check("name" not in act(win, "song"), "back to the application's name")
 
     # ------------------------------------------------------------------
     section("big image")

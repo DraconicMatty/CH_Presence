@@ -64,6 +64,32 @@ def main() -> int:
     assert gap >= discord_ipc.MIN_SEND_INTERVAL - 0.2, gap
     print(f"ok  burst coalesced to the latest, sent {gap:.1f}s after the previous update")
 
+    # 4b. a Status Line of our own is the activity's name
+    named = {"name": "Song E – Artist", "details": "Song E", "state": "Artist"}
+    w.set_activity(named)
+    assert wait_for(lambda: mock.activities[-1][1] == named, 10), mock.activities[-1]
+    assert w.status == {"state": "connected", "user": "Test User"}, w.status
+    print("ok  the Status Line is sent as the activity's name")
+
+    # 4c. Discord turns the name down -> the activity goes again without it, and stays without it
+    mock.refuse_name = True
+    refused = dict(named, details="Song F")
+    plain = {"details": "Song F", "state": "Artist"}
+    n0 = len(mock.activities)
+    w.set_activity(refused)
+    assert wait_for(lambda: mock.activities[-1][1] == plain, 10), mock.activities[-2:]
+    assert [a for _, a in mock.activities[n0:]] == [refused, plain], mock.activities[n0:]
+    assert wait_for(lambda: w.status.get("message") == discord_ipc.NAME_REFUSED, 5), w.status
+    assert w.status["state"] == "connected"
+    n0 = len(mock.activities)
+    w.set_activity(dict(named, details="Song G"))
+    assert wait_for(lambda: len(mock.activities) > n0, 10), "never sent"
+    time.sleep(1.0)
+    assert [a for _, a in mock.activities[n0:]] == [{"details": "Song G", "state": "Artist"}], mock.activities[n0:]
+    assert w.status.get("message") == discord_ipc.NAME_REFUSED, w.status
+    mock.refuse_name = False
+    print("ok  a refused Status Line falls back to the application's name:", w.status["message"])
+
     # 5. Discord rejects a payload -> stays connected, message surfaced
     w.set_activity({"details": "Bad", "assets": {"large_image": "reject"}})
     assert wait_for(lambda: "rejected" in w.status.get("message", ""), 8), w.status

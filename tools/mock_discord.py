@@ -4,8 +4,9 @@
 
 Speaks enough of the protocol to exercise the app: handshake -> READY (or
 CLOSE 4000 for client id "bad" or 400000000000000000), SET_ACTIVITY -> echo (or an ERROR when the
-activity's large_image is "reject"), PING -> PONG. Every received activity is
-kept in `MockDiscord.activities` and printed.
+activity's large_image is "reject", or it has a `name` while `refuse_name` is
+set), PING -> PONG. Every received activity is kept in `MockDiscord.activities`
+and printed.
 """
 from __future__ import annotations
 
@@ -44,6 +45,7 @@ class MockDiscord(threading.Thread):
         self._handle = None
         self._stop = False
         self.kick_next = False          # drop the client after the next frame
+        self.refuse_name = False        # answer an activity that has a `name` with an error
         self.ready = threading.Event()
 
     # raw pipe I/O --------------------------------------------------------
@@ -88,6 +90,9 @@ class MockDiscord(threading.Thread):
                 if act and (act.get("assets") or {}).get("large_image") == "reject":
                     self._write(1, {"cmd": "SET_ACTIVITY", "evt": "ERROR", "nonce": msg["nonce"],
                                     "data": {"code": 4000, "message": "child \"assets\" fails"}})
+                elif act and "name" in act and self.refuse_name:
+                    self._write(1, {"cmd": "SET_ACTIVITY", "evt": "ERROR", "nonce": msg["nonce"],
+                                    "data": {"code": 4000, "message": "\"name\" is not allowed"}})
                 else:
                     self._write(1, {"cmd": "SET_ACTIVITY", "evt": None, "nonce": msg["nonce"], "data": act})
                 if self.kick_next:

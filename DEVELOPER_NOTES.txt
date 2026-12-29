@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.16: everything below is implemented and tested on Windows against
+State at v0.1.17: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Demo Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -205,18 +205,23 @@ CH is closed is safe. Editing while CH runs gets overwritten.
   - IPC: \\.\pipe\discord-ipc-0..9 (Windows) or $XDG_RUNTIME_DIR etc.
     /discord-ipc-N. Frames [u32 op][u32 len][JSON]. Handshake answers READY
     (with the user) or CLOSE {code 4000, "Invalid Client ID"}.
-  - SET_ACTIVITY fields used: type (0 Playing, 2 Listening), details, state,
-    status_display_type (0 name, 1 state, 2 details), timestamps start/end,
-    assets large/small image + text (asset keys or https URLs), buttons.
-    Defaults (Playing, name) are omitted from the payload.
+  - SET_ACTIVITY fields used: type (0 Playing, 2 Listening), name, details,
+    state, timestamps start/end, assets large/small image + text (asset keys
+    or https URLs), buttons. Defaults (Playing, no name) are omitted from the
+    payload.
   - Limits: 5 updates / 20 s (worker sends at most one per 4 s, always the
     latest), text 2..128 chars (1-char values padded), 2 buttons, labels <= 32.
   - The progress bar is drawn for Listening/Watching; Playing shows a timer.
-  - The member-list status line can only be the app name, details or state
-    (status_display_type). Overriding the activity name is documented for the
-    Social SDK only, not for IPC SET_ACTIVITY, so it isn't used. The Status
-    Line dropdown and the preview cards show what each choice reads
-    (ui/preview.status_line).
+  - The Status Line (<phase>.name) is sent as the activity's `name`: the
+    text after "Playing" in the member list and the card's title. Discord
+    documents overriding the name for its Social SDK (since October 2025),
+    NOT for IPC SET_ACTIVITY, so this rests on the client accepting it. Two
+    safeguards: an empty Status Line (the default) sends no name at all, and
+    if Discord answers a named activity with an error, PresenceWorker._send
+    sends it again without the name, keeps it off, and says so on the Status
+    page. A name Discord ignores without an error can't be detected. Until
+    v0.1.16 the status line was status_display_type (the app's name, details
+    or state); that field is no longer sent.
   - Buttons are only visible to OTHER users.
   - Card layout, verified against screenshots of the real client
     (ui/preview.py mirrors it): a Playing card's header is just "Playing";
@@ -261,8 +266,13 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     30 seconds, Button 2 is a Spotify search (off until ticked), the window
     opens on launch (a login launch passes --tray and stays hidden) and the
     log file is on.
-  - Names in the window: the card's lines are "Status (Top) Line", "Second
-    Line" (details) and "Third Line" (state); the phases are "Playing a Song",
+  - Names in the window: the card's texts are named for where Discord draws
+    them, which depends on the card style (settings_window.LINE_LABELS). On
+    a Playing card: "Status Line / First Line" (name), "Second Line"
+    (details), "Third Line" (state), "Big Image Hover". On a Listening card
+    the name is in the header and the big image's hover text is drawn as a
+    line: "Status Line", "First Line", "Second Line", "Third Line / Big
+    Image Hover". The phases are "Playing a Song",
     "Results Screen" and "In Menus"; "Demo Mode" is what the code calls test
     (TestRun, the "test" setting, engine.start_test).
   - Button links: field values are encoded with %20 for spaces, never "+",

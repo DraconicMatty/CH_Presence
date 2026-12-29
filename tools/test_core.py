@@ -266,6 +266,59 @@ def activity_song_card():
 
 
 @test
+def status_line_is_the_activity_name():
+    from chpresence import presets
+    st = presence.TrackerState(phase="song", proc=CHProcess(1, "", 1000.0),
+                               song=SongInfo(song="Coalescence & Segmentation", artist="ExileLord", length_ms=60_000),
+                               song_started=2000.0, last=_stats())
+    def build(settings, state=st):
+        return presence.build_activity(settings, state, presence.Extras(), now=2010.0)
+
+    act = build(cfg())
+    assert "name" not in act, "by default the name is left to Discord: the application's own"
+    assert "status_display_type" not in act, "no longer sent"
+    c = cfg()
+    c["song"] = dict(c["song"], name="{song} – {artist}")
+    eq(build(c)["name"], "Coalescence & Segmentation – ExileLord")
+    c["song"]["name"] = "[{album}]"
+    assert "name" not in build(c), "nothing to show: Discord's own name again"
+    c["song"]["name"] = "X"
+    eq(build(c)["name"], "X\u200b", "padded to Discord's 2 characters")
+    c["menu"] = dict(c["menu"], name="Clone Hero: In Menus")
+    menu = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0))
+    eq(build(c, menu)["name"], "Clone Hero: In Menus", "each phase has its own")
+    for key in ("song.name", "results.name", "menu.name"):
+        eq(presets.PRESETS[key][0], ("Clone Hero (Application Name)", ""), f"{key}: the first choice is Discord's own")
+        eq(presets.index_of(key, ""), 0)
+    c["song"]["name"] = "{song} {time}"
+    assert presence.uses_live_fields(c, "song"), "live fields count there too"
+
+
+@test
+def config_v10_status_line():
+    from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
+    assert "status_display" not in DEFAULTS
+    eq([DEFAULTS[phase]["name"] for phase in ("song", "results", "menu")], ["", "", ""])
+    d = tempfile.mkdtemp()
+    try:
+        lines = {"song": {"details": "{song}", "state": "[{instrument}]"},
+                 "menu": {"details": "In the Menus", "state": ""}}
+        for followed, want in (("details", ("{song}", DEFAULTS["results"]["details"], "In the Menus")),
+                               ("state", ("[{instrument}]", DEFAULTS["results"]["state"], "")),
+                               ("name", ("", "", ""))):
+            p = os.path.join(d, f"{followed}.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(dict(lines, settings_version=9, status_display=followed), f)
+            c = Config(p)
+            eq(tuple(c.get(f"{phase}.name") for phase in ("song", "results", "menu")), want,
+               f"a status line that followed the {followed} line keeps reading the same")
+            assert "status_display" not in c.data, "the old setting is gone"
+            eq(c.get("settings_version"), SETTINGS_VERSION)
+    finally:
+        shutil.rmtree(d)
+
+
+@test
 def activity_live_fields_and_fallback_art():
     c = cfg()
     c["song"] = dict(c["song"], state="{time} ({progress})", small_text="")

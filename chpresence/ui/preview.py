@@ -34,14 +34,13 @@ TIMER_GREEN = QColor("#3BA55D")
 
 
 def status_line(activity: dict | None, app_name: str = "Clone Hero") -> str:
-    """Your status text in a server's member list, e.g. "Playing Clone Hero".
-    status_display_type picks what follows the verb: the app's name (the
-    default), the state line (1) or the details line (2)."""
+    """Your status text in a server's member list, e.g. "Playing Clone Hero":
+    the verb, then the activity's name (the app's own name unless the Status
+    Line sets one)."""
     if not activity:
         return ""
     verb = VERBS.get(activity.get("type", 0), "Playing")
-    chosen = {1: activity.get("state"), 2: activity.get("details")}.get(activity.get("status_display_type", 0))
-    return f"{verb} {chosen or app_name}"
+    return f"{verb} {activity.get('name') or app_name}"
 
 
 class ImageCache(QObject):
@@ -243,7 +242,7 @@ class PreviewCard(QWidget):
         """The verb line ("Playing") and the "..." menu Discord draws top-right."""
         activity_type = activity.get("type", 0)
         verb = VERBS.get(activity_type, "Playing")
-        header = verb if activity_type in PLAYING_STYLE else f"{verb} {self.app_name}"
+        header = verb if activity_type in PLAYING_STYLE else f"{verb} {activity.get('name') or self.app_name}"
         y = card.top() + 12
         p.setPen(QColor(C["dc_text"]))
         p.setFont(_font(12, bold=True))
@@ -290,14 +289,14 @@ class PreviewCard(QWidget):
         return True
 
     def _text_lines(self, activity: dict, playing_style: bool) -> list[tuple[str, QFont, QColor]]:
-        """(text, font, colour) per line. Playing cards lead with the app name.
+        """(text, font, colour) per line. Playing cards lead with the name.
         Listening cards lead with the details line and end with the big
         image's hover text, which Discord shows there as a line (where a
         music player's album goes)."""
         bright, soft = QColor(C["dc_text"]), QColor("#DBDEE1")
         lines: list[tuple[str, QFont, QColor]] = []
         if playing_style:
-            lines.append((self.app_name, _font(15, bold=True), bright))
+            lines.append((activity.get("name") or self.app_name, _font(15, bold=True), bright))
             if activity.get("details"):
                 lines.append((activity["details"], _font(13), soft))
         elif activity.get("details"):

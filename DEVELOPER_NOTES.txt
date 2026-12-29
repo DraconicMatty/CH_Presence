@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.25: everything below is implemented and tested on Windows against
+State at v0.1.26: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Demo Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -36,7 +36,7 @@ hasn't been automated, so reports from real play are the true test.
     python tools/e2e.py         a fake Clone Hero + the mock Discord + the
                                 real Engine, with scripted file writes
     python tools/test_ui.py     drives the real window and tray with clicks
-                                and typing (tools/ui/part*.py, ~460 checks,
+                                and typing (tools/ui/part*.py, ~470 checks,
                                 ~5 min): every page, control and preset,
                                 Demo Mode, reconnects. Screenshots of each
                                 step go to %CHP_UI_SHOTS% or a temp folder
@@ -122,7 +122,8 @@ tools/mock_discord.py is the pipe.
                               Windows still treats as normal (corners,
                               shadow, snap, animations). Elsewhere the
                               platform's title bar is kept
-      ui/preview.py           painted Discord card fed the real payload
+      ui/preview.py           painted Discord card fed the real payload (also
+                              drawn reduced, in the Activity Type choices)
       ui/theme.py             palette + stylesheet + generated arrow glyphs
 
 Only engine.py, icons.py, app.py and ui/ import Qt. Keep the rest Qt-free:
@@ -256,8 +257,9 @@ How the Formats Were Learned
   - Buttons are only visible to OTHER users.
   - Card layout, verified against screenshots of the real client
     (ui/preview.py mirrors it): a Playing card's header is just "Playing";
-    the APP NAME is the bold first line beside the art, then details, state
-    (each one line, ellipsised), then a green timer: hourglass + time left
+    the name (the Status Line, else the application's) is the bold first
+    line beside the art, then details, state (each one line, ellipsised),
+    then a green timer: hourglass + time left
     when there's an end timestamp, gamepad + elapsed otherwise (even with no
     timestamps). Listening: header "Listening to <app>", details bold, state,
     the big image's hover text as a third line (seen on Discord 2026-12-29),

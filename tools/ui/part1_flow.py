@@ -170,10 +170,10 @@ try:
     check(not os.path.exists(st.ini + ".tmp"), "no temporary file left in Clone Hero's folder")
 
     # ------------------------------------------------------------------
-    section("Clone Hero starts -> browsing")
+    section("Clone Hero starts -> in menus")
     st.start_ch()
     ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 15)
-    check(ok, "browsing card sent", str(st.last_activity()))
+    check(ok, "menu card sent", str(st.last_activity()))
     a = st.last_activity()
     check(a and "state" not in a, "nothing played yet: no part line", str(a))
     pump(0.5)
@@ -251,13 +251,13 @@ try:
     eq(tray.act_now.text(), "Results: Saurian King", "tray: results")
     shot(win, "11_results_status")
 
-    section("back to browsing, then a replay")
+    section("back to the menus, then a replay")
     st.leave_song()
     ok = st.sent(lambda a: a.get("details") == "Choosing Song (1 Play This Session)", 20)
-    check(ok, "browsing after results", str(st.last_activity()))
+    check(ok, "menus after results", str(st.last_activity()))
     a = st.last_activity()
-    eq(a.get("state"), "Expert · Pro Drums · 2x Kick", "browsing part line")
-    eq(a["assets"].get("large_text"), "Last Played: Saurian King · 96.2% (Expert · Pro Drums · 2x Kick)", "browsing hover")
+    eq(a.get("state"), "Expert · Pro Drums · 2x Kick", "menu part line")
+    eq(a["assets"].get("large_text"), "Last Played: Saurian King · 96.2% (Expert · Pro Drums · 2x Kick)", "menu hover")
     st.play(0)
     ok = st.sent(lambda a: a.get("details", "").startswith("Saurian King") and "timestamps" in a, 12)
     check(ok, "replay", str(st.last_activity()))
@@ -267,16 +267,16 @@ try:
     shot(win, "12_replay_status")
 
     # ------------------------------------------------------------------
-    section("browsing switched off")
+    section("menus switched off")
     st.leave_song()
     st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song"), 20)
-    browsing = [b for b in win.findChildren(QCheckBox) if b.text() == "Show When In Menus"][0]
-    browsing.setChecked(False)
+    menus = [b for b in win.findChildren(QCheckBox) if b.text() == "Show When In Menus"][0]
+    menus.setChecked(False)
     ok = wait(lambda: st.last_activity() is None, 8)
-    check(ok, "nothing is sent while browsing")
+    check(ok, "nothing is sent in the menus")
     pump(0.3)
     eq(win.row_now.detail.text(), "Menus aren't shared.", "Now Sharing says so instead of \"In menus.\"")
-    browsing.setChecked(True)
+    menus.setChecked(True)
     st.sent(lambda a: a and a.get("details", "").startswith("Choosing Song"), 8)
 
     section("a song with \"&\" in its name")

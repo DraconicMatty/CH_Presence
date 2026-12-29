@@ -483,12 +483,12 @@ def demo_mode_timeline():
 
 
 @test
-def test_mode_without_results_and_full_length():
+def demo_mode_without_results_and_full_length():
     from chpresence import samples
     run = samples.TestRun.create("Saurian King", "ProDrums", "Expert", [], "full", 0, 0.0)
     eq(run.song.length_ms, 326_368)
     run.step(run.song_end + 0.5)
-    eq(run.tracker.s.phase, "menu", "results disabled -> straight back to browsing")
+    eq(run.tracker.s.phase, "menu", "results disabled -> straight back to the menus")
     assert run.finished(run.song_end + 1.0)
 
 

@@ -82,7 +82,7 @@ try:
     ok = st.sent(lambda a: a and a.get("details", "").startswith("The Incredibly Long"), 12)
     check(ok, "custom song shown", str(st.last_activity()))
     a = st.last_activity()
-    check(len(a["details"]) <= 128, f"top line within Discord's 128 characters ({len(a['details'])})")
+    check(len(a["details"]) <= 128, f"first line within Discord's 128 characters ({len(a['details'])})")
     check("end" not in a.get("timestamps", {}), "unknown length: no end time", str(a.get("timestamps")))
     eq(a["assets"]["large_image"], "https://covers.invalid/Æther & the Ünïcødé Band — 日本語/" + long_title + ".jpg",
        "album art looked up by artist and title")

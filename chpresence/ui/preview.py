@@ -36,14 +36,19 @@ PLAYING = 0                # the activity type drawn with the name as its first 
 TIMER_GREEN = QColor("#3BA55D")
 
 
-def status_line(activity: dict | None, app_name: str = "Clone Hero") -> str:
+# What Discord shows where an activity has no name of its own: the user's
+# application, which the setup steps have them call this.
+APPLICATION_NAME = "Clone Hero"
+
+
+def status_line(activity: dict | None) -> str:
     """Your status text in a server's member list, e.g. "Playing Clone Hero":
     the verb, then the activity's name (the app's own name unless the Status
     Line sets one)."""
     if not activity:
         return ""
     verb = VERBS.get(activity.get("type", 0), "Playing")
-    return f"{verb} {activity.get('name') or app_name}"
+    return f"{verb} {activity.get('name') or APPLICATION_NAME}"
 
 
 class ImageCache(QObject):
@@ -160,7 +165,6 @@ class PreviewCard(QWidget):
         self.images = images
         images.updated.connect(self.update)
         self.activity: dict | None = None
-        self.app_name = "Clone Hero"
         self.empty_text = "Nothing is shared right now."
         self.show_member = show_member
         self._set_at = time.time()
@@ -274,7 +278,7 @@ class PreviewCard(QWidget):
         """The verb line ("Playing") and the "..." menu Discord draws top-right."""
         activity_type = activity.get("type", 0)
         verb = VERBS.get(activity_type, "Playing")
-        header = verb if activity_type == PLAYING else f"{verb} {activity.get('name') or self.app_name}"
+        header = verb if activity_type == PLAYING else f"{verb} {activity.get('name') or APPLICATION_NAME}"
         y = card.top() + 12
         p.setPen(QColor(C["dc_text"]))
         p.setFont(_font(12, bold=True))
@@ -328,7 +332,7 @@ class PreviewCard(QWidget):
         bright, soft = QColor(C["dc_text"]), QColor("#DBDEE1")
         lines: list[tuple[str, QFont, QColor]] = []
         if playing_style:
-            lines.append((activity.get("name") or self.app_name, _font(15, bold=True), bright))
+            lines.append((activity.get("name") or APPLICATION_NAME, _font(15, bold=True), bright))
             if activity.get("details"):
                 lines.append((activity["details"], _font(13), soft))
         elif activity.get("details"):
@@ -432,7 +436,7 @@ class PreviewCard(QWidget):
                    "Your Name")
         p.setPen(QColor(C["dc_sub"]))
         p.setFont(_font(12))
-        line = status_line(a, self.app_name) or "Online"
+        line = status_line(a) or "Online"
         fm = QFontMetrics(p.font())
         p.drawText(QRectF(av.right() + 12, r.top() + 32, r.width() - 80, 18), Qt.AlignLeft | Qt.AlignVCenter,
                    fm.elidedText(line, Qt.ElideRight, int(r.width() - 80)))

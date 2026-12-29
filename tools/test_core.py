@@ -255,7 +255,7 @@ def activity_song_card():
     eq(act["assets"]["large_image"], "https://img/x.jpg")
     eq(act["assets"]["large_text"], "Neural Noise (2021)")
     eq(act["assets"]["small_image"], "prodrums")
-    eq(act["assets"]["small_text"], "Played 3 times. (Best result: 97% · ★★★★★★ · 400,000)")
+    eq(act["assets"]["small_text"], "Played 3 times. Best result: 97% · ★★★★★★ · 400,000")
     assert "buttons" not in act
     eq(presence.build_activity(cfg(), st, ex, now=2462.0)["state"], "Expert · Pro Drums · 2x Kick",
        "default part source: whatever was played last")
@@ -459,7 +459,7 @@ def demo_mode_timeline():
     eq(act["details"], "Revenge – Adrenalized")
     eq(act["state"], "Hard · Drums · 2x Kick", "part comes from the primed previous result")
     eq(act["timestamps"]["end"] - act["timestamps"]["start"], 30_000)
-    eq(act["assets"]["small_text"], "Played 11 times. (Best result: 94% · ★★★★★ · 101,772)")
+    eq(act["assets"]["small_text"], "Played 11 times. Best result: 94% · ★★★★★ · 101,772")
     eq(run.label(t_song), "Playing Revenge — 0:10 / 0:30")
 
     t_res = run.song_end + 2
@@ -927,8 +927,8 @@ def config_v9_hovers():
     eq(presets.index_of("results.small_text", presets.RESULTS_HOVER), 0, "and so is the results one")
     r = templates.render
     best = {"plays": "12", "best_accuracy": "93%", "best_stars": "★★★★★", "best_score": "388,120"}
-    eq(r(presets.SONG_HOVER, best), "Played 12 times. (Best result: 93% · ★★★★★ · 388,120)")
-    eq(r(presets.SONG_HOVER, dict(best, plays="1")), "Played 1 time. (Best result: 93% · ★★★★★ · 388,120)")
+    eq(r(presets.SONG_HOVER, best), "Played 12 times. Best result: 93% · ★★★★★ · 388,120")
+    eq(r(presets.SONG_HOVER, dict(best, plays="1")), "Played 1 time. Best result: 93% · ★★★★★ · 388,120")
     eq(r(presets.SONG_HOVER, dict.fromkeys(best, "")), "", "a first play shows nothing, not an empty sentence")
     eq(r(presets.RESULTS_HOVER, {"accuracy": "96.4%", "stars": "★★★★★", "score": "423,240"}),
        "Full stats: 96.4% · ★★★★★ · 423,240")
@@ -947,6 +947,14 @@ def config_v9_hovers():
             c = Config(p)
             eq((c.get("song.small_text"), c.get("results.small_text")), (want_song, want_results), name)
             eq(c.get("settings_version"), SETTINGS_VERSION)
+        # v11: the default lost the brackets round its best result; an edited line stays
+        bracketed = "[Played {plays} times.][ (Best result: {best_accuracy} · {best_stars} · {best_score})]"
+        for name, saved, want in (("the v10 default", bracketed, presets.SONG_HOVER),
+                                  ("an edited line", bracketed + " !", bracketed + " !")):
+            p = os.path.join(d, f"v10 {name}.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump({"settings_version": 10, "song": {"small_text": saved}}, f)
+            eq(Config(p).get("song.small_text"), want, name)
     finally:
         shutil.rmtree(d)
 

@@ -29,7 +29,7 @@ from . import APP_ID, chdata
 from .presets import LAST_PLAYED, PART, RESULTS_HOVER, SONG_HOVER
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
-SETTINGS_VERSION = 10
+SETTINGS_VERSION = 11
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
 # optional groups, " · " lists) is in the templates module docstring.
@@ -214,6 +214,14 @@ _V9_UPGRADES: dict[str, dict[str, str]] = {
 }
 
 
+# v10 -> v11: the song's small image hover without the brackets round its
+# best result (see presets.SONG_HOVER).
+_V11_UPGRADES: dict[str, dict[str, str]] = {
+    "song.small_text": {
+        "[Played {plays} times.][ (Best result: {best_accuracy} · {best_stars} · {best_score})]": SONG_HOVER},
+}
+
+
 def app_dir() -> str:
     if getattr(sys, "frozen", False):
         return os.path.dirname(os.path.abspath(sys.executable))
@@ -362,7 +370,8 @@ class Config:
         if version < 2 and self.data.get("live_refresh_seconds") == 15:      # the v1 default
             self.data["live_refresh_seconds"] = 5
         for introduced, upgrades in ((3, _V3_UPGRADES), (4, _V4_UPGRADES), (5, _V5_UPGRADES),
-                                    (6, _V6_UPGRADES), (8, _V8_UPGRADES), (9, _V9_UPGRADES)):
+                                    (6, _V6_UPGRADES), (8, _V8_UPGRADES), (9, _V9_UPGRADES),
+                                    (11, _V11_UPGRADES)):
             if version < introduced:
                 self._upgrade_text(upgrades)
         if version < 4:

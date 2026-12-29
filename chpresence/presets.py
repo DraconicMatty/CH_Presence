@@ -17,9 +17,10 @@ PART = "[{difficulty} · {instrument} · {modifiers}]"        # Expert · Pro Dr
 # Last Played: Stigma · 96.4% (Expert · Pro Drums · 2x Kick). The part is its
 # own group, so hiding the part doesn't take the whole line with it.
 LAST_PLAYED = "[Last Played: {last_song} · {last_accuracy}[ ({difficulty} · {instrument} · {modifiers})]]"
-# Played 12 times. (Best result: 93% · ★★★★★ · 388,120). Each half hides on its
-# own, so a first play shows nothing instead of an empty sentence.
-SONG_HOVER = "[Played {plays} times.][ (Best result: {best_accuracy} · {best_stars} · {best_score})]"
+# Played 12 times. Best result: 93% · ★★★★★ · 388,120. Each half hides on its
+# own, so a first play shows nothing instead of an empty sentence. Discord
+# wraps a hover this long, and without brackets the break falls after the colon.
+SONG_HOVER = "[Played {plays} times.][ Best result: {best_accuracy} · {best_stars} · {best_score}]"
 RESULTS_HOVER = "[Full stats: {accuracy} · {stars} · {score}]"      # Full stats: 96.4% · ★★★★★ · 423,240
 
 # The Status Line left empty: Discord then shows the application's own name,
@@ -74,7 +75,7 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Previous Best", "[Best {best_accuracy}][ · {best_stars}]"),
     ],
     "song.small_text": [
-        ("Times Played (Best Result: Accuracy · Stars · Score)", SONG_HOVER),
+        ("Times Played. Best Result: Accuracy · Stars · Score", SONG_HOVER),
         ("Instrument · Difficulty · Modifiers · Best",
          "[{instrument}][ · {difficulty}][ · {modifiers}][ · Best {best_accuracy}]"),
         ("Instrument · Difficulty", "[{instrument}][ · {difficulty}]"),

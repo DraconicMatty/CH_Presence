@@ -101,8 +101,8 @@ try:
     cfg.set("menu", dict(cfg.get("menu"), name="Clone Hero: In Menus"))
     eng.settings_changed()
     notes = [w.text() for w in win.findChildren(QLabel) if "CH Presence Test" in w.text()]
-    check(len(notes) == 1 and "In demo mode, the status line will always show" in notes[0]
-          and "to comply with Discord ToS." in notes[0] and C["bad"] in notes[0],
+    check(len(notes) == 1 and "In demo mode, status line will always show" in notes[0]
+          and "to comply with Discord Terms of Service." in notes[0] and C["bad"] in notes[0],
           "a red note under Start Demo says what the status line will read", str(notes))
     click(win.test_btn)
     t0 = time.time()

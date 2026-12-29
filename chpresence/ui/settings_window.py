@@ -400,9 +400,8 @@ class SettingsWindow(FramelessMixin, QWidget):
         row.addWidget(self.test_btn)
         row.addWidget(self.test_status, 1)
         lay.addLayout(row)
-        lay.addWidget(hint(f"<span style='color:{C['bad']}'>In demo mode, the status line will always show "
-                           f"&quot;{samples.DEMO_NAME}&quot; instead of your chosen text to comply with Discord "
-                           "ToS.</span>"))
+        lay.addWidget(hint(f"<span style='color:{C['bad']}'>In demo mode, status line will always show "
+                           f"&quot;{samples.DEMO_NAME}&quot; to comply with Discord Terms of Service.</span>"))
 
         # The modifier list depends on the instrument: refill it first, then save.
         self.test_inst.currentIndexChanged.connect(

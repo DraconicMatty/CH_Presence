@@ -263,7 +263,7 @@ try:
     check(ok, "replay", str(st.last_activity()))
     a = st.last_activity()
     eq(a.get("state"), "Expert · Pro Drums · 2x Kick", "part remembered from the last result")
-    eq(a["assets"].get("small_text"), "Played 7 times. (Best result: 93% · ★★★★★★ · 412,880)", "small hover has the saved best")
+    eq(a["assets"].get("small_text"), "Played 7 times. Best result: 93% · ★★★★★★ · 412,880", "small hover has the saved best")
     shot(win, "12_replay_status")
 
     # ------------------------------------------------------------------

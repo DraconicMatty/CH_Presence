@@ -472,7 +472,9 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addWidget(self.phase_stack)
 
         lay.addWidget(section("Buttons"))
-        lay.addWidget(hint("Links under your card that only other people see."))
+        lay.addWidget(hint("Adds buttons under your card. "
+                           f"<span style='color:{C['bad']}'>Only visible to other users viewing your card and not "
+                           "yourself.</span>"))
         lay.addLayout(self._link_buttons_grid())
         lay.addStretch(1)
         return page

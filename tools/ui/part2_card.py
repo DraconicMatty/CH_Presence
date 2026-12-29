@@ -6,9 +6,10 @@ from harness import Stage, check, click, eq, note, pump, section, shot, summary,
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QFormLayout, QLineEdit, QSpinBox, QToolButton, QToolTip
+from PySide6.QtWidgets import QApplication, QCheckBox, QFormLayout, QLabel, QLineEdit, QSpinBox, QToolButton, QToolTip
 
 from chpresence import presence, presets, samples, templates
+from chpresence.ui.theme import C
 
 st = Stage(start_ch=False)
 tray = st.launch()
@@ -49,6 +50,16 @@ try:
     check(win.status_combo.itemText(0).startswith("App Name: “Listening to Clone Hero"), "Status Line labels follow",
           win.status_combo.itemText(0))
     eq(win.status_lines["song"].text(), "Status (Top) Line: Listening to Clone Hero", "status under the sample card")
+    card, a = win.cards["song"], act(win, "song")
+    eq([text for text, _font, _colour in card._text_lines(a, playing_style=False)],
+       ["Saurian King – Shadow of Intent", "Expert · Pro Drums · 2x Kick", "Elegy (2022)"],
+       "a Listening card ends with the big image's hover text, as Discord draws it")
+    eq([text for text, _font, _colour in win.cards["menu"]._text_lines(act(win, "menu"), playing_style=False)][-1],
+       a_menu_hover := act(win, "menu")["assets"]["large_text"], "on the In Menus card too")
+    check(a_menu_hover.startswith("Last Played: "), "which is the Last Played line by default", a_menu_hover)
+    eq([text for text, _font, _colour in card._text_lines(a, playing_style=True)],
+       ["Clone Hero", "Saurian King – Shadow of Intent", "Expert · Pro Drums · 2x Kick"],
+       "a Playing card keeps it as a hover only")
     shot(win, "20_card_listening")
     click(win.type_cards["playing"].radio, QPoint(8, 8))
     eq(cfg.get("activity_type"), "playing", "clicking the Playing radio selects it")
@@ -299,6 +310,9 @@ try:
 
     # ------------------------------------------------------------------
     section("link buttons")
+    hints = [w.text() for w in win.findChildren(QLabel) if w.text().startswith("Adds buttons under your card.")]
+    check(hints and "Only visible to other users viewing your card and not yourself.</span>" in hints[0]
+          and C["bad"] in hints[0], "the Buttons hint, its second sentence in red", str(hints))
     b1 = box(win, "Button 1")
     b2 = box(win, "Button 2")
     h0 = win.cards["song"].sizeHint().height()

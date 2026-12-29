@@ -290,8 +290,10 @@ class PreviewCard(QWidget):
         return True
 
     def _text_lines(self, activity: dict, playing_style: bool) -> list[tuple[str, QFont, QColor]]:
-        """(text, font, colour) per line. Playing cards lead with the app name;
-        Listening cards lead with the details line."""
+        """(text, font, colour) per line. Playing cards lead with the app name.
+        Listening cards lead with the details line and end with the big
+        image's hover text, which Discord shows there as a line (where a
+        music player's album goes)."""
         bright, soft = QColor(C["dc_text"]), QColor("#DBDEE1")
         lines: list[tuple[str, QFont, QColor]] = []
         if playing_style:
@@ -302,6 +304,9 @@ class PreviewCard(QWidget):
             lines.append((activity["details"], _font(15, bold=True), bright))
         if activity.get("state"):
             lines.append((activity["state"], _font(13), soft if playing_style else QColor(C["dc_sub"])))
+        hover = (activity.get("assets") or {}).get("large_text")
+        if hover and not playing_style:
+            lines.append((hover, _font(13), QColor(C["dc_sub"])))
         return lines
 
     def _paint_text(self, p: QPainter, activity: dict, area: QRectF, centred: bool) -> None:

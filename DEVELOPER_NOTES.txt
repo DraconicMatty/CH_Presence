@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.11: everything below is implemented and tested on Windows against
+State at v0.1.12: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Demo Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -220,6 +220,7 @@ CH is closed is safe. Editing while CH runs gets overwritten.
     (each one line, ellipsised), then a green timer: hourglass + time left
     when there's an end timestamp, gamepad + elapsed otherwise (even with no
     timestamps). Listening: header "Listening to <app>", details bold, state,
+    the big image's hover text as a third line (seen on Discord 2026-12-29),
     progress bar.
   - External https URLs work for large_image (seen working). small_image as a
     URL is assumed to work the same; unverified.

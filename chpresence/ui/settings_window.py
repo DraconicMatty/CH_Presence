@@ -496,10 +496,10 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addStretch(1)
         return page
 
-    def _activity_type_cards(self) -> QVBoxLayout:
-        """One card per style, each showing the sample song as Discord would
-        draw it in that style (refresh_preview keeps them current)."""
-        row = QVBoxLayout()
+    def _activity_type_cards(self) -> QHBoxLayout:
+        """One card per style, side by side, each showing the sample song as
+        Discord would draw it in that style (refresh_preview keeps them current)."""
+        row = QHBoxLayout()
         row.setSpacing(12)
         self.type_cards = {
             "playing": OptionCard("Playing Clone Hero", self.images,
@@ -516,7 +516,7 @@ class SettingsWindow(FramelessMixin, QWidget):
             card.radio.setChecked(current == kind)
             card.set_selected(current == kind)
             card.radio.toggled.connect(lambda on, k=kind: on and self._set("activity_type", k))
-            row.addWidget(card)
+            row.addWidget(card, 1)
         return row
 
     def _style_form(self) -> QFormLayout:

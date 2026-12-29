@@ -221,9 +221,11 @@ class StatusRow(QFrame):
 # ------------------------------------------------------------------ activity type
 
 class OptionCard(QFrame):
-    """A selectable card: a radio title, then the sample song's card drawn in
-    this style (`preview`, fed by the settings window) beside its pros and
-    cons."""
+    """A selectable card: a radio title, the sample song's card drawn in this
+    style (`preview`, fed by the settings window; reduced, which also sets it
+    apart from the Preview pane's cards), then its pros and cons."""
+
+    PREVIEW_SCALE = 0.8             # at most; it shrinks to fit a narrower window
 
     def __init__(self, title: str, images: ImageCache, pros: list[str], cons: list[str], parent=None):
         super().__init__(parent)
@@ -235,8 +237,8 @@ class OptionCard(QFrame):
         self.radio = QRadioButton(title)
         self.radio.setObjectName("OptionTitle")
         lay.addWidget(self.radio)
-        self.preview = PreviewCard(images)
-        self.preview.setFixedWidth(PreviewCard.W)
+        self.preview = PreviewCard(images, max_scale=self.PREVIEW_SCALE)
+        lay.addWidget(self.preview)
         # A green tick per pro, an amber dash per con. One label each: in a
         # single rich-text label Qt drew some of the dashes without their colour.
         bullets = QGridLayout()
@@ -253,12 +255,8 @@ class OptionCard(QFrame):
             bullets.addWidget(sign, row, 0)
             bullets.addWidget(point, row, 1)
         bullets.setColumnStretch(1, 1)
-        bullets.setRowStretch(len(marked), 1)
-        body = QHBoxLayout()
-        body.setSpacing(18)
-        body.addWidget(self.preview, 0, Qt.AlignTop)
-        body.addLayout(bullets, 1)
-        lay.addLayout(body)
+        lay.addLayout(bullets)
+        lay.addStretch(1)
         self.radio.toggled.connect(self.set_selected)
 
     def mousePressEvent(self, event) -> None:

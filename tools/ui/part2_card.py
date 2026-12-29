@@ -49,6 +49,12 @@ try:
     eq((demos["listening"]["details"], demos["listening"]["assets"]), (demos["playing"]["details"], demos["playing"]["assets"]),
        "the Listening example is the same card in the other style")
     check("end" in demos["listening"]["timestamps"], "with the timestamps Discord draws a progress bar from")
+    playing, listening_card = win.type_cards["playing"], win.type_cards["listening"]
+    check(playing.y() == listening_card.y() and playing.x() < listening_card.x(), "the two choices sit side by side")
+    small, full = playing.preview, win.cards["song"]
+    check(0.6 <= small._scale() <= 0.8 and small.width() < full.width(),
+          "their cards are reduced copies, smaller than the Preview's", f"{small._scale():.2f} {small.width()} {full.width()}")
+    eq(small.height(), round(small._height() * small._scale()), "and exactly as tall as that scale needs")
     points = {kind: [lab.text() for lab in card.findChildren(QLabel)] for kind, card in win.type_cards.items()}
     check("Combined Status / First Line" in points["playing"], "Playing card lists the combined Status / First Line")
     check("Separate Status / First Line" in points["listening"], "Listening card lists the separate Status / First Line")

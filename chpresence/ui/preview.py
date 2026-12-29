@@ -147,11 +147,16 @@ def draw_gamepad(p: QPainter, r: QRectF, colour: QColor) -> None:
 
 
 class PreviewCard(QWidget):
+    """The card, drawn full size. With `max_scale` below 1 it is a reduced
+    copy instead: drawn at up to that scale, shrinking further to fit a
+    narrower space, and as tall as its width then needs."""
     W = 380
     ART = 80
+    SMALLEST_SCALE = 0.6
 
-    def __init__(self, images: ImageCache, parent=None, show_member: bool = False):
+    def __init__(self, images: ImageCache, parent=None, show_member: bool = False, max_scale: float = 1.0):
         super().__init__(parent)
+        self.max_scale = max_scale
         self.images = images
         images.updated.connect(self.update)
         self.activity: dict | None = None
@@ -162,7 +167,7 @@ class PreviewCard(QWidget):
         self._large_rect = QRectF()
         self._small_rect = QRectF()
         self.setMouseTracking(True)
-        self.setMinimumWidth(self.W)
+        self.setMinimumWidth(round(self.W * self.SMALLEST_SCALE) if self._reduced else self.W)
         self._tick = QTimer(self)         # redraws the timers once a second, while visible
         self._tick.setInterval(1000)
         self._tick.timeout.connect(self.update)
@@ -181,7 +186,27 @@ class PreviewCard(QWidget):
             self._set_at = time.time()          # Discord counts "elapsed" from here w/o timestamps
         self.activity = activity
         self.updateGeometry()
+        self._fit_height()
         self.update()
+
+    @property
+    def _reduced(self) -> bool:
+        return self.max_scale < 1.0
+
+    def _scale(self) -> float:
+        """How much smaller than life the card is drawn (1.0 = full size)."""
+        return min(self.max_scale, self.width() / self.W) if self._reduced else 1.0
+
+    def _fit_height(self) -> None:
+        """A reduced card is exactly as tall as its width's scale makes it."""
+        if self._reduced:
+            height = round(self._height() * self._scale())
+            if self.minimumHeight() != height or self.maximumHeight() != height:
+                self.setFixedHeight(height)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit_height()
 
     def _pix(self, key_or_url: str) -> QPixmap | None:
         if not key_or_url:
@@ -193,10 +218,11 @@ class PreviewCard(QWidget):
         return None                      # unknown asset key: Discord shows nothing
 
     def sizeHint(self) -> QSize:
-        return QSize(self.W, self._height())
+        return QSize(round(self.W * self.max_scale), round(self._height() * self.max_scale))
 
     def minimumSizeHint(self) -> QSize:
-        return QSize(self.W, self._height())
+        scale = self.SMALLEST_SCALE if self._reduced else 1.0
+        return QSize(round(self.W * scale), round(self._height() * scale))
 
     def _height(self) -> int:
         member = 76 if self.show_member else 0
@@ -211,11 +237,14 @@ class PreviewCard(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform | QPainter.TextAntialiasing)
         activity = self.activity
+        scale = self._scale()
+        p.scale(scale, scale)               # everything below is in full-size units
+        width, height = self.width() / scale, self.height() / scale
         top = 0.0
         if self.show_member:
-            self._paint_member_row(p, QRectF(0, 0, self.width(), 64), activity)
+            self._paint_member_row(p, QRectF(0, 0, width, 64), activity)
             top = 76.0
-        card = QRectF(0, top, self.width(), self.height() - top)
+        card = QRectF(0, top, width, height - top)
         self._paint_card_background(p, card)
         if not activity:
             p.setPen(QColor(C["dc_sub"]))
@@ -412,7 +441,7 @@ class PreviewCard(QWidget):
     def mouseMoveEvent(self, event) -> None:
         a = self.activity or {}
         assets = a.get("assets") or {}
-        pos = QPointF(event.position())
+        pos = QPointF(event.position()) / self._scale()
         tip = ""
         if self._small_rect.contains(pos):
             tip = assets.get("small_text", "")

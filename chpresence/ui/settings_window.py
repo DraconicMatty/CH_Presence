@@ -185,25 +185,29 @@ class SettingsWindow(FramelessMixin, QWidget):
         return column
 
     def _brand(self) -> QWidget:
-        """The logo over the app's name. The window can be dragged by it."""
+        """The logo over the app's name, centred in a darker box. The window
+        can be dragged by it."""
         box = QWidget()
         box.setProperty("caption", True)
-        lay = QVBoxLayout(box)
-        lay.setContentsMargins(0, 18, 0, 0)
+        outer = QVBoxLayout(box)
+        outer.setContentsMargins(8, 12, 8, 4)           # as wide as the selected item below
+        panel = QFrame()
+        panel.setObjectName("BrandBox")
+        outer.addWidget(panel)
+        lay = QVBoxLayout(panel)
+        lay.setContentsMargins(8, 16, 8, 14)
         lay.setSpacing(0)
         logo = QLabel()
         logo.setPixmap(icons.app_pixmap(LOGO_SIZE * 4))
         logo.setScaledContents(True)
         logo.setFixedSize(LOGO_SIZE, LOGO_SIZE)
-        logo_row = QHBoxLayout()
-        logo_row.setContentsMargins(20, 0, 18, 0)       # in line with the text below it
-        logo_row.addWidget(logo)
-        logo_row.addStretch(1)
         name = QLabel(APP_NAME)
         name.setObjectName("Brand")
+        name.setAlignment(Qt.AlignHCenter)
         tagline = QLabel(APP_TAGLINE.replace(" for ", "\nfor "))
         tagline.setObjectName("BrandSub")
-        lay.addLayout(logo_row)
+        tagline.setAlignment(Qt.AlignHCenter)
+        lay.addWidget(logo, 0, Qt.AlignHCenter)
         lay.addWidget(name)
         lay.addWidget(tagline)
         return box

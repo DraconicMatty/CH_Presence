@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.7: everything below is implemented and tested on Windows against
+State at v0.1.8: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Test Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -36,7 +36,7 @@ hasn't been automated, so reports from real play are the true test.
     python tools/e2e.py         a fake Clone Hero + the mock Discord + the
                                 real Engine, with scripted file writes
     python tools/test_ui.py     drives the real window and tray with clicks
-                                and typing (tools/ui/part*.py, ~390 checks,
+                                and typing (tools/ui/part*.py, ~400 checks,
                                 ~5 min): every page, control and preset,
                                 Test Mode, reconnects. Screenshots of each
                                 step go to %CHP_UI_SHOTS% or a temp folder

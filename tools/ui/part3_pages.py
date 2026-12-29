@@ -7,7 +7,16 @@ import time
 
 from harness import Stage, check, click, eq, note, pump, section, shot, summary, type_into, wait
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication, QCheckBox, QFormLayout, QLabel, QPushButton, QRadioButton
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QFormLayout,
+    QFrame,
+    QLabel,
+    QPushButton,
+    QRadioButton,
+    QWidget,
+)
 
 from chpresence import REPO_URL, __version__, autostart, chdata, localart, presence, samples
 from chpresence.config import Config
@@ -383,6 +392,24 @@ try:
     dialog.close()
 
     # ------------------------------------------------------------------
+    section("sidebar header")
+    column = win.findChild(QWidget, "NavColumn")
+    panel = win.findChild(QFrame, "BrandBox")
+    middle = column.width() / 2
+
+    def off_centre(widget) -> float:
+        left = widget.mapTo(column, QPoint(0, 0)).x()
+        return abs(left + widget.width() / 2 - middle)
+
+    check(off_centre(panel) <= 1, "the box sits in the middle of the column", f"off by {off_centre(panel)}")
+    for label in panel.findChildren(QLabel):
+        what = label.text().replace("\n", " ") or "logo"
+        check(off_centre(label) <= 1, f"{what}: centred", f"off by {off_centre(label)}")
+        if label.text():
+            check(bool(label.alignment() & Qt.AlignHCenter), f"{what}: text centred in its label")
+            check(label.sizeHint().width() <= label.width(), f"{what}: fits the box")
+
+    # ------------------------------------------------------------------
     section("our own title bar")
     if CUSTOM_CHROME:
         w, h = win.width(), win.height()
@@ -392,7 +419,7 @@ try:
         for name, pos, want in (("left edge", QPoint(1, h // 2), 10), ("right edge", QPoint(w - 2, h // 2), 11),
                                 ("top edge", QPoint(w // 2, 1), 12), ("bottom edge", QPoint(w // 2, h - 2), 15),
                                 ("top-left corner", QPoint(1, 1), 13), ("bottom-right corner", QPoint(w - 2, h - 2), 17),
-                                ("top strip", QPoint(w // 2, 14), HT_CAPTION), ("logo", QPoint(48, 48), HT_CAPTION),
+                                ("top strip", QPoint(w // 2, 14), HT_CAPTION), ("logo", QPoint(100, 60), HT_CAPTION),
                                 ("navigation", QPoint(60, 240), HT_CLIENT), ("page", QPoint(500, 300), HT_CLIENT)):
             eq(win.hit_test(pos), want, f"{name}: what Windows is told it is")
         buttons = {b.kind: b for b in win.findChildren(WindowButton) if b.window() is win}   # not the dialog's

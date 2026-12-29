@@ -975,7 +975,9 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addWidget(section("Privacy"))
         lay.addWidget(hint("Clone Hero's files are only read; settings.ini changes only when you click a "
                            "button. Album art lookups send the artist, song title and album to "
-                           "MusicBrainz, and Discord loads the cover from the Cover Art Archive."))
+                           "MusicBrainz. Discord and this window's previews load covers from the Cover Art "
+                           "Archive and icons from Clone Hero's server. There are no analytics and no "
+                           "update checks."))
 
         lay.addWidget(section("Trademarks"))
         lay.addWidget(hint("Not affiliated with or endorsed by Clone Hero, Discord, MusicBrainz or the Cover "

@@ -416,17 +416,17 @@ class Engine(QObject):
             self._index_loading = ""
             if payload is not None:
                 self.index = payload
-                log.info("songcache: %d songs from %s", payload.count, key)
+                log.info("songcache: %d songs from %s", payload.count, logfile.short(key))
                 self._cur_sig = None             # re-enrich the current song
             else:
-                log.warning("couldn't read songcache %s", key)
+                log.warning("couldn't read songcache %s", logfile.short(key))
         elif kind == "scores":
             self._scores_loading = ""
             if payload is not None:
                 scores, m = payload
                 self.book = scoredata.ScoreBook(scores, self.cfg.get("instrument_ids", {}))
                 self.scores_path, self._scores_mtime = key, m
-                log.info("scoredata: %d songs from %s", len(scores), key)
+                log.info("scoredata: %d songs from %s", len(scores), logfile.short(key))
                 self._learn()
         self.poll(force=False)
         self.changed.emit()

@@ -255,7 +255,7 @@ def activity_song_card():
     eq(act["assets"]["large_image"], "https://img/x.jpg")
     eq(act["assets"]["large_text"], "Neural Noise (2021)")
     eq(act["assets"]["small_image"], "prodrums")
-    eq(act["assets"]["small_text"], "Pro Drums · Expert · 2x Kick · Best 97%")
+    eq(act["assets"]["small_text"], "Played 3 times. (Best result: 97% · ★★★★★★ · 400,000)")
     assert "buttons" not in act
     eq(presence.build_activity(cfg(), st, ex, now=2462.0)["state"], "Expert · Pro Drums · 2x Kick",
        "default part source: whatever was played last")
@@ -287,7 +287,7 @@ def activity_results_and_new_best():
     eq(act["details"], "Song – Band")
     eq(act["state"], "Result: 96.4% (Expert · Pro Drums · 2x Kick)", "results use the REAL part")
     assert "timestamps" not in act
-    eq(act["assets"]["small_text"], "96.4% · ★★★★★")
+    eq(act["assets"]["small_text"], "Full stats: 96.4% · ★★★★★ · 423,240")
     c = cfg()
     c["results"] = dict(c["results"], state="[{accuracy}][ · {stars}][ · {fc}][ · {new_best}]",
                         small_text="[{instrument} · {difficulty}][ · {score} pts]")
@@ -403,7 +403,7 @@ def test_mode_timeline():
     eq(act["details"], "Revenge – Adrenalized")
     eq(act["state"], "Hard · Drums · 2x Kick", "part comes from the primed previous result")
     eq(act["timestamps"]["end"] - act["timestamps"]["start"], 30_000)
-    eq(act["assets"]["small_text"], "Drums · Hard · 2x Kick · Best 94%")
+    eq(act["assets"]["small_text"], "Played 11 times. (Best result: 94% · ★★★★★ · 101,772)")
     eq(run.label(t_song), "Playing Revenge — 0:10 / 0:30")
 
     t_res = run.song_end + 2
@@ -411,7 +411,7 @@ def test_mode_timeline():
     eq(run.tracker.s.phase, "results")
     act = presence.build_activity(c, run.tracker.s, run.extras(), t_res)
     eq(act["state"], "Result: 100% (Hard · Drums · 2x Kick)")
-    eq(act["assets"]["small_text"], "100% · ★★★★★★★")
+    eq(act["assets"]["small_text"], "Full stats: 100% · ★★★★★★★ · 110,622")
     assert not run.finished(t_res)
 
     assert run.finished(run.end + 0.1)
@@ -829,6 +829,49 @@ def config_v8_defaults():
         eq((c.get("buttons")[1], c.get("menu.large_text")), (mine, "Clone Hero"))
     finally:
         shutil.rmtree(d)
+
+
+@test
+def config_v9_hovers():
+    from chpresence import presets
+    from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
+    eq((DEFAULTS["song"]["small_text"], DEFAULTS["results"]["small_text"]), (presets.SONG_HOVER, presets.RESULTS_HOVER))
+    eq(presets.index_of("song.small_text", presets.SONG_HOVER), 0, "the first choice in its dropdown")
+    eq(presets.index_of("results.small_text", presets.RESULTS_HOVER), 0, "and so is the results one")
+    r = templates.render
+    best = {"plays": "12", "best_accuracy": "93%", "best_stars": "★★★★★", "best_score": "388,120"}
+    eq(r(presets.SONG_HOVER, best), "Played 12 times. (Best result: 93% · ★★★★★ · 388,120)")
+    eq(r(presets.SONG_HOVER, dict(best, plays="1")), "Played 1 time. (Best result: 93% · ★★★★★ · 388,120)")
+    eq(r(presets.SONG_HOVER, dict.fromkeys(best, "")), "", "a first play shows nothing, not an empty sentence")
+    eq(r(presets.RESULTS_HOVER, {"accuracy": "96.4%", "stars": "★★★★★", "score": "423,240"}),
+       "Full stats: 96.4% · ★★★★★ · 423,240")
+    d = tempfile.mkdtemp()
+    try:
+        cases = (("old defaults", "[{instrument}][ · {difficulty}][ · {modifiers}][ · Best {best_accuracy}]",
+                  "[{accuracy}][ · {stars}]", presets.SONG_HOVER, presets.RESULTS_HOVER),
+                 ("typed without brackets",
+                  "Played {plays} times. (Best result: {best_accuracy} · {best_stars} · {best_score})",
+                  "Full stats: {accuracy} · {stars} · {score}", presets.SONG_HOVER, presets.RESULTS_HOVER),
+                 ("other choices", "[{instrument}]", "[{score} pts]", "[{instrument}]", "[{score} pts]"))
+        for name, song, results, want_song, want_results in cases:
+            p = os.path.join(d, f"{name}.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump({"settings_version": 8, "song": {"small_text": song}, "results": {"small_text": results}}, f)
+            c = Config(p)
+            eq((c.get("song.small_text"), c.get("results.small_text")), (want_song, want_results), name)
+            eq(c.get("settings_version"), SETTINGS_VERSION)
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def log_paths_hide_the_home_folder():
+    from chpresence import logfile
+    home = os.path.expanduser("~")
+    eq(logfile.short(os.path.join(home, "AppData", "songcache.bin")), os.path.join("~", "AppData", "songcache.bin"))
+    elsewhere = os.path.join(os.path.dirname(home), "Shared", "songcache.bin")
+    eq(logfile.short(elsewhere), elsewhere, "paths outside the home folder are left alone")
+    eq(logfile.short(home + "2" + os.sep + "x"), home + "2" + os.sep + "x", "a folder that only starts like home")
 
 
 @test

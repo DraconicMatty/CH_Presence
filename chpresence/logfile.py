@@ -20,6 +20,15 @@ def path() -> str:
     return os.path.join(state_dir(), f"{APP_ID}.log")
 
 
+def short(file_path: str) -> str:
+    """A path for the log, with the home folder written as "~": logs get
+    pasted into bug reports, and the home folder is named after its user."""
+    home = os.path.expanduser("~")
+    if home and os.path.normcase(file_path).startswith(os.path.normcase(home) + os.sep):
+        return "~" + file_path[len(home):]
+    return file_path
+
+
 def enable(on: bool) -> None:
     """Start or stop writing the log file. Calling it again with the same
     answer changes nothing."""

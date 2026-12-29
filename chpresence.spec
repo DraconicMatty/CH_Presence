@@ -7,9 +7,12 @@ from PyInstaller.utils.hooks import collect_submodules
 hiddenimports = []
 hiddenimports += collect_submodules('chpresence')
 
-# Qt modules the app doesn't use.
+# Qt modules the app doesn't use. Also pywin32: when it happens to be installed,
+# PyInstaller pulls it in for logging's Windows event log handler, which the
+# app never uses, and it would be one more license to ship.
 excludes = [
     'tkinter', 'unittest', 'pydoc_data',
+    'win32evtlog', 'win32evtlogutil', 'win32api', 'win32con', 'winerror', 'pywintypes', 'pythoncom', 'win32com',
     'PySide6.QtQml', 'PySide6.QtQuick', 'PySide6.QtQuickWidgets', 'PySide6.QtWebEngineCore',
     'PySide6.QtWebEngineWidgets', 'PySide6.QtWebChannel', 'PySide6.QtMultimedia',
     'PySide6.QtMultimediaWidgets', 'PySide6.QtCharts', 'PySide6.QtDataVisualization',
@@ -39,7 +42,8 @@ a = Analysis(
 # the software OpenGL renderer, Qt Quick / QML, PDF, the on-screen keyboard,
 # and Qt's own translations (the app is English only).
 UNUSED = ('opengl32sw.dll', 'qt6quick', 'qt6qml', 'qt6pdf', 'qt6virtualkeyboard',
-          'qtvirtualkeyboardplugin', 'imageformats/qpdf', '/translations/')
+          'qtvirtualkeyboardplugin', 'imageformats/qpdf', '/translations/',
+          'pywin32_system32/', 'win32/win32')
 
 
 def wanted(entry):

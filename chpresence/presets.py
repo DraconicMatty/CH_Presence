@@ -17,6 +17,10 @@ PART = "[{difficulty} · {instrument} · {modifiers}]"        # Expert · Pro Dr
 # Last Played: Stigma · 96.4% (Expert · Pro Drums · 2x Kick). The part is its
 # own group, so hiding the part doesn't take the whole line with it.
 LAST_PLAYED = "[Last Played: {last_song} · {last_accuracy}[ ({difficulty} · {instrument} · {modifiers})]]"
+# Played 12 times. (Best result: 93% · ★★★★★ · 388,120). Each half hides on its
+# own, so a first play shows nothing instead of an empty sentence.
+SONG_HOVER = "[Played {plays} times.][ (Best result: {best_accuracy} · {best_stars} · {best_score})]"
+RESULTS_HOVER = "[Full stats: {accuracy} · {stars} · {score}]"      # Full stats: 96.4% · ★★★★★ · 423,240
 
 # (setting key) -> [(label, template)], exactly nine each.
 PRESETS: dict[str, list[tuple[str, str]]] = {
@@ -55,6 +59,7 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Previous Best", "[Best {best_accuracy}][ · {best_stars}]"),
     ],
     "song.small_text": [
+        ("Times Played (Best Result: Accuracy · Stars · Score)", SONG_HOVER),
         ("Instrument · Difficulty · Modifiers · Best",
          "[{instrument}][ · {difficulty}][ · {modifiers}][ · Best {best_accuracy}]"),
         ("Instrument · Difficulty", "[{instrument}][ · {difficulty}]"),
@@ -62,7 +67,6 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Instrument", "[{instrument}]"),
         ("Modifiers", "[{modifiers}]"),
         ("Previous Best", "[Best {best_accuracy}][ · {best_score} pts]"),
-        ("Instrument · Speed", "[{instrument}][ · {speed}]"),
         ("Profile Name", "[{profile}]"),
         ("Source Game or Pack", "[{source}]"),
     ],
@@ -91,6 +95,7 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Accuracy · Best Streak", "[{accuracy}][ · {streak} Streak]"),
     ],
     "results.small_text": [
+        ("Full Stats: Accuracy · Stars · Score", RESULTS_HOVER),
         ("Accuracy · Stars", "[{accuracy}][ · {stars}]"),
         ("Instrument · Difficulty · Score", "[{instrument} · {difficulty}][ · {score} pts]"),
         ("Instrument · Difficulty", "[{instrument}][ · {difficulty}]"),
@@ -98,7 +103,6 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
         ("Notes Hit", "[{notes} Notes]"),
         ("Best Streak", "[Best Streak {streak}]"),
         ("Modifiers", "[{modifiers}]"),
-        ("Game Mode", "[{mode}]"),
         ("New Best (+Margin)", "[{new_best}][ {best_delta}]"),
     ],
     # ------------------------------------------------------------ browsing

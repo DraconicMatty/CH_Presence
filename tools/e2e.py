@@ -86,7 +86,7 @@ def main() -> int:
         log("results", json.dumps(a, ensure_ascii=False))
         assert "timestamps" not in a
         assert a["state"] == "Result: 95% (Expert · Pro Drums · 2x Kick)", a["state"]
-        assert a["assets"]["small_text"] == "95% · ★★★★★", a["assets"]
+        assert a["assets"]["small_text"] == "Full stats: 95% · ★★★★★ · 123,456", a["assets"]
 
         game.leave_song()
         a = wait_activity(mock, lambda a: a and a.get("details") == "Choosing Song (1 Play This Session)",

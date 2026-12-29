@@ -228,7 +228,7 @@ try:
     eq(a.get("state"), "Result: 96.2% (Expert · Pro Drums · 2x Kick)", "results line")
     check("timestamps" not in a, "results freeze the clock")
     eq(a["assets"].get("small_image"), "prodrums", "instrument badge key")
-    eq(a["assets"].get("small_text"), "96.2% · ★★★★★★", "small image hover")
+    eq(a["assets"].get("small_text"), "Full stats: 96.2% · ★★★★★★ · 436,120", "small image hover")
     pump(0.6)
     eq(win.row_now.detail.text(), "Results for Saurian King.", "status: results")
     eq(tray.act_now.text(), "Results: Saurian King", "tray: results")
@@ -246,7 +246,7 @@ try:
     check(ok, "replay", str(st.last_activity()))
     a = st.last_activity()
     eq(a.get("state"), "Expert · Pro Drums · 2x Kick", "part remembered from the last result")
-    eq(a["assets"].get("small_text"), "Pro Drums · Expert · 2x Kick · Best 93%", "small hover has the saved best")
+    eq(a["assets"].get("small_text"), "Played 7 times. (Best result: 93% · ★★★★★★ · 412,880)", "small hover has the saved best")
     shot(win, "12_replay_status")
 
     # ------------------------------------------------------------------

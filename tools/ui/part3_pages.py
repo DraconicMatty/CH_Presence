@@ -131,7 +131,7 @@ try:
     check(ok, "then a 100% result", str(st.last_activity()))
     a = st.last_activity()
     eq(a.get("state"), "Result: 100% (Expert · Pro Drums · 2x Kick)", "result line")
-    eq(a["assets"].get("small_text"), "100% · ★★★★★★★", "seven stars")
+    eq(a["assets"].get("small_text"), "Full stats: 100% · ★★★★★★★ · 110,622", "seven stars")
     pump(0.6)
     shot(win, "43_test_results")
     ok = st.sent(lambda a: a and a.get("details") == "Choosing Song", 15)
@@ -394,7 +394,8 @@ try:
     check("made with AI coding assistance" in texts, "AI disclosure shown")
     check("musicbrainz.org" in texts and "coverartarchive.org" in texts and "CC0" in texts,
           "MusicBrainz and the Cover Art Archive are credited, with links")
-    check("to MusicBrainz, and Discord loads the cover from the Cover Art Archive" in texts, "privacy names both services")
+    check("to MusicBrainz. Discord and this window's previews load covers from the Cover Art Archive and icons from "
+          "Clone Hero's server. There are no analytics and no update checks." in texts, "privacy names every service")
     check("Clone Hero, Discord, MusicBrainz or the Cover Art Archive" in texts, "so does the trademark line")
     shot(win, "48_about")
     dialog = LicensesDialog(win)

@@ -4,7 +4,7 @@
 
 Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
 
-[![Version](https://img.shields.io/badge/version-v0.1.12-success)](#)
+[![Version](https://img.shields.io/badge/version-v0.1.13-success)](#)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
 [![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
@@ -134,6 +134,9 @@ experimental option on the Discord page shows covers from your song folders.
 - Clone Hero's files are only read. `settings.ini` changes only when you click
   a button, and the original is backed up.
 - Album art lookups send the artist, song title and album to MusicBrainz.
+- Discord and the app's previews load covers from the Cover Art Archive and
+  icons from Clone Hero's server.
+- There are no analytics and no update checks.
 - A log file is written next to the settings. Turn it off on the **General**
   page.
 - Settings are stored in `CHPresence_settings.json`, next to the app when that

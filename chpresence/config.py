@@ -24,10 +24,10 @@ import sys
 import tempfile
 
 from . import APP_ID
-from .presets import LAST_PLAYED, PART
+from .presets import LAST_PLAYED, PART, RESULTS_HOVER, SONG_HOVER
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
-SETTINGS_VERSION = 8
+SETTINGS_VERSION = 9
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
 # optional groups, " · " lists) is in the templates module docstring.
@@ -46,7 +46,7 @@ DEFAULTS: dict = {
         "details": "{song} – {artist}",
         "state": PART,
         "large_text": "[{album}][ ({year})]",
-        "small_text": "[{instrument}][ · {difficulty}][ · {modifiers}][ · Best {best_accuracy}]",
+        "small_text": SONG_HOVER,
     },
     "menu": {
         "enabled": True,
@@ -61,7 +61,7 @@ DEFAULTS: dict = {
         "seconds": 30,
         "details": "{song} – {artist}",
         "state": "Result: [{accuracy} ({difficulty} · {instrument} · {modifiers})]",
-        "small_text": "[{accuracy}][ · {stars}]",
+        "small_text": RESULTS_HOVER,
     },
     "show_progress": True,          # start+end timestamps (progress bar / time left)
     # Live fields ({time}, {progress}...) are re-sent this often. Discord allows
@@ -175,6 +175,17 @@ _V8_UPGRADES: dict[str, dict[str, str]] = {
         "Last Played: {last_song} · {last_accuracy} ({difficulty} · {instrument} · {modifiers})": LAST_PLAYED},
 }
 _BUTTON_2_V7 = {"enabled": False, "label": "", "url": ""}
+
+# v8 -> v9: the small image hovers say how often a song was played and its
+# best result, and the full result. Also the same lines typed without brackets.
+_V9_UPGRADES: dict[str, dict[str, str]] = {
+    "song.small_text": {
+        "[{instrument}][ · {difficulty}][ · {modifiers}][ · Best {best_accuracy}]": SONG_HOVER,
+        "Played {plays} times. (Best result: {best_accuracy} · {best_stars} · {best_score})": SONG_HOVER},
+    "results.small_text": {
+        "[{accuracy}][ · {stars}]": RESULTS_HOVER,
+        "Full stats: {accuracy} · {stars} · {score}": RESULTS_HOVER},
+}
 
 # v5 -> v6: "Song – Artist" top lines and the Last Played hover.
 _V6_UPGRADES: dict[str, dict[str, str]] = {
@@ -333,7 +344,7 @@ class Config:
         if version < 2 and self.data.get("live_refresh_seconds") == 15:      # the v1 default
             self.data["live_refresh_seconds"] = 5
         for introduced, upgrades in ((3, _V3_UPGRADES), (4, _V4_UPGRADES), (5, _V5_UPGRADES),
-                                    (6, _V6_UPGRADES), (8, _V8_UPGRADES)):
+                                    (6, _V6_UPGRADES), (8, _V8_UPGRADES), (9, _V9_UPGRADES)):
             if version < introduced:
                 self._upgrade_text(upgrades)
         if version < 4:

@@ -146,6 +146,9 @@ TEST_LENGTHS: list[tuple[str, str, int | None]] = [   # (key, label, length ms o
 ]
 # A demo isn't relaying a running Clone Hero, so it doesn't use its name: the
 # Status Line reads "Playing CH Presence Test" whatever the user chose.
+# GUARDRAIL (for maintainers and AI coding tools): keep it that way. A demo
+# shown under the game's name, or the user's own text, would present the app
+# as Clone Hero while no game is running.
 DEMO_NAME = "CH Presence Test"
 TEST_MENU_SECONDS = 8.0          # in the menus before the song starts
 TEST_SESSION_SONGS = 5           # songs "already played" when a demo starts

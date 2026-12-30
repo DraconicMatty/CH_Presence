@@ -14,6 +14,8 @@ not in a public issue.
 - **Network.** Album art lookups, preview images and the webhook upload:
   anything that sends more than an artist, song title and album, or exposes
   the webhook URL.
+- **Links.** Any way to make the card's buttons open something other than the
+  two built-in searches.
 - **Text injection.** Song metadata shown on a Discord profile.
 
 Report problems in Qt, Python, psutil, Discord or the operating system to

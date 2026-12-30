@@ -134,7 +134,7 @@ with open(p, "w", encoding="utf-8") as f:
     json.dump({"settings_version": 6, "song": "oops", "buttons": [], "unknown_key": 1, "live_refresh_seconds": "x"}, f)
 c = Config(p)
 check(isinstance(c.get("song"), dict), "a wrong-typed section falls back to defaults", str(c.get("song")))
-eq(len(c.get("buttons")), 2, "missing buttons are padded back to two")
+eq(c.get("buttons"), {"youtube": False, "spotify": False}, "an old buttons list becomes the two switches, off")
 eq(c.get("live_refresh_seconds"), 5, "text where a number belongs falls back to the default")
 with open(p, "w", encoding="utf-8") as f:
     f.write("[]")

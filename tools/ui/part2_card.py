@@ -359,39 +359,33 @@ try:
     hints = [w.text() for w in win.findChildren(QLabel) if w.text().startswith("Adds buttons under your card.")]
     check(hints and "Only visible to other users viewing your card and not yourself.</span>" in hints[0]
           and C["bad"] in hints[0], "the Buttons hint, its second sentence in red", str(hints))
-    b1 = box(win, "Button 1")
-    b2 = box(win, "Button 2")
+    b1 = box(win, "Show \u201cFind on YouTube\u201d Button")
+    b2 = box(win, "Show \u201cFind on Spotify\u201d Button")
+    texts = [w.text() for w in win.findChildren(QLabel)]
+    check("Opens a YouTube search for the shown song name and artist." in texts
+          and "Opens a Spotify search for the shown song name and artist." in texts, "each switch says what its button opens")
+    check(not [e for e in win.findChildren(QLineEdit) if e.placeholderText() in ("Label", "https://…")],
+          "there is nowhere to type a button's label or address")
+    check(not b1.isChecked() and not b2.isChecked(), "both are off to begin with")
     h0 = win.cards["song"].sizeHint().height()
     b1.setChecked(True)
     pump(0.15)
-    buttons = act(win, "song").get("buttons")
-    eq(buttons, [{"label": "Find on YouTube", "url": "https://www.youtube.com/results?search_query=Shadow%20of%20Intent+Saurian%20King"}],
-       "button 1 with its default label and link")
+    youtube = {"label": "Find on YouTube",
+               "url": "https://www.youtube.com/results?search_query=Shadow%20of%20Intent+Saurian%20King"}
+    eq(act(win, "song").get("buttons"), [youtube], "the YouTube button, with its fixed label and search")
+    eq(cfg.get("buttons"), {"youtube": True, "spotify": False}, "the settings hold only the switches")
     check(win.cards["song"].sizeHint().height() == h0 + 40, "preview card grows for the button")
     check("buttons" not in act(win, "menu"), "no buttons in the menus")
     check(act(win, "results").get("buttons"), "buttons on results too")
-    edits = [e for e in win.findChildren(QLineEdit) if e.placeholderText() in ("Label", "https://…")]
-    label2, url2 = edits[2], edits[3]
-    eq(label2.maxLength(), 32, "label limited to Discord's 32 characters")
     b2.setChecked(True)
     pump(0.1)
-    eq(act(win, "song")["buttons"][1],
-       {"label": "Find on Spotify", "url": "https://open.spotify.com/search/Shadow%20of%20Intent%20Saurian%20King"},
-       "button 2 with its default label and link")
-    type_into(label2, "")
-    eq(len(act(win, "song").get("buttons")), 1, "button 2 without a label isn't sent")
-    type_into(label2, "Chart by {charter}")
-    type_into(url2, "example.com/{song}")
-    eq(len(act(win, "song").get("buttons")), 1, "button 2 without https:// isn't sent")
-    type_into(url2, "https://example.com/?q={song} {artist}")
-    eq(act(win, "song")["buttons"][1],
-       {"label": "Chart by Clone Hero Charting Te…", "url": "https://example.com/?q=Saurian%20King%20Shadow%20of%20Intent"},
-       "button 2: fields filled in, label cut to 32 characters, typed space encoded")
+    eq(act(win, "song")["buttons"],
+       [youtube, {"label": "Find on Spotify", "url": "https://open.spotify.com/search/Shadow%20of%20Intent%20Saurian%20King"}],
+       "both buttons, YouTube first")
     shot(win, "31_buttons")
     b1.setChecked(False)
     b2.setChecked(False)
-    type_into(label2, "")
-    type_into(url2, "")
+    check("buttons" not in act(win, "song"), "switched off again: no buttons")
 
     # ------------------------------------------------------------------
     section("preview pane")
@@ -414,7 +408,7 @@ try:
         saved = json.load(f)
     from chpresence.config import DEFAULTS
     diffs = {k: (saved.get(k), v) for k, v in DEFAULTS.items()
-             if saved.get(k) != v and k not in ("discord_client_id", "last_ch_exe", "custom_image_url", "buttons")}
+             if saved.get(k) != v and k not in ("discord_client_id", "last_ch_exe", "custom_image_url")}
     check(not diffs, "every control was put back to its default and saved", str(diffs))
     eq(saved.get("custom_image_url"), "not a url", "custom URL kept as typed")
 finally:

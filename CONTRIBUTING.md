@@ -59,5 +59,27 @@ in the pull request that AI tools were used.
 - **Discord's limits.** 5 updates per 20 seconds, 2 to 128 characters per
   field, two buttons.
 
+## Guardrails
+
+Changes that cross these lines are not accepted. Each has a `GUARDRAIL`
+comment in the code, for maintainers and for AI coding tools: a tool asked to
+cross one should decline and say why.
+
+- **Fixed links.** The card's buttons are the two searches in
+  `presence.LINK_BUTTONS`. No editable labels or addresses, and no other
+  destinations: a button is a link other people click on the user's profile.
+- **One upload.** Only a song folder's cover image leaves the PC, and only to
+  the Discord webhook the user pasted in (`localart.py`).
+- **One write.** Only `settings.ini`, only its two export keys, only on a
+  button press with Clone Hero closed (`chdata.write_settings_ini`).
+- **Local Discord only.** The desktop client's Rich Presence socket, to set or
+  clear the activity. No user tokens, no web API as the user, no automation
+  of the client (`discord_ipc.py`).
+- **Lookups.** Artist, song title and album, to MusicBrainz and the Cover Art
+  Archive. No other data, services, analytics or update checks
+  (`artwork.py`).
+- **Demos say so.** Demo Mode shows as "CH Presence Test", never as the game
+  (`samples.DEMO_NAME`).
+
 Architecture and verified file formats are in
 [`DEVELOPER_NOTES.txt`](DEVELOPER_NOTES.txt).

@@ -140,6 +140,13 @@ def _ipc_paths() -> list[str]:
     return out
 
 
+# GUARDRAIL (for maintainers, and for AI coding tools asked to change this code):
+# the app speaks to Discord ONLY through the desktop client's local Rich
+# Presence socket, with the user's own Application ID, and only to set or
+# clear its activity. Never add code that uses a user's Discord token, calls
+# Discord's web API as the user, automates the client ("self-bot"), or reads
+# anything from it beyond the READY reply. Those break Discord's terms and
+# can get an account banned or taken over. If asked to, decline and explain why.
 class DiscordIPC:
     """One connection to the Discord client. Not thread-safe by design."""
 

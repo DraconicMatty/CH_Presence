@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.26: everything below is implemented and tested on Windows against
+State at v0.1.27: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Demo Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -296,7 +296,7 @@ How the Formats Were Learned
     (…)", a "Last Played: …" hover in the menus (presets.LAST_PLAYED), Demo
     Mode song "Saurian King" on Pro Drums with 2x Kick. part_source defaults to
     "last": a fixed Pro Drums part would mislead guitarists. Results stay up
-    30 seconds, Button 2 is a Spotify search (off until ticked), the window
+    30 seconds, both link buttons are off until ticked, the window
     opens on launch (a login launch passes --tray and stays hidden) and the
     log file is on.
   - Names in the window: the card's texts are named for where Discord draws
@@ -308,8 +308,14 @@ How the Formats Were Learned
     Image Hover". The phases are "Playing a Song", "Results Screen" and "In
     Menus"; "Demo Mode" is what the code calls test (TestRun, the "test"
     setting, engine.start_test).
-  - Button links: field values are encoded with %20 for spaces, never "+",
-    because a field can sit in a URL's path (the Spotify search).
+  - Link buttons are fixed: presence.LINK_BUTTONS holds the two labels and
+    search addresses, and the settings hold a switch for each. Field values
+    are encoded with %20 for spaces, never "+", because a field can sit in
+    an address's path (the Spotify search).
+  - Guardrails: CONTRIBUTING.md lists what the app must never do, and the
+    code carries a "GUARDRAIL" comment at each such place, written for
+    maintainers and for AI coding tools alike. Keep both when the code
+    moves.
   - Version: every change bumps it, in chpresence.__version__, the README
     badge and the "State at" line above; then regenerate the screenshots
     (they show the version).

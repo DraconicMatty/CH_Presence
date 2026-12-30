@@ -386,9 +386,7 @@ def activity_menu_and_closed_and_paused():
 
 @test
 def activity_limits_and_buttons():
-    c = cfg(buttons=[{"enabled": True, "label": "Find on YouTube",
-                      "url": "https://www.youtube.com/results?search_query={artist}+{song}"},
-                     {"enabled": True, "label": "bad", "url": "notaurl"}])
+    c = cfg(buttons={"youtube": True, "spotify": False})
     c["song"] = dict(c["song"], state="{artist}")
     st = presence.TrackerState(phase="song", proc=CHProcess(1, "", 0.0),
                                song=SongInfo(song="X" * 300, artist="Q"), song_started=1.0)
@@ -396,8 +394,35 @@ def activity_limits_and_buttons():
     eq(len(act["details"]), 128)
     assert act["details"].endswith("…")
     eq(act["state"], "Q\u200b", "1-char state padded to Discord's 2-char minimum")
-    eq(len(act["buttons"]), 1)
-    assert act["buttons"][0]["url"].endswith("search_query=Q+" + "X" * 300)
+    eq(act["buttons"], [{"label": "Find on YouTube",
+                         "url": "https://www.youtube.com/results?search_query=Q+" + "X" * 300}])
+
+
+@test
+def link_buttons_are_fixed():
+    st = presence.TrackerState(phase="song", proc=CHProcess(1, "", 0.0),
+                               song=SongInfo(song="Saurian King", artist="Shadow of Intent"), song_started=1.0)
+    youtube = {"label": "Find on YouTube",
+               "url": "https://www.youtube.com/results?search_query=Shadow%20of%20Intent+Saurian%20King"}
+    spotify = {"label": "Find on Spotify", "url": "https://open.spotify.com/search/Shadow%20of%20Intent%20Saurian%20King"}
+    eq(presence.build_activity(cfg(buttons={"youtube": True, "spotify": True}), st, now=2.0)["buttons"],
+       [youtube, spotify])
+    assert "buttons" not in presence.build_activity(cfg(), st, now=2.0), "both are off by default"
+    # Nothing in the settings can change where a button goes or what it says.
+    for crafted in ({"youtube": True, "label": "Free Nitro", "url": "https://evil.example", "evil": True},
+                    {"youtube": True, "spotify": "yes", "other": {"label": "x", "url": "https://evil.example"}}):
+        eq(presence.build_activity(cfg(buttons=crafted), st, now=2.0)["buttons"], [youtube], str(crafted))
+    for crafted in ([{"enabled": True, "label": "Free Nitro", "url": "https://evil.example"}], "youtube", None, 1):
+        assert "buttons" not in presence.build_activity(cfg(buttons=crafted), st, now=2.0), str(crafted)
+    # A song name can't break out of the address: it is encoded.
+    odd = presence.TrackerState(phase="song", proc=CHProcess(1, "", 0.0), song_started=1.0,
+                                song=SongInfo(song="a&b=c#d/e?f", artist="x y"))
+    eq(presence.build_activity(cfg(buttons={"spotify": True}), odd, now=2.0)["buttons"][0]["url"],
+       "https://open.spotify.com/search/x%20y%20a%26b%3Dc%23d%2Fe%3Ff")
+    eq([(key, label) for key, label, _address in presence.LINK_BUTTONS],
+       [("youtube", "Find on YouTube"), ("spotify", "Find on Spotify")])
+    assert all(address.startswith(("https://www.youtube.com/", "https://open.spotify.com/"))
+               for _key, _label, address in presence.LINK_BUTTONS)
 
 
 @test
@@ -779,8 +804,8 @@ def config_survives_wrong_types():
         eq(c.get("show_progress"), False, "right-typed values still load")
         eq(c.get("results.seconds"), 12, "a decimal where a whole number belongs is rounded down")
         eq(c.get("someday"), {"new": True}, "unknown keys are kept")
-        eq([b.get("label") for b in c.get("buttons")], ["Find on YouTube", "A"],
-           "a junk button row gets its default; a good one is kept")
+        eq(c.get("buttons"), {"youtube": False, "spotify": False},
+           "button rows from an old file that weren't the two searches are dropped")
         st = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0))
         assert presence.build_activity(c.data, st, now=2000.0), "and the card still builds"
         # JSON allows NaN and Infinity; an ID pasted without quotes is a number
@@ -884,11 +909,9 @@ def config_v7_test_songs():
 def config_v8_defaults():
     from chpresence import presets
     from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
-    spotify = {"enabled": False, "label": "Find on Spotify", "url": "https://open.spotify.com/search/{artist}%20{song}"}
-    eq(DEFAULTS["buttons"][1], spotify)
+    spotify = {"enabled": True, "label": "Find on Spotify", "url": "https://open.spotify.com/search/{artist}%20{song}"}
+    eq(DEFAULTS["buttons"], {"youtube": False, "spotify": False})
     eq((DEFAULTS["results"]["seconds"], DEFAULTS["start_hidden"], DEFAULTS["log_file"]), (30, False, True))
-    eq(templates.render(spotify["url"], {"artist": "Shadow of Intent", "song": "Saurian King"}, url=True),
-       "https://open.spotify.com/search/Shadow%20of%20Intent%20Saurian%20King", "a search Spotify can read")
     youtube = {"enabled": True, "label": "Find on YouTube", "url": "https://www.youtube.com/results?search_query={artist}+{song}"}
     d = tempfile.mkdtemp()
     try:
@@ -901,7 +924,8 @@ def config_v8_defaults():
         c = Config(p)
         eq(c.get("results.seconds"), 30, "results at the old default follow the new one")
         eq(c.get("start_hidden"), False, "so does opening the window on launch")
-        eq(c.get("buttons"), [youtube, spotify], "an untouched Button 2 gets the Spotify search; Button 1 stays")
+        eq(c.get("buttons"), {"youtube": True, "spotify": False},
+           "v12: a button that was on and still a search stays on; the empty row is off")
         eq(c.get("menu.large_text"), presets.LAST_PLAYED, "the hand-written Last Played line becomes the preset")
         eq(presets.index_of("menu.large_text", c.get("menu.large_text")), 0, "so the dropdown shows it")
         eq((c.get("log_file"), c.get("settings_version")), (True, SETTINGS_VERSION))
@@ -913,7 +937,17 @@ def config_v8_defaults():
                        "buttons": [youtube, mine], "menu": {"large_text": "Clone Hero"}}, f)
         c = Config(p)
         eq((c.get("results.seconds"), c.get("start_hidden"), c.get("log_file")), (45, False, False), "choices stay")
-        eq((c.get("buttons")[1], c.get("menu.large_text")), (mine, "Clone Hero"))
+        eq((c.get("buttons"), c.get("menu.large_text")), ({"youtube": True, "spotify": False}, "Clone Hero"),
+           "v12: a button with an address of its own is dropped")
+        p = os.path.join(d, "both.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 11, "buttons": [dict(youtube, label="Renamed"), spotify]}, f)
+        eq(Config(p).get("buttons"), {"youtube": True, "spotify": True}, "v12: both searches on carry over")
+        p = os.path.join(d, "new.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 12, "buttons": {"youtube": "yes", "spotify": True, "url": "https://x"}}, f)
+        c = Config(p)
+        eq((c.get("buttons.youtube"), c.get("buttons.spotify")), (False, True), "a switch that isn't true/false is off")
     finally:
         shutil.rmtree(d)
 
@@ -1292,8 +1326,8 @@ def settings_outside_their_choices_fall_back():
         eq(c.get("small_image"), "source", "a valid choice is kept")
         eq(c.get("live_refresh_seconds"), 5, "below the range: the lowest allowed")
         eq(c.get("results.seconds"), 600, "above the range: the highest allowed")
-        eq(c.get("buttons")[0], {"enabled": False, "label": "Find on YouTube", "url": "https://example.com"},
-           "each button field is checked on its own")
+        eq(c.get("buttons"), {"youtube": False, "spotify": False},
+           "an old button row with an address of its own is dropped")
     finally:
         shutil.rmtree(d)
 

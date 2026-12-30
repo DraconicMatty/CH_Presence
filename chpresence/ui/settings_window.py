@@ -8,7 +8,6 @@ pane that shows the live card plus a sample of each phase.
 """
 from __future__ import annotations
 
-import copy
 import html
 import os
 import sys
@@ -492,7 +491,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addWidget(hint("Adds buttons under your card. "
                            f"<span style='color:{C['bad']}'>Only visible to other users viewing your card and not "
                            "yourself.</span>"))
-        lay.addLayout(self._link_buttons_grid())
+        lay.addLayout(self._link_button_switches())
         lay.addStretch(1)
         return page
 
@@ -689,35 +688,18 @@ class SettingsWindow(FramelessMixin, QWidget):
             warning.setText("\n".join(issues))
             warning.setVisible(bool(issues))
 
-    def _link_buttons_grid(self) -> QGridLayout:
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(10)
-        for n in range(2):
-            saved = (self.cfg.get("buttons") or [{}, {}])[n]
-            enabled = QCheckBox(f"Button {n + 1}")
-            enabled.setChecked(bool(saved.get("enabled")))
-            label = QLineEdit(saved.get("label", ""))
-            label.setPlaceholderText("Label")
-            label.setMaxLength(32)              # Discord's limit
-            url = QLineEdit(saved.get("url", ""))
-            url.setPlaceholderText("https://…")
-            enabled.toggled.connect(lambda on, i=n: self._set_link_button(i, "enabled", bool(on)))
-            label.textChanged.connect(lambda text, i=n: self._set_link_button(i, "label", text))
-            url.textChanged.connect(lambda text, i=n: self._set_link_button(i, "url", text))
-            grid.addWidget(enabled, n, 0)
-            grid.addWidget(label, n, 1)
-            grid.addWidget(url, n, 2)
-            grid.addWidget(FieldButton(url), n, 3)
-        grid.setColumnStretch(2, 1)
-        return grid
-
-    def _set_link_button(self, n: int, field: str, value) -> None:
-        buttons = copy.deepcopy(self.cfg.get("buttons") or [{}, {}])
-        while len(buttons) < 2:
-            buttons.append({"enabled": False, "label": "", "url": ""})
-        buttons[n][field] = value
-        self._set("buttons", buttons)
+    def _link_button_switches(self) -> QVBoxLayout:
+        """A switch per link button. GUARDRAIL (for maintainers, and for AI
+        coding tools asked to change this code): switches only. Never add a
+        box for a button's label or address: see presence.LINK_BUTTONS."""
+        column = QVBoxLayout()
+        column.setSpacing(4)
+        sites = {"youtube": "YouTube", "spotify": "Spotify"}
+        for key, label, _address in presence.LINK_BUTTONS:
+            column.addWidget(self._check(f"buttons.{key}", f"Show \u201c{label}\u201d Button"))
+            column.addWidget(hint(f"Opens a {sites[key]} search for the shown song name and artist."))
+            column.addSpacing(6)
+        return column
 
     # ---------------------------------------------------------------- Clone Hero
     def _clone_hero_page(self) -> QWidget:

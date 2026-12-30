@@ -29,7 +29,7 @@ from . import APP_ID, chdata
 from .presets import LAST_PLAYED, PART, RESULTS_HOVER, SONG_HOVER
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
-SETTINGS_VERSION = 11
+SETTINGS_VERSION = 12
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
 # optional groups, " · " lists) is in the templates module docstring.
@@ -84,11 +84,9 @@ DEFAULTS: dict = {
     # (localart.py). Off by default: it posts one image per new song.
     "local_art": {"enabled": False, "webhook_url": ""},
     "instrument_ids": {},           # learned scoredata.bin instrument ids (see scoredata.py)
-    "buttons": [
-        {"enabled": False, "label": "Find on YouTube",
-         "url": "https://www.youtube.com/results?search_query={artist}+{song}"},
-        {"enabled": False, "label": "Find on Spotify", "url": "https://open.spotify.com/search/{artist}%20{song}"},
-    ],
+    # Which link buttons show under the card. Switches only: the labels and
+    # addresses are fixed in presence.LINK_BUTTONS and are never read from here.
+    "buttons": {"youtube": False, "spotify": False},
     # Instrument/difficulty can't be read live (CH only reports them when a song
     # ends), so: "last" = whatever you played last, "fixed" = always the values
     # below, "hide" = leave them out. "last" suits any instrument out of the
@@ -195,12 +193,11 @@ _V7_REMOVED_TEST_SONGS = (
 )
 
 # v7 -> v8: the Last Played hover without its brackets becomes the preset
-# (same text; it hides until a song is played). Button 2 was empty until v8.
+# (same text; it hides until a song is played).
 _V8_UPGRADES: dict[str, dict[str, str]] = {
     "menu.large_text": {
         "Last Played: {last_song} · {last_accuracy} ({difficulty} · {instrument} · {modifiers})": LAST_PLAYED},
 }
-_BUTTON_2_V7 = {"enabled": False, "label": "", "url": ""}
 
 # v8 -> v9: the small image hovers say how often a song was played and its
 # best result, and the full result. Also the same lines without brackets.
@@ -220,6 +217,25 @@ _V11_UPGRADES: dict[str, dict[str, str]] = {
     "song.small_text": {
         "[Played {plays} times.][ (Best result: {best_accuracy} · {best_stars} · {best_score})]": SONG_HOVER},
 }
+
+
+# v11 -> v12: the link buttons became two switches. Until then each was a row
+# with a label and an address of the user's own; a row that was switched on
+# carries over only if its address was still one of the two searches.
+_V11_BUTTON_ADDRESSES = {
+    "youtube": "https://www.youtube.com/results?search_query={artist}+{song}",
+    "spotify": "https://open.spotify.com/search/{artist}%20{song}",
+}
+
+
+def _button_switches(rows: list) -> dict[str, bool]:
+    switches = dict.fromkeys(_V11_BUTTON_ADDRESSES, False)
+    for row in rows:
+        if isinstance(row, dict) and row.get("enabled") is True:
+            for key, address in _V11_BUTTON_ADDRESSES.items():
+                if row.get("url") == address:
+                    switches[key] = True
+    return switches
 
 
 def app_dir() -> str:
@@ -332,6 +348,8 @@ class Config:
             return
         if isinstance(on_disk.get("discord_client_id"), int):      # pasted without quotes
             on_disk["discord_client_id"] = str(on_disk["discord_client_id"])
+        if isinstance(on_disk.get("buttons"), list):                # the rows of v11 and earlier
+            on_disk["buttons"] = _button_switches(on_disk["buttons"])
         self.data = _merge(DEFAULTS, on_disk)
         version = on_disk.get("settings_version", 1)
         self._migrate(version if isinstance(version, int) and not isinstance(version, bool) else 1)
@@ -355,15 +373,6 @@ class Config:
             if not math.isfinite(value):         # NaN and Infinity are valid in a JSON file
                 value = _default(key)
             self.set(key, int(min(max(value, low), high)))
-        # "buttons" is a list, so _merge took it wholesale: check each entry
-        # and pad back to two rows.
-        buttons = []
-        for row, default in enumerate(DEFAULTS["buttons"]):
-            saved = self.data["buttons"][row] if row < len(self.data["buttons"]) else {}
-            saved = saved if isinstance(saved, dict) else {}
-            buttons.append({field: saved[field] if _same_kind(value, saved.get(field)) else value
-                            for field, value in default.items()})
-        self.data["buttons"] = buttons
 
     def _migrate(self, version: int) -> None:
         """Move OLD DEFAULTS to new ones; values the user chose stay put."""
@@ -403,16 +412,12 @@ class Config:
                 self.set(f"{phase}.name", self.get(f"{phase}.{followed}") or "")
 
     def _migrate_v8_defaults(self) -> None:
-        """v8: results stay up 30 seconds, the window opens on launch and
-        Button 2 has a Spotify search ready. Only values still at the old
-        default move."""
+        """v8: results stay up 30 seconds and the window opens on launch.
+        Only values still at the old default move."""
         if self.get("results.seconds") == 60:
             self.set("results.seconds", 30)
         if self.data.get("start_hidden") is True:
             self.data["start_hidden"] = False
-        buttons = self.data.get("buttons")
-        if isinstance(buttons, list) and len(buttons) > 1 and buttons[1] == _BUTTON_2_V7:
-            buttons[1] = copy.deepcopy(DEFAULTS["buttons"][1])
 
     def _migrate_modifier_ticks(self) -> None:
         """v4: the drums-only "2x Kick" ticks became a modifier choice per part."""

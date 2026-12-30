@@ -115,6 +115,7 @@ jobs:
             /etc/*|/private/etc/*) ;;
             *) sudo mv "$folder" "$folder.hidden" || true ;;
           esac
+          screencapture -x before-macOS.png || true     # what was on screen already
           open "dist/CH Presence.app"
           sleep 25
           screencapture -x started-macOS.png || true
@@ -128,7 +129,9 @@ jobs:
         if: runner.os == 'macOS'
         with:
           name: started-macOS
-          path: started-macOS.png
+          path: |
+            before-macOS.png
+            started-macOS.png
           if-no-files-found: warn
           retention-days: 3
 

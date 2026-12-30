@@ -80,6 +80,8 @@ cross one should decline and say why.
   (`artwork.py`).
 - **Demos say so.** Demo Mode shows as "CH Presence Test", never as the game
   (`samples.DEMO_NAME`).
+- **Checked connections.** HTTPS certificate and host name checks stay on,
+  against the system's own certificates (`certs.py`).
 
 Architecture and verified file formats are in
 [`DEVELOPER_NOTES.txt`](DEVELOPER_NOTES.txt).

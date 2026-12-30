@@ -399,6 +399,49 @@ def activity_limits_and_buttons():
 
 
 @test
+def certificates_fall_back_to_the_system_bundle():
+    import ssl
+
+    from chpresence import certs
+    saved = (sys.platform, ssl.get_default_verify_paths, os.path.isfile, dict(os.environ))
+    present = set()
+    try:
+        ssl.get_default_verify_paths = lambda: ssl.DefaultVerifyPaths(None, None, "", "", "", "")
+        os.path.isfile = lambda path: path in present
+        os.environ.pop("SSL_CERT_FILE", None)
+        os.environ.pop("SSL_CERT_DIR", None)
+
+        sys.platform = "win32"
+        present.add("/etc/ssl/cert.pem")
+        eq(certs.use_system_bundle(), None, "Windows uses its own store")
+
+        sys.platform = "linux"
+        present.clear()
+        eq(certs.use_system_bundle(), None, "no bundle anywhere: nothing to point at")
+        assert "SSL_CERT_FILE" not in os.environ
+
+        present.update({"/etc/ssl/cert.pem", "/etc/pki/tls/certs/ca-bundle.crt"})
+        eq(certs.use_system_bundle(), "/etc/pki/tls/certs/ca-bundle.crt", "Fedora's bundle, first in the list")
+        eq(os.environ["SSL_CERT_FILE"], "/etc/pki/tls/certs/ca-bundle.crt")
+        eq(certs.use_system_bundle(), None, "a location already set is left alone")
+
+        os.environ.pop("SSL_CERT_FILE")
+        sys.platform = "darwin"
+        present.clear()
+        present.add("/etc/ssl/cert.pem")
+        eq(certs.use_system_bundle(), "/etc/ssl/cert.pem", "macOS")
+
+        os.environ.pop("SSL_CERT_FILE")
+        ssl.get_default_verify_paths = lambda: ssl.DefaultVerifyPaths("/etc/ssl/cert.pem", None, "", "", "", "")
+        eq(certs.use_system_bundle(), None, "OpenSSL's own default works: nothing changes")
+        assert "SSL_CERT_FILE" not in os.environ
+    finally:
+        sys.platform, ssl.get_default_verify_paths, os.path.isfile = saved[:3]
+        os.environ.clear()
+        os.environ.update(saved[3])
+
+
+@test
 def link_buttons_are_fixed():
     st = presence.TrackerState(phase="song", proc=CHProcess(1, "", 0.0),
                                song=SongInfo(song="Saurian King", artist="Shadow of Intent"), song_started=1.0)

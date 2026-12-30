@@ -41,7 +41,8 @@ hasn't been automated, so reports from real play are the true test.
                                 Demo Mode, reconnects. Screenshots of each
                                 step go to %CHP_UI_SHOTS% or a temp folder
     python tools/readme_shots.py  regenerates images/ (all staged/generated)
-    python tools/make_icon.py   rewrites the exe's .ico after an icon change
+    python tools/make_icon.py   rewrites the exe's .ico and the macOS .icns
+                                after an icon change
     python tools/third_party_notices.py
                                 rewrites LICENSES/third_party/ from Qt's and
                                 Python's sources (needs the internet; run it
@@ -100,6 +101,8 @@ tools/mock_discord.py is the pipe.
                               instrument badges
       licenses.py             third-party license table, the MIT text and the
                               AI disclosure shown on the About page
+      certs.py                points OpenSSL at the system's certificate bundle
+                              in the macOS and Linux builds
       logfile.py              CHPresence.log on or off (General page's Write
                               Log File; on by default)
       samples.py              preview sample data + Demo Mode (TestRun: a
@@ -338,16 +341,23 @@ How the Formats Were Learned
     at most one MusicBrainz request a second, and waits out 503 +
     Retry-After. MusicBrainz's data is CC0; covers still belong to artists
     and labels. Nothing of theirs is bundled, so LICENSES/ has no entry.
-  - Bundled code: the Windows build holds no GPL-only Qt module (Core, Gui,
-    Network, OpenGL, Svg, Widgets and their plugins) and no pywin32
-    (chpresence.spec), so every bundled component is in licenses.py.
-    requirements.txt asks for PySide6-Essentials, not PySide6: the Addons
-    wheel is where Qt's GPL-only modules (the virtual keyboard, for one)
-    live, and build.sh has no filter like the spec's. The macOS and Linux
-    bundles have not been listed to confirm it. Notices for the code inside
-    Qt and Python ship in LICENSES/third_party/ (tools/
-    third_party_notices.py; run it again when the builds' PySide6 or Python
-    version changes, and keep release.yml's pins in step).
+  - Bundled code: no build holds a GPL-only Qt module or pywin32, so every
+    bundled component is in licenses.py. The three release files were
+    unpacked and listed at v0.1.28: Windows has Qt Core, Gui, Network, Svg,
+    Widgets; macOS adds D-Bus; Linux adds D-Bus, OpenGL, the XCB, Wayland
+    and EGLFS platform libraries and ICU. requirements.txt asks for
+    PySide6-Essentials, not PySide6: the Addons wheel is where Qt's GPL-only
+    modules (the virtual keyboard, for one) live.
+  - Linux system libraries: PyInstaller would pack every library Qt's plugins
+    link to (about ninety: X11, GLib, GTK; JBIG-KIT among them is GPL).
+    chpresence.spec leaves them to the desktop and keeps only what Python's
+    own modules need (OpenSSL, libffi, zlib, expat, bzip2, xz). Don't build
+    the Linux file any other way without adding a notice for each library.
+  - Notices for the code inside Qt and Python ship in LICENSES/third_party/
+    (tools/third_party_notices.py; run it again when the builds' PySide6 or
+    Python version changes, and keep release.yml's pins in step). They cover
+    all three builds, so some entries (Wayland, D-Bus, ICU) are for code the
+    Windows exe doesn't hold.
   - Discord: the user creates and names their own application ("Clone
     Hero"), and the card shows only while Clone Hero runs. Demo Mode is the
     exception, with no game running, so its Status Line is always "CH
@@ -376,8 +386,10 @@ How the Formats Were Learned
 7. Cross-Platform Status
 --------------------------------------------------------------------------------
 
-Windows is the only verified platform. macOS/Linux are written for but
-untested on real hardware:
+Windows is the only platform used for real. The macOS and Linux builds are
+started by the release workflow (Apple silicon runner; Debian 12 and Fedora
+containers under Xvfb), which proves they open and draw the Settings window,
+and nothing more. Still untested on real hardware:
   - Discord IPC: unix socket paths incl. flatpak/snap (discord_ipc._ipc_paths).
     The socket's "anything to read?" check uses select(); a unit test covers
     it on every OS.
@@ -394,13 +406,23 @@ untested on real hardware:
     a frameless window elsewhere would lose its shadow and corners.
   - macOS tray: a click opens the menu, so only a double-click opens Settings.
   - Fonts: platform UI font (no hard-coded Segoe UI); Bahnschrift headings
-    fall back. macOS app still shows a Dock icon (LSUIElement not set: editing
-    Info.plist after PyInstaller needs an ad-hoc re-sign).
+    fall back. macOS app still shows a Dock icon (LSUIElement not set).
+  - HTTPS certificates: a macOS or Linux build carries its build machine's
+    OpenSSL, whose certificate folder differs between systems; certs.py
+    points it at the system's bundle when its default finds none.
   - Builds: build.sh makes a one-file .app on macOS, which PyInstaller 7
     will refuse; the build scripts pin PyInstaller 6 until that is moved to a
-    folder bundle. The macOS build has no icon of its own yet.
+    folder bundle. build.sh names the app, sets its version and icon, and
+    signs it again (ad hoc), since editing Info.plist breaks the signature.
+    Linux builds from chpresence.spec, on ubuntu-22.04: the oldest glibc the
+    Qt wheel supports, and the newest runner has no Python 3.12.10.
   - release.yml lints and runs tools/test_core.py on all three OSes, builds
-    each, and publishes only if all three succeed.
+    each, starts the macOS and Linux builds and keeps a screenshot
+    (artifacts "started-*"), and publishes only if everything passes.
+    "Run workflow" rehearses it without publishing.
+  - Seen on the macOS runner: macOS asked whether to let the app find
+    devices on the local network. The app needs no local network access;
+    whether a user's Mac asks is unknown.
 
 
 --------------------------------------------------------------------------------

@@ -16,7 +16,7 @@ from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-from . import APP_ID, APP_NAME, __version__, icons, logfile
+from . import APP_ID, APP_NAME, __version__, certs, icons, logfile
 from .config import Config
 from .engine import Engine
 from .ui import theme
@@ -46,6 +46,9 @@ class TrayApp:
         self.cfg = Config()
         logfile.enable(bool(self.cfg.get("log_file", True)))
         log.info("%s %s starting", APP_NAME, __version__)
+        bundle = certs.use_system_bundle()
+        if bundle:
+            log.info("HTTPS certificates: %s", bundle)
         self.engine = Engine(self.cfg)
         self.window = None
 

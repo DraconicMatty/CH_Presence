@@ -57,9 +57,12 @@ The builds aren't code-signed:
 - **Windows:** SmartScreen may warn on first run. Click **More info → Run anyway**.
 - **macOS** (Apple silicon): open the app once, then allow it under
   **System Settings → Privacy & Security → Open Anyway**.
-- **Linux:** run `chmod +x` on the file first.
+- **Linux:** run `chmod +x` on the file first. It uses your desktop's own
+  libraries. If it won't start, install `libxcb-cursor0` (Debian, Ubuntu) or
+  `xcb-util-cursor` (Fedora, Arch).
 
-Windows is the tested platform. macOS and Linux builds are untested.
+Windows is the tested platform. The macOS and Linux builds are only checked to
+start.
 
 ---
 

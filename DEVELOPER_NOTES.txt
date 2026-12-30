@@ -420,9 +420,9 @@ and nothing more. Still untested on real hardware:
     each, starts the macOS and Linux builds and keeps a screenshot
     (artifacts "started-*"), and publishes only if everything passes.
     "Run workflow" rehearses it without publishing.
-  - Seen on the macOS runner: macOS asked whether to let the app find
-    devices on the local network. The app needs no local network access;
-    whether a user's Mac asks is unknown.
+  - The macOS screenshots show a prompt asking to let "Python" find devices
+    on local networks. It is on screen before the app opens
+    (before-macOS.png): an earlier step's Python raises it, not the app.
 
 
 --------------------------------------------------------------------------------

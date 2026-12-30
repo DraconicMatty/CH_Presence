@@ -420,6 +420,9 @@ and nothing more. Still untested on real hardware:
     each, starts the macOS and Linux builds and keeps a screenshot
     (artifacts "started-*"), and publishes only if everything passes.
     "Run workflow" rehearses it without publishing.
+  - Each release carries SHA256SUMS.txt and lists the same checksums in its
+    notes (the "checksums" job, which also runs in rehearsals). They show a
+    copy matches the file on the release page; they are not a signature.
   - The macOS screenshots show a prompt asking to let "Python" find devices
     on local networks. It is on screen before the app opens
     (before-macOS.png): an earlier step's Python raises it, not the app.

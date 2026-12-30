@@ -1,11 +1,11 @@
 name: Release
 
 # Pushing a version tag (for example v1.2.3) builds the app on Windows, macOS
-# and Linux and publishes the three files as one GitHub release. PyInstaller
-# can't cross-compile, so each platform builds on its own runner. Nothing is
-# published unless the lint, the core tests, the builds and the start-up
-# checks all pass. "Run workflow" on the Actions page does the same without
-# publishing: a rehearsal before a tag.
+# and Linux and publishes the three files, with their SHA-256 checksums, as
+# one GitHub release. PyInstaller can't cross-compile, so each platform builds
+# on its own runner. Nothing is published unless the lint, the core tests, the
+# builds and the start-up checks all pass. "Run workflow" on the Actions page
+# does the same without publishing: a rehearsal before a tag.
 
 on:
   push:
@@ -211,9 +211,51 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
+  # SHA-256 checksums of the three files, and the release notes that list
+  # them, so a download can be checked against the release page. Runs in
+  # rehearsals too, where the job's log shows both.
+  checksums:
+    name: Checksums
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: files
+
+      - name: Write SHA256SUMS.txt and the release notes
+        run: |
+          mkdir extra
+          (cd files && sha256sum CH_Presence-* > ../extra/SHA256SUMS.txt)
+          [ "$(wc -l < extra/SHA256SUMS.txt)" -eq 3 ]     # one line per platform
+          {
+            echo '## Checksums (SHA-256)'
+            echo
+            echo '```'
+            cat extra/SHA256SUMS.txt
+            echo '```'
+            echo
+            echo 'To check a download, compare its hash with the list:'
+            echo
+            echo '- **Windows:** `Get-FileHash <file>`'
+            echo '- **macOS:** `shasum -a 256 <file>`'
+            echo '- **Linux:** `sha256sum <file>`'
+            echo
+          } > extra/notes.md
+          cat extra/notes.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: checksums
+          path: extra
+          if-no-files-found: error
+          retention-days: 3
+
   publish:
     name: Publish the release
-    needs: [build, check-linux]       # every platform, or nothing
+    needs: [build, check-linux, checksums]       # every platform, or nothing
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -225,10 +267,19 @@ jobs:
           merge-multiple: true
           path: files
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: checksums
+          path: extra
+
+      - name: Check the files against the checksums
+        working-directory: files
+        run: sha256sum --check --strict ../extra/SHA256SUMS.txt
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --title "$TAG" \
-            --generate-notes --verify-tag
+          gh release create "$TAG" files/* extra/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" --notes-file extra/notes.md --generate-notes --verify-tag

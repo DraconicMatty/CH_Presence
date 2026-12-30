@@ -64,6 +64,10 @@ The builds aren't code-signed:
 Windows is the tested platform. The macOS and Linux builds are only checked to
 start.
 
+Each release lists SHA-256 checksums. To check a download, run
+`Get-FileHash <file>` (Windows), `shasum -a 256 <file>` (macOS) or
+`sha256sum <file>` (Linux) and compare the result.
+
 ---
 
 ## Getting Started

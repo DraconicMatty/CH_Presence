@@ -1,8 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Windows build: one windowed exe, dist\chpresence.exe. Used by build.bat and
-# the release workflow. macOS / Linux builds use build.sh, which lists the
-# same excluded modules: keep the two in step.
+# The Windows and Linux builds: one windowed file, dist/chpresence(.exe). Used
+# by build.bat, build.sh on Linux and the release workflow. The macOS build is
+# a command line in build.sh, which lists the same excluded modules: keep the
+# two in step.
+import os
+import sys
+
 from PyInstaller.utils.hooks import collect_submodules
+
+WINDOWS = sys.platform == 'win32'
+LINUX = sys.platform.startswith('linux')
 
 hiddenimports = []
 hiddenimports += collect_submodules('chpresence')
@@ -41,22 +48,40 @@ a = Analysis(
 # widgets-only app never loads these, and they are about a third of the exe:
 # the software OpenGL renderer, Qt Quick / QML, PDF, the on-screen keyboard,
 # and Qt's own translations (the app is English only).
-#
-# The last line keeps the exe the same on every build machine. Where the
-# machine has them, PyInstaller also picks up a second OpenSSL for Qt (which
-# uses Windows' own TLS without it) and the Universal C Runtime (part of
-# Windows 10 and later).
 UNUSED = ('opengl32sw.dll', 'qt6quick', 'qt6qml', 'qt6pdf', 'qt6virtualkeyboard',
           'qtvirtualkeyboardplugin', 'imageformats/qpdf', '/translations/',
-          'pywin32_system32/', 'win32/win32',
-          'qopensslbackend', 'libcrypto-3-x64', 'libssl-3-x64', 'api-ms-win-', 'ucrtbase')
+          'pywin32_system32/', 'win32/win32')
+if WINDOWS:
+    # These keep the exe the same on every build machine. Where the machine has
+    # them, PyInstaller also picks up a second OpenSSL for Qt (which uses
+    # Windows' own TLS without it) and the Universal C Runtime (part of
+    # Windows 10 and later).
+    UNUSED += ('qopensslbackend', 'libcrypto-3-x64', 'libssl-3-x64', 'api-ms-win-', 'ucrtbase')
+
+# Linux: PyInstaller would also pack every system library that Qt and its
+# plugins link to: X11, GLib, GTK and about ninety more, each under its own
+# license, one of them (JBIG-KIT) the GPL. A Linux desktop has them already,
+# so they stay there, and the build holds the same components as the Windows
+# one. Only the libraries Python's own modules need are kept, since their
+# file names differ between distributions; LICENSES/ covers those.
+SYSTEM_FOLDERS = ('/lib/', '/lib64/', '/usr/lib/', '/usr/lib64/', '/usr/local/lib/')
+PYTHON_NEEDS = ('libssl.so', 'libcrypto.so', 'libffi.so', 'libbz2.so', 'liblzma.so', 'libz.so', 'libexpat.so')
+
+
+def left_to_the_system(entry):
+    source = entry[1] or ''
+    name = os.path.basename(source)
+    return (LINUX and entry[2] == 'BINARY' and source.startswith(SYSTEM_FOLDERS)
+            and 'python' not in source.lower() and not name.startswith(PYTHON_NEEDS))
 
 
 def wanted(entry):
     name = entry[0].replace('\\', '/').lower()
-    return not any(part in name for part in UNUSED)
+    return not any(part in name for part in UNUSED) and not left_to_the_system(entry)
 
 
+if LINUX:
+    print('Left to the system:', ' '.join(sorted(os.path.basename(e[1]) for e in a.binaries if left_to_the_system(e))))
 a.binaries = [entry for entry in a.binaries if wanted(entry)]
 a.datas = [entry for entry in a.datas if wanted(entry)]
 pyz = PYZ(a.pure)
@@ -78,5 +103,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='chpresence/assets/chpresence.ico',
+    icon='chpresence/assets/chpresence.ico' if WINDOWS else None,
 )

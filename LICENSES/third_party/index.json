@@ -141,6 +141,14 @@
    "usage": "Optionally used in Qt GUI. Configure with -system-harfbuzz to force the use of the system library, or -qt-harfbuzz to link statically to the library that is bundled with your Qt version."
   },
   {
+   "id": "qt-libdbus-1-headers",
+   "name": "libdbus-1 headers",
+   "license": "AFL-2.1 OR GPL-2.0-or-later",
+   "group": "Inside Qt",
+   "used_in": "Qt D-Bus",
+   "usage": "Qt D-Bus uses constants and typedefs from libdbus-1 headers."
+  },
+  {
    "id": "qt-libjpeg",
    "name": "LibJPEG-turbo",
    "license": "IJG AND BSD-3-Clause",
@@ -243,6 +251,14 @@
    "group": "Inside Qt",
    "used_in": "Qt GUI",
    "usage": "Used in Qt GUI on ARM NEON."
+  },
+  {
+   "id": "qt-presentation-time-xml",
+   "name": "Presentation Time Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor"
   },
   {
    "id": "qt-qeventdispatcher-cf",
@@ -373,6 +389,214 @@
    "usage": "Memory management for the Vulkan backend of QRhi."
   },
   {
+   "id": "qt-wayland-color-management-protocol",
+   "name": "Wayland Color Management Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-xdg-dialog-v1",
+   "name": "Wayland Dialog Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-eglstream-controller",
+   "name": "Wayland EGLStream Controller Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor"
+  },
+  {
+   "id": "qt-fractional-scale-v1",
+   "name": "Wayland Fractional Scale Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-fullscreen-protocol",
+   "name": "Wayland Fullscreen Shell Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-wayland-ivi-extension-protocol",
+   "name": "Wayland IVI Extension Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor, and the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-appmenu",
+   "name": "Wayland KDE DBus Menu Protocol",
+   "license": "LGPL-2.1-or-later",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-linux-dmabuf-unstable-v1",
+   "name": "Wayland Linux Dmabuf Unstable V1 Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor"
+  },
+  {
+   "id": "qt-wayland-pointer-gestures-protocol",
+   "name": "Wayland Pointer Gestures Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-pointer-warp-protocol",
+   "name": "Wayland Pointer Warp Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-primary-selection-protocol",
+   "name": "Wayland Primary Selection Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-protocol",
+   "name": "Wayland Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor, and the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-wayland-scaler-protocol",
+   "name": "Wayland Scaler Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor API"
+  },
+  {
+   "id": "qt-wayland-session-management-protocol",
+   "name": "Wayland Session Management Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-wayland-tablet-protocol",
+   "name": "Wayland Tablet Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-text-input-unstable-v3",
+   "name": "Wayland Text Input Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor, and the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-wayland-text-input-unstable-v1",
+   "name": "Wayland Text Input Protocol v1",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-text-input-unstable-v2",
+   "name": "Wayland Text Input Protocol v2",
+   "license": "HPND",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor, and the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-wayland-viewporter-protocol",
+   "name": "Wayland Viewporter Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor API"
+  },
+  {
+   "id": "qt-xdg-foreign-unstable-v2",
+   "name": "Wayland XDG Foreign Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-xdg-output-protocol",
+   "name": "Wayland XDG Output Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor API, and the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-wayland-xdg-shell-protocol",
+   "name": "Wayland XDG Shell Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor, and the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-wayland-xdg-system-bell-protocol",
+   "name": "Wayland XDG System Bell Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor, and the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-wayland-xdg-activation",
+   "name": "Wayland xdg-activation Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
+   "id": "qt-wayland-xdg-decoration-protocol",
+   "name": "Wayland xdg-decoration Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor API, and the Qt Wayland platform plugin."
+  },
+  {
+   "id": "qt-wayland-xdg-toplevel-icon-protocol",
+   "name": "Wayland xdg-toplevel-icon Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland Compositor API, and the Qt Wayland platform plugin."
+  },
+  {
    "id": "qt-webgradients",
    "name": "WebGradients",
    "license": "MIT",
@@ -397,6 +621,14 @@
    "usage": "Used in the Qt platform plugin for Windows. Configure with -no-feature-tabletevent to avoid."
   },
   {
+   "id": "qt-wlr-data-control-unstable-v1-protocol",
+   "name": "Wlr Data Control Unstable V1 Protocol",
+   "license": "MIT",
+   "group": "Inside Qt",
+   "used_in": "Qt Wayland",
+   "usage": "Used in the Qt Wayland platform plugin"
+  },
+  {
    "id": "qt-xserverhelper",
    "name": "X Server helper",
    "license": "X11 AND HPND",
@@ -419,6 +651,14 @@
    "group": "Inside Qt",
    "used_in": "Qt SVG",
    "usage": "Used in the Qt SVG library."
+  },
+  {
+   "id": "icu",
+   "name": "ICU (International Components for Unicode)",
+   "license": "Unicode-DFS-2016 and others",
+   "group": "Inside Qt",
+   "used_in": "Qt Core, Linux builds",
+   "usage": "Unicode and locale support."
   },
   {
    "id": "python-incorporated-software",

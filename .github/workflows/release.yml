@@ -3,9 +3,9 @@ name: Release
 # Pushing a version tag (for example v1.2.3) builds the app on Windows, macOS
 # and Linux and publishes the three files as one GitHub release. PyInstaller
 # can't cross-compile, so each platform builds on its own runner. Nothing is
-# published unless the lint, the core tests and the build pass on all three.
-# "Run workflow" on the Actions page does the same without publishing: a
-# rehearsal before the first tag.
+# published unless the lint, the core tests, the builds and the start-up
+# checks all pass. "Run workflow" on the Actions page does the same without
+# publishing: a rehearsal before a tag.
 
 on:
   push:
@@ -42,8 +42,9 @@ jobs:
         with:
           python-version: "3.12.10"     # the version LICENSES/third_party/ was written for
 
-      # PyInstaller imports PySide6 while it analyses the app, and bundles the
-      # system libraries Qt's Linux plugins link to, so both must be present.
+      # PyInstaller imports PySide6 while it analyses the app, so the system
+      # libraries Qt links to must be present. They are not packed: see
+      # chpresence.spec.
       - name: Install Qt runtime libraries (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -99,6 +100,31 @@ jobs:
           bash build.sh
           cp dist/chpresence "$FILE"
 
+      # The runner has no Discord and no Clone Hero. This proves only that the
+      # app starts, stays up and writes its log; the screenshot shows what it
+      # drew.
+      - name: Start-up check (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          "dist/CH Presence.app/Contents/MacOS/chpresence" > start.txt 2>&1 &
+          pid=$!
+          sleep 20
+          screencapture -x started-macOS.png || true
+          log="$(find "$HOME/Library/Application Support" -name CHPresence.log | head -n 1)"
+          cat start.txt
+          cat "$log" || true
+          kill -0 "$pid"
+          grep -q " starting" "$log"
+          kill "$pid"
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS'
+        with:
+          name: started-macOS
+          path: started-macOS.png
+          if-no-files-found: warn
+          retention-days: 3
+
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.label }}
@@ -106,9 +132,63 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # The Linux file leaves the desktop's own libraries out (chpresence.spec), so
+  # it is started on a clean system that has only the packages named here: the
+  # ones README.md lists.
+  check-linux:
+    name: Start the Linux build (${{ matrix.image }})
+    needs: build
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12"]
+    steps:
+      - name: Install a desktop's libraries
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libdbus-1-3 libfontconfig1 libglib2.0-0 libgssapi-krb5-2 \
+            libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xkb1 \
+            xvfb xauth imagemagick fonts-dejavu-core
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-Linux
+          path: app
+
+      - name: Start-up check
+        working-directory: app
+        run: |
+          chmod +x CH_Presence-*-linux
+          xvfb-run -a -s "-screen 0 1600x1000x24" sh -c '
+            ./CH_Presence-*-linux > start.txt 2>&1 &
+            pid=$!
+            sleep 20
+            import -window root ../started-Linux.png || true
+            kill -0 "$pid"
+            alive=$?
+            kill "$pid" 2>/dev/null
+            exit $alive' || failed=1
+          cat start.txt || true
+          cat CHPresence.log || true
+          [ -z "${failed:-}" ]
+          grep -q " starting" CHPresence.log
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: started-Linux
+          path: started-Linux.png
+          if-no-files-found: warn
+          retention-days: 3
+
   publish:
     name: Publish the release
-    needs: build                      # all three platforms, or nothing
+    needs: [build, check-linux]       # every platform, or nothing
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -126,4 +206,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --title "$TAG" \
-            --generate-notes --prerelease --verify-tag
+            --generate-notes --verify-tag

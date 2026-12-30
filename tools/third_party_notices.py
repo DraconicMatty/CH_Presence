@@ -7,9 +7,10 @@ so does Python (expat, libmpdec...). Their licenses ask for the notice to ship
 with binaries, and the Qt and Python wheels don't carry them. This reads them
 from the projects' own sources:
 
-  * Qt: every qt_attribution.json in the qtbase, qtsvg and qtimageformats
-    repositories at the given tag, for the modules the app ships, with the
-    license file each one names;
+  * Qt: every qt_attribution.json in the qtbase, qtsvg, qtimageformats and
+    qtwayland repositories at the given tag, for the modules the builds ship,
+    with the license file each one names;
+  * ICU, which Qt's Linux package carries next to its own libraries;
   * Python: the "Incorporated Software" part of Doc/license.rst.
 
 It writes LICENSES/third_party/<id>.txt and index.json, which licenses.py
@@ -32,10 +33,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "LICENSES", "third_party")
 USER_AGENT = "third-party-notices"
 
-QT_REPOS = ("qtbase", "qtsvg", "qtimageformats")
-# Qt's documentation module for each library and plugin in the builds.
+QT_REPOS = ("qtbase", "qtsvg", "qtimageformats", "qtwayland")
+# Qt's documentation module for each library and plugin in the builds. D-Bus
+# is in the macOS and Linux builds only, Wayland in the Linux one. Qt files
+# its Wayland protocols under the compositor module; the client uses them too.
 QT_MODULES = {"qtcore": "Qt Core", "qtgui": "Qt GUI", "qtnetwork": "Qt Network", "qtwidgets": "Qt Widgets",
-              "qtopengl": "Qt OpenGL", "qtsvg": "Qt SVG", "qtimageformats": "Qt Image Formats"}
+              "qtopengl": "Qt OpenGL", "qtsvg": "Qt SVG", "qtimageformats": "Qt Image Formats",
+              "qtdbus": "Qt D-Bus", "qtwaylandcompositor": "Qt Wayland"}
+# The ICU release in Qt's Linux package (libicu*.so.73).
+ICU_TAG = "release-73-2"
 # What an attribution's code ends up in. Tools, tests, examples and docs
 # aren't in the builds.
 SHIPPED_PARTS = {"libs", "plugins"}
@@ -109,6 +115,21 @@ def qt_attributions(version: str) -> list[dict]:
     return sorted(found, key=lambda e: (e["name"].lower(), e["id"]))
 
 
+def icu() -> dict:
+    return {
+        "id": "icu",
+        "name": "ICU (International Components for Unicode)",
+        "license": "Unicode-DFS-2016 and others",
+        "group": "Inside Qt",
+        "used_in": "Qt Core, Linux builds",
+        "usage": "Unicode and locale support.",
+        "version": ICU_TAG.removeprefix("release-").split("-")[0],
+        "homepage": "https://icu.unicode.org",
+        "copyright": "",
+        "text": _text(f"https://raw.githubusercontent.com/unicode-org/icu/{ICU_TAG}/icu4c/LICENSE").strip("\n"),
+    }
+
+
 def python_incorporated(version: str) -> dict:
     rst = _text(f"https://raw.githubusercontent.com/python/cpython/v{version}/Doc/license.rst")
     start = rst.index("Licenses and Acknowledgements for Incorporated Software")
@@ -163,6 +184,7 @@ def main(argv: list[str]) -> int:
     entries = qt_attributions(qt_version)
     ids = [entry["id"] for entry in entries]
     assert len(ids) == len(set(ids)), "two attributions share an id"
+    entries.append(icu())
     entries.append(python_incorporated(python_version))
     write(entries, {"qt": qt_version, "python": python_version})
     for entry in entries:

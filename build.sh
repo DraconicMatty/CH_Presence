@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Builds a standalone chpresence binary for the current OS.
 #   macOS  -> dist/CH Presence.app
-#   Linux  -> dist/chpresence
-# Windows uses build.bat (chpresence.spec) instead. The excluded modules below
-# are the spec's: keep the two in step. Run it inside a virtual environment:
-# it installs its dependencies with pip.
+#   Linux  -> dist/chpresence       (from chpresence.spec, like Windows)
+# Windows uses build.bat instead. The excluded modules below are the spec's:
+# keep the two in step. Run it inside a virtual environment: it installs its
+# dependencies with pip.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -17,6 +17,15 @@ echo "Installing build dependencies..."
 "$PY" -m pip install -r requirements.txt "pyinstaller>=6,<7"
 
 OS="$(uname -s)"
+
+if [ "$OS" != "Darwin" ]; then
+    echo
+    echo "Building for $OS..."
+    "$PY" -m PyInstaller chpresence.spec --clean --noconfirm
+    echo
+    echo "Done - dist/chpresence"
+    exit 0
+fi
 
 EXCLUDES=(
     tkinter unittest pydoc_data
@@ -44,11 +53,9 @@ for module in "${EXCLUDES[@]}"; do
     ARGS+=(--exclude-module "$module")
 done
 
-# On macOS --windowed makes a proper .app bundle; give it a stable identifier.
-if [ "$OS" = "Darwin" ]; then
-    ARGS+=(--osx-bundle-identifier com.chpresence.app)
-    ARGS+=(--icon "$PWD/chpresence/assets/chpresence.icns")
-fi
+# --windowed makes a proper .app bundle; give it a stable identifier.
+ARGS+=(--osx-bundle-identifier com.chpresence.app)
+ARGS+=(--icon "$PWD/chpresence/assets/chpresence.icns")
 
 echo
 echo "Building for $OS..."
@@ -56,23 +63,17 @@ echo "Building for $OS..."
 
 # PyInstaller has no option for the bundle's name or version. Editing
 # Info.plist breaks the ad-hoc signature Apple silicon needs, so sign again.
-if [ "$OS" = "Darwin" ]; then
-    APP="dist/CH Presence.app"
-    PLIST="$APP/Contents/Info.plist"
-    VERSION="$("$PY" -c 'import chpresence; print(chpresence.__version__)')"
-    rm -rf "$APP"
-    mv dist/chpresence.app "$APP"
-    plutil -replace CFBundleName -string "CH Presence" "$PLIST"
-    plutil -replace CFBundleDisplayName -string "CH Presence" "$PLIST"
-    plutil -replace CFBundleShortVersionString -string "$VERSION" "$PLIST"
-    plutil -replace CFBundleVersion -string "$VERSION" "$PLIST"
-    codesign --force --deep --sign - "$APP"
-    codesign --verify --strict "$APP"
-fi
+APP="dist/CH Presence.app"
+PLIST="$APP/Contents/Info.plist"
+VERSION="$("$PY" -c 'import chpresence; print(chpresence.__version__)')"
+rm -rf "$APP"
+mv dist/chpresence.app "$APP"
+plutil -replace CFBundleName -string "CH Presence" "$PLIST"
+plutil -replace CFBundleDisplayName -string "CH Presence" "$PLIST"
+plutil -replace CFBundleShortVersionString -string "$VERSION" "$PLIST"
+plutil -replace CFBundleVersion -string "$VERSION" "$PLIST"
+codesign --force --deep --sign - "$APP"
+codesign --verify --strict "$APP"
 
 echo
-if [ "$OS" = "Darwin" ]; then
-    echo "Done - dist/CH Presence.app"
-else
-    echo "Done - dist/chpresence"
-fi
+echo "Done - dist/CH Presence.app"

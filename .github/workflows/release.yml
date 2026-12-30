@@ -30,7 +30,9 @@ jobs:
           - os: macos-latest          # Apple silicon
             label: macOS
             file: CH_Presence-${{ github.ref_name }}-macos-arm64.zip
-          - os: ubuntu-latest
+          # The oldest Ubuntu the Qt wheel supports (glibc 2.34+), so the file
+          # runs on as many distributions as possible.
+          - os: ubuntu-22.04
             label: Linux
             file: CH_Presence-${{ github.ref_name }}-linux
     steps:
@@ -87,7 +89,7 @@ jobs:
           FILE: ${{ matrix.file }}
         run: |
           bash build.sh
-          cd dist && zip -r "../$FILE" chpresence.app
+          cd dist && zip -r "../$FILE" "CH Presence.app"
 
       - name: Build (Linux)
         if: runner.os == 'Linux'

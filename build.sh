@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds a standalone chpresence binary for the current OS.
-#   macOS  -> dist/chpresence.app
+#   macOS  -> dist/CH Presence.app
 #   Linux  -> dist/chpresence
 # Windows uses build.bat (chpresence.spec) instead. The excluded modules below
 # are the spec's: keep the two in step. Run it inside a virtual environment:
@@ -47,15 +47,32 @@ done
 # On macOS --windowed makes a proper .app bundle; give it a stable identifier.
 if [ "$OS" = "Darwin" ]; then
     ARGS+=(--osx-bundle-identifier com.chpresence.app)
+    ARGS+=(--icon "$PWD/chpresence/assets/chpresence.icns")
 fi
 
 echo
 echo "Building for $OS..."
 "$PY" -m PyInstaller "${ARGS[@]}" run.py
 
+# PyInstaller has no option for the bundle's name or version. Editing
+# Info.plist breaks the ad-hoc signature Apple silicon needs, so sign again.
+if [ "$OS" = "Darwin" ]; then
+    APP="dist/CH Presence.app"
+    PLIST="$APP/Contents/Info.plist"
+    VERSION="$("$PY" -c 'import chpresence; print(chpresence.__version__)')"
+    rm -rf "$APP"
+    mv dist/chpresence.app "$APP"
+    plutil -replace CFBundleName -string "CH Presence" "$PLIST"
+    plutil -replace CFBundleDisplayName -string "CH Presence" "$PLIST"
+    plutil -replace CFBundleShortVersionString -string "$VERSION" "$PLIST"
+    plutil -replace CFBundleVersion -string "$VERSION" "$PLIST"
+    codesign --force --deep --sign - "$APP"
+    codesign --verify --strict "$APP"
+fi
+
 echo
 if [ "$OS" = "Darwin" ]; then
-    echo "Done - dist/chpresence.app"
+    echo "Done - dist/CH Presence.app"
 else
     echo "Done - dist/chpresence"
 fi

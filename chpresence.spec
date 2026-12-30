@@ -41,9 +41,15 @@ a = Analysis(
 # widgets-only app never loads these, and they are about a third of the exe:
 # the software OpenGL renderer, Qt Quick / QML, PDF, the on-screen keyboard,
 # and Qt's own translations (the app is English only).
+#
+# The last line keeps the exe the same on every build machine. Where the
+# machine has them, PyInstaller also picks up a second OpenSSL for Qt (which
+# uses Windows' own TLS without it) and the Universal C Runtime (part of
+# Windows 10 and later).
 UNUSED = ('opengl32sw.dll', 'qt6quick', 'qt6qml', 'qt6pdf', 'qt6virtualkeyboard',
           'qtvirtualkeyboardplugin', 'imageformats/qpdf', '/translations/',
-          'pywin32_system32/', 'win32/win32')
+          'pywin32_system32/', 'win32/win32',
+          'qopensslbackend', 'libcrypto-3-x64', 'libssl-3-x64', 'api-ms-win-', 'ucrtbase')
 
 
 def wanted(entry):

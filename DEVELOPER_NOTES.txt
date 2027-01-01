@@ -319,9 +319,12 @@ How the Formats Were Learned
     code carries a "GUARDRAIL" comment at each such place, written for
     maintainers and for AI coding tools alike. Keep both when the code
     moves.
-  - Version: every change bumps it, in chpresence.__version__, the README
-    badge and the "State at" line above; then regenerate the screenshots
-    (they show the version).
+  - Version: every change to the app bumps it, in chpresence.__version__ and
+    the "State at" line above; then regenerate the screenshots (they show
+    the version). The README names no version.
+  - README.md is written plainly, for players: what the app does, how to set
+    it up, what it can't do. No badges, no feature grid, no tour of every
+    page. It shows four images; the rest of images/ is kept for reference.
   - Clone Hero files are read-only except settings.ini via the explicit
     buttons (backup first, CH must be closed).
   - Artwork is drawn in code (icons.py). No emoji/font glyphs, no image files

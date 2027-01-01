@@ -1,160 +1,100 @@
-<div align="center">
-
 # CH Presence
 
-Discord Rich Presence for [Clone Hero](https://clonehero.net/), on a card you design.
-
-[![Version](https://img.shields.io/badge/version-v0.1.28-success)](#)
-[![Python](https://img.shields.io/badge/python-%E2%89%A53.10-informational)](#)
-[![Qt](https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41cd52)](#)
-[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#)
-[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+Discord Rich Presence for [Clone Hero](https://clonehero.net/). Shows the song you're playing on your Discord profile, including album art, current instrument, difficulty, modifiers, song progress and much more.
 
 <img src="images/presence_cards.png" width="780" alt="Four example Discord cards: playing a song with a timer, the same song with a progress bar, a results screen, and the menus">
 
-</div>
+## AI Disclosure
 
----
+CH Presence was made with AI coding assistance, and I respect your right to be made aware of that fact.
 
-## Features
+However, it is not AI slop - significant work was done to draft full business logic, expected behaviors, illustrate concept art for the entire interface (I use CorelDRAW) and choose the best cross-platform framework before AI was involved at all. Many days were spent tweaking the results and testing for bugs and intended behavior until it was deemed release-ready by me.
 
-- **Live Song Card.** Song, artist, album art and progress.
-- **Your Part and Scores.** Instrument, difficulty, modifiers, saved best and results.
-- **Your Design.** Ready-made choices for every line, or build your own from 39 fields.
-- **Live Preview.** See the card as Discord draws it.
-- **Demo Mode.** Try your card on Discord without Clone Hero running.
-- **Set and Forget.** Runs in the tray and clears your status when the game closes.
-- **Read-Only.** No mods, no memory reading.
+## Resource Disclosure
 
----
+Permission was asked for and received by the CH developers regarding use of the CH logo and name as used in the project. Album art is sourced from MusicBrainz, compliant with their ToS, with matching non-commercial supporter account. Thorough research was done on the dependencies used to ensure compliance with their licenses, EULAs etc. A list of dependencies and their licenses can be found in the About page in the app - this project would not be possible without them. If possible, please show them some support and consider donating to them!
 
-## Screenshots
+## Details
 
-| Status and Demo Mode | Card: Type and Style |
-|---|---|
-| ![Status page with Demo Mode and the preview cards](images/status.png) | ![Card page with the Playing and Listening choices](images/card.png) |
-| **Card: Text** | **Discord Setup** |
-| ![Card page text section with a dropdown for each line](images/card_text.png) | ![Discord page with the Application ID and setup steps](images/discord.png) |
-| **Clone Hero** | **About** |
-| ![Clone Hero page](images/clone_hero.png) | ![About page](images/about.png) |
-| **Open-Source Licenses** | **Tray Menu** |
-| ![Open-Source Licenses dialog](images/licenses.png) | ![Tray menu](images/tray_menu.png) |
+I made this app because I wanted my friends to be able to know when I would be finished a song without getting bunch of message pings in my ear during complicated drum fills. :')
 
-<div align="center">
-<img src="images/badges.png" width="520" alt="Ten round instrument badges">
-</div>
+You can choose between either the "Listening to" or "Playing" card type. Each type has three configurable sub-types based on what you're doing in-game: Playing a song, viewing the results screen, or navigating songlists/menus. The displayed text for each sub-type is fully configurable, including hover/tooltip text for the main and sub images.
 
----
+To help customize your card style, there is a demo mode which emulates selecting and playing a song, then viewing the results screen without Clone Hero open.
+
+CH Presence is, for the most part, read-only and does not modify CH or its files. The only exception is settings.ini, to turn on the currentsong.txt export option.
+
+<p>
+<img src="images/status.png" width="49%" alt="Status page with Demo Mode and the preview cards">
+<img src="images/card_text.png" width="49%" alt="Card page with a dropdown for each line">
+</p>
 
 ## Download
 
-Get the build for your platform from
-[Releases](https://github.com/DraconicMatty/CH_Presence/releases).
-Python isn't needed.
+The current releases can be found on the [Releases](https://github.com/DraconicMatty/CH_Presence/releases)page.
 
-The builds aren't code-signed:
+The builds aren't code-signed, so expect the usual OS security warnings.
 
-- **Windows:** SmartScreen may warn on first run. Click **More info → Run anyway**.
-- **macOS** (Apple silicon): open the app once, then allow it under
-  **System Settings → Privacy & Security → Open Anyway**.
-- **Linux:** run `chmod +x` on the file first. It uses your desktop's own
-  libraries. If it won't start, install `libxcb-cursor0` (Debian, Ubuntu) or
-  `xcb-util-cursor` (Fedora, Arch).
-
-Windows is the tested platform. The macOS and Linux builds are only checked to
-start.
-
-Each release lists SHA-256 checksums. To check a download, run
-`Get-FileHash <file>` (Windows), `shasum -a 256 <file>` (macOS) or
-`sha256sum <file>` (Linux) and compare the result.
-
----
+Unfortunately I'm not able to test the Linux and MacOS builds myself, so consider them experimental for now. If you do try them and experience problems, please open an issue and I'll look into it. I am happy to entertain AI pull requests too as long as they have been properly vetted by a competent human beforehand.
 
 ## Getting Started
 
 > [!IMPORTANT]
-> CH Presence requires you to create a Discord application for it to bind to.
-> A Discord application belongs to your account, and Discord holds you
-> responsible for how it's used. Any program you give its ID to can put text,
-> images and links on your profile in its name. Only do this with software
-> you trust, and never share a Client Secret or Bot Token: those let others
-> act as your application.
+> CH Presence requires you to create a personal Discord application for it to bind to. A Discord application belongs to your account, and Discord holds you responsible for how it's used. Any program you give its ID to can put text, images and links on your profile in its name.
 >
-> Always download software from trusted sources. This GitHub repository is the
-> only official source for CH Presence.
+> Only do this with software you trust, and never share a Client Secret or Bot Token: those let others act as your application and sharing them will almost certainly get you into big trouble!
+>
+> Always download software from trusted sources. This GitHub repository is currently the only official source for CH Presence source code and builds.
 
-1. In the [Discord Developer Portal](https://discord.com/developers/applications),
-   create an application named **Clone Hero** and copy its **Application ID**.
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application named **Clone Hero** and copy its **Application ID**. The name is what shows on your card.
 2. Run CH Presence and paste the ID on the **Discord** page.
-3. In Clone Hero, turn on **Export Current Song** (Streamer Settings).
-4. With Clone Hero closed, click **Use Enhanced Format** on the **Clone Hero**
-   page. Album, Year and Length rely on it: without it they are only filled
-   for songs found in your song library.
+3. In Clone Hero, turn on **Export Current Song** in Streamer Settings.
+4. Close Clone Hero and click **Use Enhanced Format** on the **Clone Hero** page. Album, Year and Length need it. Without it they're only filled in for songs found in your song library.
 
-To try your card without the game, use **Demo Mode** on the **Status** page.
-Its status reads **CH Presence Test**.
 Right-click the tray icon for **Settings**, **Pause Sharing** and **Quit**.
 
-For instrument badges, click **Save Badges…** on the Discord page and upload
-the images under **Rich Presence → Art Assets** in the Developer Portal.
+To try the card without the game, use **Demo Mode** on the **Status** page.
+While a demo runs, the status reads **CH Presence Test**.
 
----
+The small instrument badges are optional. Click **Save Badges…** on the
+Discord page, then upload the images under **Rich Presence → Art Assets** in
+the Developer Portal.
+
+<img src="images/badges.png" width="420" alt="Ten round instrument badges">
 
 ## Custom Lines
 
-Each card line has nine ready-made choices. Pick **Custom…** to write your own:
+Pick **Custom…** in any line's dropdown to write your own. The **{ }** button
+next to it lists every field.
 
 - `{field}` inserts a value.
 - `[ ... ]` hides when a field inside it is empty: `{song}[ ({year})]`.
 - Fields joined by ` · `, ` - `, `, ` or ` | ` skip the empty ones.
 
-<details>
-<summary>All 39 Fields</summary>
+## Limitations
 
-| Group | Fields |
-|---|---|
-| Song | `{song}` `{artist}` `{album}` `{year}` `{genre}` `{charter}` `{playlist}` `{source}` `{length}` |
-| Progress | `{time}` `{progress}` `{elapsed}` `{remaining}` |
-| Your Part | `{instrument}` `{difficulty}` `{modifiers}` `{speed}` `{profile}` |
-| Previous Best | `{best_accuracy}` `{best_score}` `{best_stars}` `{plays}` |
-| Results | `{accuracy}` `{score}` `{stars}` `{stars_n}` `{fc}` `{new_best}` `{best_delta}` `{notes}` `{streak}` `{mode}` |
-| Session | `{last_song}` `{last_artist}` `{last_accuracy}` `{last_score}` `{session_songs}` `{session_time}` `{library}` |
+Clone Hero only reports your instrument, difficulty and score when a song
+ends. So during a song the card shows the part you played last (or one you
+pick), and there's no live score, though your saved best can be shown. Pausing
+isn't detected, and the song list's sort and section aren't available.
 
-</details>
-
----
-
-## Limits
-
-Clone Hero only reports your part and score when a song **ends**, so:
-
-- During a song, the card shows the part you played last, or one you choose.
-- There is no live score. Your saved best can be shown instead.
-- Pausing isn't detected.
-- The song list's sort and section aren't available.
-
-Discord can't show image files from your PC. Album art is looked up online; an
-experimental option on the Discord page shows covers from your song folders.
-
----
+Discord can't show image files from your PC, so album art is looked up online.
+An experimental option on the Discord page uses the covers in your song
+folders instead.
 
 ## Privacy
 
-- Clone Hero's files are only read. `settings.ini` changes only when you click
-  a button, and the original is backed up.
 - Album art lookups send the artist, song title and album to MusicBrainz.
-- Discord and the app's previews load covers from the Cover Art Archive and
-  icons from Clone Hero's server.
+  Covers load from the Cover Art Archive, and the Clone Hero icons from Clone
+  Hero's server.
 - Local Album Art, off by default, posts covers from your song folders to a
   Discord channel you choose.
-- Pause Sharing stops the lookups and uploads too.
-- There are no analytics and no update checks.
+- There are no analytics and no update checks. **Pause Sharing** stops the
+  lookups and uploads too.
+- Clone Hero's files are only read, apart from `settings.ini` when you click
+  a button to change it. The original is backed up.
 - A log file is written next to the settings. Turn it off on the **General**
   page.
-- Settings are stored in `CHPresence_settings.json`, next to the app when that
-  folder can be written to.
-
----
 
 ## Building
 
@@ -166,17 +106,13 @@ build.bat                     # Windows      ->  dist\chpresence.exe
 bash build.sh                 # macOS, Linux ->  dist/
 ```
 
-Tests and conventions are in [`CONTRIBUTING.md`](CONTRIBUTING.md); the
-architecture is in [`DEVELOPER_NOTES.txt`](DEVELOPER_NOTES.txt).
-
----
+Tests and conventions are in [`CONTRIBUTING.md`](CONTRIBUTING.md), and
+[`DEVELOPER_NOTES.txt`](DEVELOPER_NOTES.txt) explains how it all works.
 
 ## AI Disclosure
 
 CH Presence was made with AI coding assistance, and directed and tested by the
 project's maintainer.
-
----
 
 ## License
 

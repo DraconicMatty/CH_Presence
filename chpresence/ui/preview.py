@@ -11,7 +11,7 @@ Layout matched against real Discord screenshots (desktop client, late 2026):
                            text:   details (bold) / state / the big image's
                                    text / progress bar
 
-The name is the Status Line, or the Discord application's name without one.
+The name is the Status Line, which the app always sends.
 
 Every text line is a single line, cut with an ellipsis, as Discord does. The
 small image sits on the big image's bottom-right corner. Buttons are drawn
@@ -29,6 +29,7 @@ from PySide6.QtWidgets import QToolTip, QWidget
 
 from .. import APP_ID, __version__, icons
 from ..config import state_dir
+from ..presets import GAME_NAME
 from .theme import C
 
 VERBS = {0: "Playing", 2: "Listening to"}      # by Discord activity type
@@ -36,19 +37,13 @@ PLAYING = 0                # the activity type drawn with the name as its first 
 TIMER_GREEN = QColor("#3BA55D")
 
 
-# What Discord shows where an activity has no name of its own: the user's
-# application, which the setup steps have them call this.
-APPLICATION_NAME = "Clone Hero"
-
-
 def status_line(activity: dict | None) -> str:
     """Your status text in a server's member list, e.g. "Playing Clone Hero":
-    the verb, then the activity's name (the app's own name unless the Status
-    Line sets one)."""
+    the verb, then the activity's name (the Status Line)."""
     if not activity:
         return ""
     verb = VERBS.get(activity.get("type", 0), "Playing")
-    return f"{verb} {activity.get('name') or APPLICATION_NAME}"
+    return f"{verb} {activity.get('name') or GAME_NAME}"
 
 
 class ImageCache(QObject):
@@ -278,7 +273,7 @@ class PreviewCard(QWidget):
         """The verb line ("Playing") and the "..." menu Discord draws top-right."""
         activity_type = activity.get("type", 0)
         verb = VERBS.get(activity_type, "Playing")
-        header = verb if activity_type == PLAYING else f"{verb} {activity.get('name') or APPLICATION_NAME}"
+        header = verb if activity_type == PLAYING else f"{verb} {activity.get('name') or GAME_NAME}"
         y = card.top() + 12
         p.setPen(QColor(C["dc_text"]))
         p.setFont(_font(12, bold=True))
@@ -332,7 +327,7 @@ class PreviewCard(QWidget):
         bright, soft = QColor(C["dc_text"]), QColor("#DBDEE1")
         lines: list[tuple[str, QFont, QColor]] = []
         if playing_style:
-            lines.append((activity.get("name") or APPLICATION_NAME, _font(15, bold=True), bright))
+            lines.append((activity.get("name") or GAME_NAME, _font(15, bold=True), bright))
             if activity.get("details"):
                 lines.append((activity["details"], _font(13), soft))
         elif activity.get("details"):

@@ -23,15 +23,17 @@ LAST_PLAYED = "[Last Played: {last_song} · {last_accuracy}[ ({difficulty} · {i
 SONG_HOVER = "[Played {plays} times.][ Best result: {best_accuracy} · {best_stars} · {best_score}]"
 RESULTS_HOVER = "[Full stats: {accuracy} · {stars} · {score}]"      # Full stats: 96.4% · ★★★★★ · 423,240
 
-# The Status Line left empty: Discord then shows the application's own name,
-# which the setup steps have the user call "Clone Hero".
-APP_NAME_CHOICE = ("Clone Hero (Application Name)", "")
+# The Status Line's default: the game's name. The app always sends a name,
+# since the setup steps have the user call their Discord application
+# "CH Presence", and a card without a name would show that.
+GAME_NAME = "Clone Hero"
+GAME_NAME_CHOICE = (GAME_NAME, GAME_NAME)
 
 # (setting key) -> [(label, template)], exactly nine each.
 PRESETS: dict[str, list[tuple[str, str]]] = {
     # ------------------------------------------------------------ playing a song
     "song.name": [
-        APP_NAME_CHOICE,
+        GAME_NAME_CHOICE,
         ("Song – Artist", "{song} – {artist}"),
         ("Song", "{song}"),
         ("Artist – Song", "{artist} – {song}"),
@@ -88,7 +90,7 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
     ],
     # ------------------------------------------------------------ results
     "results.name": [
-        APP_NAME_CHOICE,
+        GAME_NAME_CHOICE,
         ("Song – Artist", "{song} – {artist}"),
         ("Song", "{song}"),
         ("Artist – Song", "{artist} – {song}"),
@@ -134,7 +136,7 @@ PRESETS: dict[str, list[tuple[str, str]]] = {
     ],
     # ------------------------------------------------------------ in the menus
     "menu.name": [
-        APP_NAME_CHOICE,
+        GAME_NAME_CHOICE,
         ("Clone Hero: In Menus", "Clone Hero: In Menus"),
         ("Clone Hero (Choosing a Song)", "Clone Hero (Choosing a Song)"),
         ("Clone Hero · N Songs", "Clone Hero[ · {library} Songs]"),

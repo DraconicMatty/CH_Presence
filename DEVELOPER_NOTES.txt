@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.28: everything below is implemented and tested on Windows against
+State at v0.1.29: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Demo Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -250,17 +250,21 @@ How the Formats Were Learned
     text after "Playing" in the member list and the card's title. Discord
     documents overriding the name for its Social SDK (since October 2025),
     NOT for IPC SET_ACTIVITY, so this rests on the client accepting it. The
-    maintainer saw it work on a real Discord client on 2026-12-29. Two
-    safeguards: an empty Status Line (the default) sends no name at all, and
-    if Discord answers a named activity with an error, PresenceWorker._send
-    sends it again without the name, keeps it off, and says so on the Status
-    page. A name Discord ignores without an error can't be detected. Until
+    maintainer saw it work on a real Discord client on 2026-12-29. A name is
+    always sent (since v0.1.29): the default is "Clone Hero"
+    (presets.GAME_NAME), and a line that comes out empty sends that too,
+    because the user's application is named "CH Presence" and a card without
+    a name would show that. One safeguard: if Discord answers a named
+    activity with an error, PresenceWorker._send sends it again without the
+    name, keeps it off, and says so on the Status page; the card then shows
+    the application's name. A name Discord ignores without an error can't be
+    detected. Until
     v0.1.16 the status line was status_display_type (the app's name, details
     or state); that field is no longer sent.
   - Buttons are only visible to OTHER users.
   - Card layout, verified against screenshots of the real client
     (ui/preview.py mirrors it): a Playing card's header is just "Playing";
-    the name (the Status Line, else the application's) is the bold first
+    the name (the Status Line) is the bold first
     line beside the art, then details, state (each one line, ellipsised),
     then a green timer: hourglass + time left
     when there's an end timestamp, gamepad + elapsed otherwise (even with no
@@ -361,8 +365,10 @@ How the Formats Were Learned
     Python version changes, and keep release.yml's pins in step). They cover
     all three builds, so some entries (Wayland, D-Bus, ICU) are for code the
     Windows exe doesn't hold.
-  - Discord: the user creates and names their own application ("Clone
-    Hero"), and the card shows only while Clone Hero runs. Demo Mode is the
+  - Discord: the user creates their own application and names it "CH
+    Presence", after this app and not the game (until v0.1.29 the steps said
+    "Clone Hero"). The card names the game only while Clone Hero runs: the
+    app sends "Clone Hero" as the activity's name then. Demo Mode is the
     exception, with no game running, so its Status Line is always "CH
     Presence Test" (samples.DEMO_NAME; Engine._poll_test), whatever the
     user chose. If Discord has refused a custom name this session, a demo

@@ -275,21 +275,23 @@ def status_line_is_the_activity_name():
         return presence.build_activity(settings, state, presence.Extras(), now=2010.0)
 
     act = build(cfg())
-    assert "name" not in act, "by default the name is left to Discord: the application's own"
+    eq(act["name"], "Clone Hero", "by default the game's name is sent, not left to the application's")
     assert "status_display_type" not in act, "no longer sent"
     c = cfg()
     c["song"] = dict(c["song"], name="{song} – {artist}")
     eq(build(c)["name"], "Coalescence & Segmentation – ExileLord")
     c["song"]["name"] = "[{album}]"
-    assert "name" not in build(c), "nothing to show: Discord's own name again"
+    eq(build(c)["name"], "Clone Hero", "nothing to show: the game's name again")
+    c["song"]["name"] = ""
+    eq(build(c)["name"], "Clone Hero", "an empty line too: a name is always sent")
     c["song"]["name"] = "X"
     eq(build(c)["name"], "X\u200b", "padded to Discord's 2 characters")
     c["menu"] = dict(c["menu"], name="Clone Hero: In Menus")
     menu = presence.TrackerState(phase="menu", proc=CHProcess(1, "", 1000.0))
     eq(build(c, menu)["name"], "Clone Hero: In Menus", "each phase has its own")
     for key in ("song.name", "results.name", "menu.name"):
-        eq(presets.PRESETS[key][0], ("Clone Hero (Application Name)", ""), f"{key}: the first choice is Discord's own")
-        eq(presets.index_of(key, ""), 0)
+        eq(presets.PRESETS[key][0], ("Clone Hero", "Clone Hero"), f"{key}: the first choice is the game's name")
+        eq(presets.index_of(key, "Clone Hero"), 0)
     c["song"]["name"] = "{song} {time}"
     assert presence.uses_live_fields(c, "song"), "live fields count there too"
 
@@ -298,14 +300,15 @@ def status_line_is_the_activity_name():
 def config_v10_status_line():
     from chpresence.config import DEFAULTS, SETTINGS_VERSION, Config
     assert "status_display" not in DEFAULTS
-    eq([DEFAULTS[phase]["name"] for phase in ("song", "results", "menu")], ["", "", ""])
+    eq([DEFAULTS[phase]["name"] for phase in ("song", "results", "menu")], ["Clone Hero"] * 3)
     d = tempfile.mkdtemp()
     try:
         lines = {"song": {"details": "{song}", "state": "[{instrument}]"},
                  "menu": {"details": "In the Menus", "state": ""}}
+        # A status that followed an empty line showed the application's name: now the game's.
         for followed, want in (("details", ("{song}", DEFAULTS["results"]["details"], "In the Menus")),
-                               ("state", ("[{instrument}]", DEFAULTS["results"]["state"], "")),
-                               ("name", ("", "", ""))):
+                               ("state", ("[{instrument}]", DEFAULTS["results"]["state"], "Clone Hero")),
+                               ("name", ("Clone Hero", "Clone Hero", "Clone Hero"))):
             p = os.path.join(d, f"{followed}.json")
             with open(p, "w", encoding="utf-8") as f:
                 json.dump(dict(lines, settings_version=9, status_display=followed), f)
@@ -314,6 +317,26 @@ def config_v10_status_line():
                f"a status line that followed the {followed} line keeps reading the same")
             assert "status_display" not in c.data, "the old setting is gone"
             eq(c.get("settings_version"), SETTINGS_VERSION)
+    finally:
+        shutil.rmtree(d)
+
+
+@test
+def config_v13_status_line_always_has_a_name():
+    """Until v13 an empty Status Line meant "the Discord application's name",
+    which the setup steps had the user make "Clone Hero". They now have it
+    "CH Presence", so an empty line becomes the game's name and a chosen one
+    stays."""
+    from chpresence.config import SETTINGS_VERSION, Config
+    d = tempfile.mkdtemp()
+    try:
+        p = os.path.join(d, "settings.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"settings_version": 12, "song": {"name": ""}, "results": {"name": "{song}"},
+                       "menu": {"name": ""}}, f)
+        c = Config(p)
+        eq([c.get(f"{phase}.name") for phase in ("song", "results", "menu")], ["Clone Hero", "{song}", "Clone Hero"])
+        eq(c.get("settings_version"), SETTINGS_VERSION)
     finally:
         shutil.rmtree(d)
 

@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from . import chdata
 from .chdata import CHProcess, ScoreStats, SongInfo
+from .presets import GAME_NAME
 from .scoredata import ICON_BASE
 from .templates import KNOWN_FIELDS, render
 
@@ -348,12 +349,11 @@ def build_activity(cfg: dict, state: TrackerState, extras: Extras | None = None,
 
     activity: dict = {}
     # The Status Line: the name after "Playing" in the member list, and the
-    # card's title. Left out, Discord uses the application's own name.
-    name = _clip(render(templates.get("name", ""), ctx))
+    # card's title. Always sent, the game's name when the line comes out
+    # empty: left out, Discord shows the name of the user's application.
+    activity["name"] = _clip(render(templates.get("name", ""), ctx)) or GAME_NAME
     details = _clip(render(templates.get("details", ""), ctx))
     state_line = _clip(render(templates.get("state", ""), ctx))
-    if name:
-        activity["name"] = name
     if details:
         activity["details"] = details
     if state_line:

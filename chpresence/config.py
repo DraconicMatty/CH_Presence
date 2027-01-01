@@ -26,10 +26,10 @@ import sys
 import tempfile
 
 from . import APP_ID, chdata
-from .presets import LAST_PLAYED, PART, RESULTS_HOVER, SONG_HOVER
+from .presets import GAME_NAME, LAST_PLAYED, PART, RESULTS_HOVER, SONG_HOVER
 
 SETTINGS_NAME = f"{APP_ID}_settings.json"
-SETTINGS_VERSION = 12
+SETTINGS_VERSION = 13
 
 # Template placeholders are documented in templates.FIELDS; the syntax ("[...]"
 # optional groups, " · " lists) is in the templates module docstring.
@@ -42,9 +42,9 @@ DEFAULTS: dict = {
     # Text defaults, settled on after testing on a real Discord profile. Each
     # is the first preset of its line (presets.py).
     # "name" is the Status Line: what follows "Playing" in the member list and
-    # heads the card. Empty means the Discord application's own name.
+    # heads the card.
     "song": {
-        "name": "",
+        "name": GAME_NAME,
         "details": "{song} – {artist}",
         "state": PART,
         "large_text": "[{album}][ ({year})]",
@@ -52,7 +52,7 @@ DEFAULTS: dict = {
     },
     "menu": {
         "enabled": True,
-        "name": "",
+        "name": GAME_NAME,
         "details": "Choosing Song[ ({session_songs} Plays This Session)]",
         "state": PART,
         "large_text": LAST_PLAYED,
@@ -62,7 +62,7 @@ DEFAULTS: dict = {
     "results": {
         "enabled": True,
         "seconds": 30,
-        "name": "",
+        "name": GAME_NAME,
         "details": "{song} – {artist}",
         "state": "Result: [{accuracy} ({difficulty} · {instrument} · {modifiers})]",
         "small_text": RESULTS_HOVER,
@@ -216,6 +216,13 @@ _V9_UPGRADES: dict[str, dict[str, str]] = {
 _V11_UPGRADES: dict[str, dict[str, str]] = {
     "song.small_text": {
         "[Played {plays} times.][ (Best result: {best_accuracy} · {best_stars} · {best_score})]": SONG_HOVER},
+}
+
+# v12 -> v13: the Status Line always carries a name. Empty used to mean
+# "Discord's application name", which the setup steps had the user make
+# "Clone Hero"; they now have it "CH Presence", so empty becomes the game's.
+_V13_UPGRADES: dict[str, dict[str, str]] = {
+    f"{phase}.name": {"": GAME_NAME} for phase in ("song", "results", "menu")
 }
 
 
@@ -391,6 +398,8 @@ class Config:
             self._migrate_v8_defaults()
         if version < 10:
             self._migrate_status_line()
+        if version < 13:                    # after v10, which can leave a name empty
+            self._upgrade_text(_V13_UPGRADES)
         self.data["settings_version"] = SETTINGS_VERSION
 
     def _upgrade_text(self, upgrades: dict[str, dict[str, str]]) -> None:
@@ -408,7 +417,7 @@ class Config:
         if followed not in ("details", "state"):
             return
         for phase in ("song", "results", "menu"):
-            if not self.get(f"{phase}.name"):
+            if self.get(f"{phase}.name") in ("", GAME_NAME):        # unset: a v9 file has no name
                 self.set(f"{phase}.name", self.get(f"{phase}.{followed}") or "")
 
     def _migrate_v8_defaults(self) -> None:

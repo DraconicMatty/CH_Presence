@@ -681,7 +681,7 @@ class SettingsWindow(FramelessMixin, QWidget):
             elif text:
                 example.setText(("Hover shows: " if is_hover else "Shows: ") + text)
             elif key.endswith(".name"):
-                example.setText("Shows your Discord application's name.")
+                example.setText(f"Shows: {presets.GAME_NAME}")      # an empty Status Line is the game's name
             else:
                 example.setText("Shows nothing.")
             issues = problems(template)
@@ -823,7 +823,7 @@ class SettingsWindow(FramelessMixin, QWidget):
         lay.addWidget(section("1. Create Your Discord Application"))
         lay.addWidget(_steps([
             f"Open the {link(DEV_PORTAL, 'Discord Developer Portal')}.",
-            "Click <b>New Application</b> and name it <b>Clone Hero</b>.",
+            f"Click <b>New Application</b> and name it <b>{APP_NAME}</b>.",
             "Copy the <b>Application ID</b> and paste it above.",
             "In Discord, turn on activity sharing under <b>User Settings → Activity Privacy</b>.",
         ]))

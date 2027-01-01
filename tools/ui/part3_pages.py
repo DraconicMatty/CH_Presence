@@ -267,6 +267,8 @@ try:
     for title in ("1. Create Your Discord Application", "2. Use Instrument Badges (Optional)",
                   "3. Use Local Album Art Instead of MusicBrainz Lookup (Experimental)"):
         check(title in labels, f"section: {title}")
+    check(any("name it <b>CH Presence</b>" in text for text in labels) and not any("name it <b>Clone Hero</b>" in text for text in labels),
+          "the application is named after this app, not the game")
     check("Specify which profile to watch when playing local co-op." in labels, "Clone Hero page: the profile hint")
     check("Found automatically while Clone Hero runs." not in labels, "Clone Hero page: the folder hint is gone")
     target = os.path.join(st.tmp, "packs")

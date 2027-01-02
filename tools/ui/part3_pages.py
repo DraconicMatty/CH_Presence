@@ -3,8 +3,10 @@ import http.server
 import json
 import logging
 import os
+import re
 import threading
 import time
+from urllib.parse import urlsplit
 
 from harness import Stage, check, click, eq, note, pump, section, shot, summary, type_into, wait
 from PySide6.QtCore import QPoint, Qt
@@ -409,8 +411,9 @@ try:
     check(f"Version {__version__}" in texts, "version shown")
     check("MIT License" in texts and "Copyright (c)" in texts, "MIT license text and copyright shown")
     check("made with AI coding assistance" in texts, "AI disclosure shown")
-    check("musicbrainz.org" in texts and "coverartarchive.org" in texts and "CC0" in texts,
-          "MusicBrainz and the Cover Art Archive are credited, with links")
+    linked = {urlsplit(address).hostname for address in re.findall(r"href='([^']+)'", texts)}
+    check({"musicbrainz.org", "coverartarchive.org"} <= linked and "CC0" in texts,
+          "MusicBrainz and the Cover Art Archive are credited, with links", str(sorted(linked)))
     check("to MusicBrainz. Discord and this window's previews load covers from the Cover Art Archive and icons from "
           "Clone Hero's server. Local Album Art, off by default, posts covers from your song folders to your "
           "Discord channel. There are no analytics and no update checks." in texts,

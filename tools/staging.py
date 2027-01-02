@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import time
+from urllib.parse import urlsplit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -27,6 +28,9 @@ from PySide6.QtCore import QEventLoop, QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 
 from chpresence import icons
+from chpresence.scoredata import ICON_BASE
+
+ICON_HOST = urlsplit(ICON_BASE).hostname        # where Clone Hero's icons are served from
 
 # Songs that ship with Clone Hero, as its song cache records them.
 SONGS = [
@@ -133,7 +137,8 @@ def use_generated_art() -> None:
         if not url:
             return None
         if url not in self._pix:
-            self._pix[url] = icons.placeholder_art(256) if "sources.clonehero.net" in url else cover_art(url)
+            is_icon = urlsplit(url).hostname == ICON_HOST       # the host itself, not text anywhere in the address
+            self._pix[url] = icons.placeholder_art(256) if is_icon else cover_art(url)
         return self._pix[url]
 
     if not hasattr(preview.ImageCache, "real_get"):

@@ -1,13 +1,18 @@
-"""UI tests, part 4: Discord coming and going, live fields, custom songs, the enhanced export, odd settings files."""
+"""UI tests, part 4: Discord coming and going, live fields, custom songs, the enhanced export, the previews' image
+store and Pause, odd settings files."""
+import http.server
 import json
 import os
+import threading
 import time
 
 from harness import Stage, check, eq, note, pump, section, shot, summary, wait
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice
 from staging import start_mock_discord
 
-from chpresence import chdata
+from chpresence import chdata, icons
 from chpresence.config import DEFAULTS, Config
+from chpresence.ui.preview import ImageCache
 
 st = Stage(start_ch=True)
 st.mock.stop()                      # start with Discord "closed"
@@ -116,6 +121,83 @@ try:
     eq(a["timestamps"]["end"] - a["timestamps"]["start"], 185_000, "length straight from Clone Hero")
     eq(a["assets"].get("large_text"), "The Album (1999)", "album and year straight from Clone Hero")
     st.leave_song()
+
+    section("preview images: saved once, and nothing requested while paused")
+    raw = QByteArray()
+    buffer = QBuffer(raw)
+    buffer.open(QIODevice.WriteOnly)
+    icons.placeholder_art(64).save(buffer, "PNG")
+    png, hits = raw.data(), []
+
+    class Images(http.server.BaseHTTPRequestHandler):
+        """A web server on this PC, counting what is asked of it."""
+
+        def do_GET(self):
+            hits.append(self.path)
+            if self.path == "/go.png":                  # a redirect, as the Cover Art Archive answers
+                self.send_response(307)
+                self.send_header("Location", "/cover.png")
+                self.end_headers()
+            elif self.path in ("/cover.png", "/other.png"):
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(png)))
+                self.end_headers()
+                self.wfile.write(png)
+            else:
+                self.send_error(404)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Images)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    folder = os.path.join(st.tmp, "image_store")
+    fetch = ImageCache.real_get                         # the harness swaps get() for generated art
+
+    def store(offline: bool = False) -> ImageCache:
+        cache = ImageCache(win)
+        cache.folder = folder
+        cache.set_offline(offline)
+        return cache
+
+    first = store()
+    check(fetch(first, base + "/go.png") is None, "an image that isn't saved yet is asked for")
+    ok = wait(lambda: fetch(first, base + "/go.png") is not None, 8)
+    check(ok and hits == ["/go.png", "/cover.png"], "it loads, through a redirect", str(hits))
+    eq([name.endswith(".img") for name in os.listdir(folder)], [True], "and is saved as one file")
+    again = store()                                     # the next run of the app
+    check(fetch(again, base + "/go.png") is not None and len(hits) == 2, "next time it comes from the file: no request",
+          str(hits))
+    paused = store(offline=True)
+    check(fetch(paused, base + "/go.png") is not None, "paused: a saved image still shows")
+    check(fetch(paused, base + "/other.png") is None, "paused: an image that was never saved stays blank")
+    pump(1.0)
+    check(fetch(paused, base + "/other.png") is None and len(hits) == 2, "and nothing is requested while paused", str(hits))
+    paused.set_offline(False)
+    fetch(paused, base + "/other.png")
+    ok = wait(lambda: fetch(paused, base + "/other.png") is not None, 8)
+    check(ok and hits[2:] == ["/other.png"], "resumed: it is fetched", str(hits))
+    fetch(first, base + "/nope.png")
+    pump(1.0)
+    check(fetch(first, base + "/nope.png") is None and len(os.listdir(folder)) == 2, "a failed download saves nothing",
+          str(os.listdir(folder)))
+    server.shutdown()
+
+    section("Pause Sharing takes the window's previews offline")
+    eng.set_paused(True)
+    win.refresh_preview()
+    check(win.images.offline, "paused: the previews only use saved images")
+    eng.start_test("Saurian King", "ProDrums", "Expert", [], "30")
+    win.refresh_preview()
+    check(not win.images.offline, "a demo started while paused may load its images")
+    eng.stop_test()
+    win.refresh_preview()
+    check(win.images.offline, "after the demo: saved images only again")
+    eng.set_paused(False)
+    win.refresh_preview()
+    check(not win.images.offline, "resumed: images load again")
 finally:
     st.close()
 

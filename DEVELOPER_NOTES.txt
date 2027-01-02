@@ -15,7 +15,7 @@ into a Discord Rich Presence activity. If it's running, it's active. It reads
 the files Clone Hero writes and talks to the Discord desktop client over its
 local IPC socket.
 
-State at v0.1.29: everything below is implemented and tested on Windows against
+State at v0.1.30: everything below is implemented and tested on Windows against
 a fake Clone Hero process and a mock Discord pipe. The card itself has been
 checked on a real Discord client through Demo Mode. A real Clone Hero session
 hasn't been automated, so reports from real play are the true test.
@@ -329,6 +329,11 @@ How the Formats Were Learned
   - README.md is written plainly, for players: what the app does, how to set
     it up, what it can't do. No badges, no feature grid, no tour of every
     page. It shows four images; the rest of images/ is kept for reference.
+  - Pause Sharing means nothing leaves the PC: no activity, no lookups, no
+    cover uploads, and (since v0.1.30) no image downloads for the previews,
+    which then draw only from files already saved in image_cache/
+    (ui/preview.ImageCache.offline). Demo Mode and Send Test Image are
+    deliberate clicks and still work while paused.
   - Clone Hero files are read-only except settings.ini via the explicit
     buttons (backup first, CH must be closed).
   - Artwork is drawn in code (icons.py). No emoji/font glyphs, no image files

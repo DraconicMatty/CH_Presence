@@ -160,8 +160,8 @@ def app_pixmap(size: int = 256, state: str | None = None) -> QPixmap:
     width = s * (0.15 if small else 0.11)
     seg = 360.0 / len(GEM_COLOURS)
     ring = QRectF(c.x() - radius, c.y() - radius, radius * 2, radius * 2)
-    # Big sizes: five separate rounded gems (lozenges bent round the
-    # dial). A round cap overhangs the arc by (width/2)/radius, so subtract it.
+    # Big sizes: five separate rounded gems (lozenges bent round the dial).
+    # A round cap overhangs the arc by (width/2)/radius, so subtract it.
     cap = 0.0 if small else math.degrees(width / 2 / radius)
     sweep = seg if small else seg - 2 * cap - 9.0
     for i, colour in enumerate(GEM_COLOURS):

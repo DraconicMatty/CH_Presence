@@ -1063,6 +1063,9 @@ class SettingsWindow(FramelessMixin, QWidget):
         if not hasattr(self, "cards"):          # still building the window
             return
         engine = self.engine
+        # Paused means nothing leaves the PC: the cards draw from images
+        # already downloaded. A demo is a deliberate "show this", as in Engine.
+        self.images.set_offline(bool(self.cfg.get("paused")) and engine.test is None)
         # "Live on Discord" means it: the card shows only what Discord has.
         live = self.cards["live"]
         live.empty_text = self._live_empty_text()

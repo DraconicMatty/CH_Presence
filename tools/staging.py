@@ -136,6 +136,8 @@ def use_generated_art() -> None:
             self._pix[url] = icons.placeholder_art(256) if "sources.clonehero.net" in url else cover_art(url)
         return self._pix[url]
 
+    if not hasattr(preview.ImageCache, "real_get"):
+        preview.ImageCache.real_get = preview.ImageCache.get        # for tests of the cache itself
     preview.ImageCache.get = get
 
 

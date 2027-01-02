@@ -80,6 +80,9 @@ cross one should decline and say why.
   (`artwork.py`).
 - **Demos say so.** Demo Mode shows as "CH Presence Test", never as the game
   (`samples.DEMO_NAME`).
+- **Paused means offline.** While sharing is paused the app makes no requests:
+  no lookups, no uploads, and no image downloads for the previews
+  (`ui/preview.py`).
 - **Checked connections.** HTTPS certificate and host name checks stay on,
   against the system's own certificates (`certs.py`).
 

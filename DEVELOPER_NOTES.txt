@@ -441,13 +441,6 @@ and nothing more. Still untested on real hardware:
 8. Open Work, Roughly in Priority Order
 --------------------------------------------------------------------------------
 
-1. Verify with a real Clone Hero session (Demo Mode already exercises the
-   real Discord path without Clone Hero).
-2. Pause detection (idea: watch Clone Hero's audio session peak meter via
-   Windows Core Audio; silence for >1.5 s mid-song = paused). Ship behind a
-   setting.
-3. Verify macOS / Linux: data-folder discovery, tray behaviour, IPC socket
+1. Verify macOS / Linux: data-folder discovery, tray behaviour, IPC socket
    paths, a no-dock-icon option on macOS, a folder-bundle macOS build with an
    .icns icon.
-4. Live score would need reading game memory; out of scope unless Clone Hero
-   adds an export for it.
